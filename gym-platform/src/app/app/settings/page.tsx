@@ -1,6 +1,9 @@
 import { one, pageCtx, type SP } from "@/lib/ctx";
-import { Card, Field, Flash, PageHeader, Select, Table, Tabs } from "@/components/ui";
-import { coachTermsAction, inviteAction, revokeInviteAction, settingsAction, waiverVersionAction } from "@/app/actions/staff";
+import { Badge, Card, Field, Flash, PageHeader, Select, Table, Tabs } from "@/components/ui";
+import { coachTermsAction, inviteAction, planActiveAction, revokeInviteAction, savePlanAction, settingsAction, waiverVersionAction } from "@/app/actions/staff";
+import { PlanEditor } from "@/components/plan-editor";
+import { planFromProduct, planSummary } from "@/lib/domain/plans";
+import { money } from "@/lib/format";
 import { pendingInvites } from "@/lib/services/onboarding";
 import { dateFmt } from "@/lib/format";
 import { ROLE_LABELS } from "@/lib/auth/roles";
@@ -14,10 +17,13 @@ export default async function SettingsPage({ searchParams }: { searchParams: SP 
   const { ctx } = await pageCtx("settings.manage");
   const g = ctx.gym;
   const st = g.settings;
-  const tabs = ["policies", "coaches", "waivers", "roles", "branding"].map((k) => ({ key: k, label: k[0].toUpperCase() + k.slice(1), href: `/app/settings?tab=${k}` }));
-  const [coaches, waivers, gymUsers, invites] = await Promise.all([
+  const tabs = ["policies", "memberships", "coaches", "waivers", "roles", "branding"].map((k) => ({ key: k, label: k[0].toUpperCase() + k.slice(1), href: `/app/settings?tab=${k}` }));
+  const [coaches, waivers, gymUsers, invites, plans, memberships] = await Promise.all([
     ctx.store.list("coaches", { where: { gym_id: g.id } }), ctx.store.list("waiver_templates", { where: { gym_id: g.id, is_current: true } }), ctx.store.list("gym_users", { where: { gym_id: g.id } }), tab === "roles" ? pendingInvites(ctx) : Promise.resolve([]),
+    tab === "memberships" ? ctx.store.list("products", { where: { gym_id: g.id, kind: "membership" }, order: { column: "price_cents", ascending: false } }) : Promise.resolve([]),
+    tab === "memberships" ? ctx.store.list("memberships", { where: { gym_id: g.id, status: { in: ["active", "frozen", "past_due"] } } }) : Promise.resolve([]),
   ]);
+  const editing = plans.find((x) => x.id === one(sp.plan)) ?? null;
   const Check = ({ name, label, on }: { name: string; label: string; on: boolean }) => <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" name={name} defaultChecked={on} className="h-5 w-5" />{label}</label>;
   return (
     <>
@@ -56,6 +62,36 @@ export default async function SettingsPage({ searchParams }: { searchParams: SP 
           </div>
           <div className="lg:col-span-2"><button className="min-h-11 rounded-lg bg-brand px-6 font-semibold text-brand-fg">Save settings</button></div>
         </form>
+      )}
+      {tab === "memberships" && (
+        <div className="space-y-6">
+          <Card title="Membership plans" action={<a href="/app/settings?tab=memberships&plan=new#editor" className="text-sm underline">New plan</a>}>
+            <p className="mb-3 text-sm text-muted">Create and edit every membership plan here. To sell one, open a member and tap Charge, or members buy it themselves in the app. CSV imports add plans here too.</p>
+            <Table head={["Plan", "Price", "What's included", "On it", ""]} empty="No plans yet. Create your first one below.">
+              {plans.map((pl) => {
+                const v = planFromProduct(pl);
+                return (
+                  <tr key={pl.id} className={pl.is_active ? "" : "opacity-60"}>
+                    <td className="td font-semibold">{pl.name}{!pl.is_active && <span className="ml-2"><Badge>archived</Badge></span>}{!pl.is_public && pl.is_active && <span className="ml-2"><Badge>staff only</Badge></span>}</td>
+                    <td className="td tabular-nums">{money(pl.price_cents)}/{pl.interval}</td>
+                    <td className="td text-xs text-muted">{planSummary(v).slice(1).join(" · ")}</td>
+                    <td className="td tabular-nums">{memberships.filter((m) => m.product_id === pl.id).length}</td>
+                    <td className="td whitespace-nowrap">
+                      <a className="underline" href={`/app/settings?tab=memberships&plan=${pl.id}#editor`}>Edit</a>
+                      <form action={planActiveAction} className="ml-3 inline"><input type="hidden" name="id" value={pl.id} /><input type="hidden" name="active" value={pl.is_active ? "0" : "1"} /><button className="text-sm text-muted underline">{pl.is_active ? "Archive" : "Restore"}</button></form>
+                    </td>
+                  </tr>
+                );
+              })}
+            </Table>
+          </Card>
+          <div id="editor">
+            <Card title={editing ? `Edit ${editing.name}` : "New plan"}>
+              {editing && <p className="mb-3 text-xs text-muted">Changes apply to new signups. Members already on this plan keep the price they joined at.</p>}
+              <PlanEditor key={editing?.id ?? "new"} initial={editing ? planFromProduct(editing) : null} action={savePlanAction} />
+            </Card>
+          </div>
+        </div>
       )}
       {tab === "coaches" && (
         <Card title="Coach splits & mat rent">

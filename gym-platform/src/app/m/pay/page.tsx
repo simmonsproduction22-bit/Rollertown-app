@@ -30,7 +30,7 @@ export default async function PayPage({ searchParams }: { searchParams: SP }) {
         <ul className="divide-y divide-line">
           {products.filter((p) => !["testing_fee", "mat_rent", "retail"].includes(p.kind)).map((p) => (
             <li key={p.id} className="flex items-center justify-between gap-2 py-3">
-              <div><div className="font-medium">{p.name}</div><div className="text-sm text-muted">{money(p.price_cents)}{p.interval ? `/${p.interval}` : ""}{p.expires_after_days ? ` · use within ${p.expires_after_days} days` : ""}</div></div>
+              <div><div className="font-medium">{p.name}</div><div className="text-sm text-muted">{money(p.price_cents)}{p.interval ? `/${p.interval}` : ""}{p.expires_after_days ? ` · use within ${p.expires_after_days} days` : ""}{p.kind === "membership" && p.signup_fee_cents ? ` · ${money(p.signup_fee_cents)} signup fee` : ""}{p.kind === "membership" && p.contract_months ? ` · ${p.contract_months}-month commitment` : ""}</div></div>
               <form action={memberBuyAction}><input type="hidden" name="productId" value={p.id} /><button className="min-h-11 rounded-lg bg-brand px-4 text-sm font-semibold text-brand-fg">{p.price_cents === 0 ? "Claim" : "Buy"}</button></form>
             </li>
           ))}

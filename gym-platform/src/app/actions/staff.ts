@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { elevate, runAction } from "@/lib/ctx";
+import { can } from "@/lib/auth/roles";
 import { bookClass, cancelClassBooking, bookPrivate, cancelPrivate } from "@/lib/services/bookings";
 import { purchaseProduct } from "@/lib/services/checkout";
 import { refundTransaction } from "@/lib/services/refunds";
@@ -12,6 +13,7 @@ import { createLead, moveLead, requestReview, runDueAutomations, sendThreadMessa
 import { retryFailedPayment } from "@/lib/services/dunning";
 import { matchCardMigration, posSale, restockItem, saveMember, updateCoachTerms } from "@/lib/services/people";
 import { cancelMembership, freezeMembership } from "@/lib/services/memberships";
+import { savePlan, setPlanActive } from "@/lib/services/plans";
 import { mustGet } from "@/lib/services/context";
 import { AppError } from "@/lib/result";
 import { createApiKey, createWebhook, revokeApiKey, runImport } from "@/lib/services/data-io";
@@ -259,9 +261,33 @@ export async function payoutScheduleAction(f: FormData) {
 }
 
 export async function cancelMembershipAction(f: FormData) {
-  await runAction("members.edit", back(f, "/app/members"), async (ctx) => {
+  await runAction("members.edit", back(f, "/app/members"), async (ctx, sess) => {
     const when = s(f, "when") === "now" ? "now" : "period_end";
-    const ms = await cancelMembership(ctx, { membershipId: s(f, "membershipId"), when, reason: s(f, "reason") || undefined });
+    const overrideContract = f.get("override") === "on";
+    if (overrideContract && !can(sess.role, "policy.override")) throw new AppError("Only an owner or manager can end a contract early.", 403, "FORBIDDEN");
+    const ms = await cancelMembership(ctx, { membershipId: s(f, "membershipId"), when, reason: s(f, "reason") || undefined, overrideContract });
     return when === "now" ? "Membership cancelled. They're now in Alumni." : `Membership will end on ${ms.current_period_end}.`;
+  });
+}
+
+// ---------------------------------------------------------------- membership plans
+const bool = (f: FormData, k: string) => f.get(k) === "on" || f.get(k) === "true";
+export async function savePlanAction(f: FormData) {
+  await runAction("settings.manage", "/app/settings?tab=memberships", async (ctx) => {
+    const p = await savePlan(ctx, {
+      id: s(f, "id") || undefined, name: s(f, "name"), description: s(f, "description"), priceCents: cents(f, "price"),
+      interval: (s(f, "interval") || "month") as "month", access: s(f, "access") === "capped" ? "capped" : "unlimited",
+      classCredits: s(f, "classCredits") ? n(f, "classCredits") : null, contract: s(f, "contract") === "contract" ? "contract" : "month_to_month",
+      contractMonths: s(f, "contractMonths") ? n(f, "contractMonths") : null, signupFeeCents: cents(f, "signupFee"),
+      freezeAllowed: bool(f, "freezeAllowed"), freezeMaxDaysYear: n(f, "freezeMaxDaysYear"), freezeFeeCents: cents(f, "freezeFee"),
+      familyEligible: bool(f, "familyEligible"), siblingDiscountPct: n(f, "siblingDiscountPct"), isPublic: bool(f, "isPublic"),
+    });
+    return `Saved ${p.name}.`;
+  });
+}
+export async function planActiveAction(f: FormData) {
+  await runAction("settings.manage", "/app/settings?tab=memberships", async (ctx) => {
+    const p = await setPlanActive(ctx, s(f, "id"), s(f, "active") === "1");
+    return p.is_active ? `${p.name} is for sale again.` : `${p.name} archived. Members on it keep it.`;
   });
 }

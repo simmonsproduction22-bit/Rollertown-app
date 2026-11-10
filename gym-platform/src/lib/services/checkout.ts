@@ -38,20 +38,29 @@ export async function purchaseProduct(ctx: Ctx, input: z.input<typeof checkoutSc
     unitPriceCents: product.price_cents, quantity: args.quantity, siblingIndex: product.family_eligible ? args.siblingIndex : 0,
     siblingDiscountBps: product.sibling_discount_bps, platformFeeBps: ctx.gym.platform_fee_bps, feePaidBy: ctx.gym.settings.fee_paid_by,
   });
-  const txn = await chargeAndSplit(ctx, { member, coach, product, totalCents: q.totalCents, subtotalCents: q.subtotalCents, discountCents: q.discountCents, description: product.name, items: [{ name: product.name, quantity: args.quantity, unit_price_cents: product.price_cents, product_id: product.id }] });
+  // Membership signup fee: once per member per plan, on the first charge only.
+  const signupFee = product.kind === "membership" && product.signup_fee_cents > 0
+    && (await ctx.store.count("memberships", { where: { member_id: member.id, product_id: product.id } })) === 0 ? product.signup_fee_cents : 0;
+  const feeQ = signupFee ? quote({ unitPriceCents: signupFee, platformFeeBps: ctx.gym.platform_fee_bps, feePaidBy: ctx.gym.settings.fee_paid_by }) : null;
+  const items = [{ name: product.name, quantity: args.quantity, unit_price_cents: product.price_cents, product_id: product.id }];
+  if (feeQ) items.push({ name: `${product.name}: signup fee`, quantity: 1, unit_price_cents: signupFee, product_id: product.id });
+  const txn = await chargeAndSplit(ctx, {
+    member, coach, product, totalCents: q.totalCents + (feeQ?.totalCents ?? 0), subtotalCents: q.subtotalCents + (feeQ?.subtotalCents ?? 0),
+    discountCents: q.discountCents, description: feeQ ? `${product.name} + signup fee` : product.name, items,
+  });
   if (txn.status !== "succeeded") return { transaction: txn, entitlement: null, membership: null };
-  const granted = await grantProduct(ctx, { member, product, txn, quantity: args.quantity, discountBps: product.family_eligible && args.siblingIndex > 0 ? product.sibling_discount_bps : 0 });
+  const granted = await grantProduct(ctx, { member, product, txn, recurringCents: q.totalCents, quantity: args.quantity, discountBps: product.family_eligible && args.siblingIndex > 0 ? product.sibling_discount_bps : 0 });
   return { transaction: txn, ...granted };
 }
 
-async function grantProduct(ctx: Ctx, a: { member: Member; product: Product; txn: Transaction; quantity: number; discountBps: number }) {
+async function grantProduct(ctx: Ctx, a: { member: Member; product: Product; txn: Transaction; recurringCents: number; quantity: number; discountBps: number }) {
   const now = ctx.now();
   const p = a.product;
   if (p.kind === "membership") {
     const periodDays = p.interval === "year" ? 365 : p.interval === "week" ? 7 : 30;
     const membership = await ctx.store.insert("memberships", {
       gym_id: ctx.gym.id, member_id: a.member.id, product_id: p.id, family_id: a.member.family_id, status: "active",
-      price_cents: a.txn.total_cents, discount_bps: a.discountBps, started_on: now.toISOString().slice(0, 10),
+      price_cents: a.recurringCents, discount_bps: a.discountBps, started_on: now.toISOString().slice(0, 10),
       current_period_end: addDays(now, periodDays).toISOString().slice(0, 10), cancel_at_period_end: false, cancelled_on: null,
       stripe_subscription_id: null, failed_payment_count: 0, created_at: now.toISOString(),
     });

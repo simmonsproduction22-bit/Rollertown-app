@@ -21,7 +21,7 @@ describe("Simple dashboard numbers", () => {
     }
 
     const ms = memberships.find((x) => x.status === "active" && memberships.filter((y) => y.member_id === x.member_id).length === 1 && members.find((m) => m.id === x.member_id)?.status === "active")!;
-    await cancelMembership(ctx, { membershipId: ms.id, when: "now" });
+    await cancelMembership(ctx, { membershipId: ms.id, when: "now", overrideContract: true });
     expect((await buildReports(ctx)).simple.payingMembers).toBe(expected - 1);
   });
 

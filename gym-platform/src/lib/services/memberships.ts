@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { statusAfterMembershipEnds } from "@/lib/domain/member-status";
+import { contractEndsOn } from "@/lib/domain/plans";
 import type { Membership } from "@/lib/data/types";
 import { AppError } from "@/lib/result";
 import { chargeAndSplit } from "./checkout";
@@ -41,13 +42,26 @@ export const cancelMembershipSchema = z.object({
   membershipId: z.string().uuid(),
   when: z.enum(["now", "period_end"]).default("period_end"),
   reason: z.string().trim().max(300).optional(),
+  /** Managers only: end a contract plan before its minimum term. */
+  overrideContract: z.boolean().default(false),
 });
 
-/** Cancel now, or at the end of the paid period (the cron finishes it). */
+/**
+ * Cancel now, or at the end of the paid period (the cron finishes it).
+ * Contract plans can't end before their minimum term unless a manager
+ * overrides (written to the audit log).
+ */
 export async function cancelMembership(ctx: Ctx, input: z.input<typeof cancelMembershipSchema>): Promise<Membership> {
   const a = cancelMembershipSchema.parse(input);
   const ms = await mustGet(ctx, "memberships", a.membershipId);
   if (ms.status === "cancelled" || ms.status === "expired") throw new AppError("This membership has already ended.");
+  const plan = await ctx.store.get("products", ms.product_id);
+  const contractEnd = contractEndsOn(ms.started_on, plan?.contract_months ?? null);
+  const endsOn = a.when === "now" ? day(ctx) : ms.current_period_end;
+  if (contractEnd && endsOn < contractEnd) {
+    if (!a.overrideContract) throw new AppError(`${plan?.name ?? "This plan"} has a ${plan?.contract_months}-month commitment until ${contractEnd}. A manager can override.`, 409, "UNDER_CONTRACT");
+    await audit(ctx, "membership.contract_override", "memberships", ms.id, { contract_ends_on: contractEnd, reason: a.reason ?? null });
+  }
   if (a.when === "period_end") {
     const updated = await ctx.store.update("memberships", ms.id, { cancel_at_period_end: true });
     await audit(ctx, "membership.cancel_scheduled", "memberships", ms.id, { ends_on: ms.current_period_end, reason: a.reason ?? null });

@@ -38,7 +38,7 @@ describe("cancelling a paid membership", () => {
   it("now: member becomes alumni and the win-back automation starts", async () => {
     const ctx = await makeCtx();
     const { ms, member } = await activeMembership(ctx);
-    await cancelMembership(ctx, { membershipId: ms.id, when: "now", reason: "Moving" });
+    await cancelMembership(ctx, { membershipId: ms.id, when: "now", reason: "Moving", overrideContract: true });
     expect((await ctx.store.get("members", member.id))!.status).toBe("alumni");
     const winBack = (await ctx.store.list("automations", { where: { gym_id: ctx.gym.id, trigger: "alumni_created" } }))[0];
     expect(winBack).toBeTruthy();
@@ -49,7 +49,7 @@ describe("cancelling a paid membership", () => {
   it("at period end: stays paying until the cron finishes it", async () => {
     const ctx = await makeCtx();
     const { ms, member } = await activeMembership(ctx);
-    await cancelMembership(ctx, { membershipId: ms.id });
+    await cancelMembership(ctx, { membershipId: ms.id, overrideContract: true });
     expect((await ctx.store.get("members", member.id))!.status).toBe("active");
     expect(await finishScheduledCancellations(ctx)).toBeGreaterThanOrEqual(0);
     expect((await ctx.store.get("members", member.id))!.status).toBe("active");
@@ -63,7 +63,7 @@ describe("cancelling a paid membership", () => {
     const plan = (await ctx.store.list("products", { where: { gym_id: ctx.gym.id, kind: "membership" } }))[0];
     const trial = await ctx.store.insert("members", { gym_id: ctx.gym.id, first_name: "Tia", last_name: "Trial", status: "trial", created_at: NOW.toISOString() });
     const ms = await ctx.store.insert("memberships", { gym_id: ctx.gym.id, member_id: trial.id, product_id: plan.id, family_id: null, status: "active", price_cents: 0, discount_bps: 0, started_on: "2026-11-01", current_period_end: "2026-11-30", cancel_at_period_end: false, cancelled_on: null, stripe_subscription_id: null, failed_payment_count: 0, created_at: NOW.toISOString() });
-    await cancelMembership(ctx, { membershipId: ms.id, when: "now" });
+    await cancelMembership(ctx, { membershipId: ms.id, when: "now", overrideContract: true });
     expect((await ctx.store.get("members", trial.id))!.status).toBe("trial");
   });
 });
@@ -103,5 +103,36 @@ describe("import", () => {
     const plan = (await ctx.store.first("products", { where: { name: "Yearly Black Belt Club" } }))!;
     expect(plan).toMatchObject({ kind: "membership", interval: "year", price_cents: 120000, contract_months: null, signup_fee_cents: 0, freeze_allowed: true });
     expect((await ctx.store.first("members", { where: { email: "leo.lead@example.com" } }))!.status).toBe("active");
+  });
+});
+
+describe("Settings → Memberships plans", () => {
+  it("creates and edits a plan; the same row is what Charge sells, with the signup fee only once", async () => {
+    const { savePlan } = await import("@/lib/services/plans");
+    const { purchaseProduct } = await import("@/lib/services/checkout");
+    const ctx = await makeCtx();
+    await expect(savePlan(ctx, { name: "Capped", priceCents: 9900, interval: "month", access: "capped", contract: "month_to_month" })).rejects.toThrow(/how many classes/);
+    const plan = await savePlan(ctx, { name: "Fundamentals 2x", priceCents: 9900, interval: "month", access: "capped", classCredits: 8, contract: "contract", contractMonths: 6, signupFeeCents: 2500, freezeAllowed: true, freezeMaxDaysYear: 30, freezeFeeCents: 0 });
+    expect(plan).toMatchObject({ kind: "membership", unlimited_classes: false, class_credits: 8, contract_months: 6, signup_fee_cents: 2500, interval: "month" });
+    await expect(savePlan(ctx, { name: "fundamentals 2X", priceCents: 1, interval: "month", access: "unlimited", contract: "month_to_month" })).rejects.toThrow(/already a plan/);
+
+    const edited = await savePlan(ctx, { id: plan.id, name: "Fundamentals 2x", priceCents: 10900, interval: "month", access: "capped", classCredits: 8, contract: "contract", contractMonths: 6, signupFeeCents: 2500 });
+    expect(edited.price_cents).toBe(10900);
+    expect(edited.stripe_price_id).toBeNull();
+
+    const m = await ctx.store.insert("members", { gym_id: ctx.gym.id, first_name: "Nia", last_name: "New", email: "nia.new@example.com", status: "trial", created_at: NOW.toISOString() });
+    const first = await purchaseProduct(ctx, { productId: plan.id, memberId: m.id });
+    expect(first.transaction.total_cents).toBe(10900 + 2500);
+    expect(first.membership!.price_cents).toBe(10900);
+    const items = await ctx.store.list("transaction_items", { where: { transaction_id: first.transaction.id } });
+    expect(items.map((i) => i.name)).toContain("Fundamentals 2x: signup fee");
+
+    // Contract: can't cancel early without a manager override.
+    await expect(cancelMembership(ctx, { membershipId: first.membership!.id, when: "now" })).rejects.toThrow(/6-month commitment/);
+    await cancelMembership(ctx, { membershipId: first.membership!.id, when: "now", overrideContract: true });
+    expect((await ctx.store.list("audit_log", { where: { action: "membership.contract_override" } })).length).toBe(1);
+
+    const again = await purchaseProduct(ctx, { productId: plan.id, memberId: m.id });
+    expect(again.transaction.total_cents).toBe(10900);
   });
 });

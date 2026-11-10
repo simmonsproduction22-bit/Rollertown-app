@@ -58,6 +58,7 @@ export default async function MemberPage({ params, searchParams }: { params: Pro
                       <input type="hidden" name="membershipId" value={ms.id} /><input type="hidden" name="back" value={here} />
                       <select name="when" className="input min-h-9 w-36 text-xs" aria-label="When to cancel" defaultValue="period_end"><option value="period_end">At period end</option><option value="now">Now</option></select>
                       <input name="reason" placeholder="Reason" className="input min-h-9 w-28 text-xs" aria-label="Cancel reason" />
+                      <label className="flex min-h-9 items-center gap-1"><input type="checkbox" name="override" /> End contract early (manager)</label>
                       <button className="min-h-9 rounded border border-bad/50 px-2 text-bad">Cancel plan</button>
                     </form>
                   )}
@@ -75,7 +76,7 @@ export default async function MemberPage({ params, searchParams }: { params: Pro
             {can(s.role, "payments.sell") && (
               <form action={sellAction} className="mt-5 flex flex-wrap items-end gap-2 border-t border-line pt-4">
                 <input type="hidden" name="memberId" value={m.id} /><input type="hidden" name="back" value={here} />
-                <label className="min-w-56 flex-1"><span className="label">Sell (charges card on file)</span><select name="productId" className="input">{sellable.map((x) => <option key={x.id} value={x.id}>{x.name}: {money(x.price_cents)}</option>)}</select></label>
+                <label className="min-w-56 flex-1"><span className="label">Sell (charges card on file)</span><select name="productId" className="input">{sellable.map((x) => <option key={x.id} value={x.id}>{x.name}: {money(x.price_cents)}{x.kind === "membership" && x.signup_fee_cents ? ` + ${money(x.signup_fee_cents)} signup fee (first time)` : ""}</option>)}</select></label>
                 <label><span className="label">Sibling #</span><input type="number" name="siblingIndex" defaultValue={0} min={0} max={6} className="input w-20" /></label>
                 <button className="min-h-11 rounded-lg bg-brand px-4 text-sm font-semibold text-brand-fg">Charge</button>
               </form>
