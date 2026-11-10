@@ -6,7 +6,7 @@ export type UUID = string;
 export type ISO = string;
 
 export type Role = "owner" | "manager" | "front_desk" | "head_coach" | "coach" | "independent_coach" | "member" | "guardian";
-export type MemberStatus = "lead" | "trial" | "active" | "frozen" | "past_due" | "cancelled";
+export type MemberStatus = "lead" | "trial" | "active" | "frozen" | "past_due" | "cancelled" | "alumni";
 export type BookingStatus = "booked" | "waitlisted" | "cancelled" | "late_cancelled" | "attended" | "no_show";
 export type PrivateStatus = "pending_payment" | "confirmed" | "cancelled" | "late_cancelled" | "completed" | "no_show";
 export type ProductKind = "membership" | "class_pack" | "lesson_pack" | "intro" | "drop_in" | "retail" | "testing_fee" | "mat_rent";
@@ -33,6 +33,8 @@ export interface Gym {
   website: string | null; google_review_url: string | null; logo_path: string | null; brand_color: string; platform_fee_bps: number;
   stripe_account_id: string | null; stripe_charges_enabled: boolean; stripe_payouts_enabled: boolean; onboarding_step: string;
   is_public: boolean; settings: GymSettings; created_at: ISO; updated_at: ISO;
+  /** premium (default) or starter. Data flag only for now. */
+  tier: "premium" | "starter";
 }
 export interface Location { id: UUID; gym_id: UUID; name: string; address: string | null; city: string | null; region: string | null; postal: string | null; is_primary: boolean; created_at: ISO }
 export interface Room { id: UUID; gym_id: UUID; location_id: UUID; name: string; kind: RoomKind; capacity: number | null; created_at: ISO }
@@ -66,7 +68,9 @@ export interface LessonType { id: UUID; gym_id: UUID; coach_id: UUID | null; nam
 export interface PrivateBooking { id: UUID; gym_id: UUID; coach_id: UUID; lesson_type_id: UUID; room_id: UUID | null; starts_at: ISO; ends_at: ISO; status: PrivateStatus; booked_by_email: string | null; booked_by_name: string | null; notes: string | null; entitlement_id: UUID | null; transaction_id: UUID | null; cancelled_at: ISO | null; reminder_sent_at: ISO | null; created_at: ISO }
 export interface PrivateParticipant { id: UUID; gym_id: UUID; booking_id: UUID; member_id: UUID; price_cents: number; transaction_id: UUID | null; entitlement_id: UUID | null }
 
-export interface Product { id: UUID; gym_id: UUID; coach_id: UUID | null; kind: ProductKind; name: string; description: string | null; price_cents: number; interval: "week" | "month" | "year" | null; class_credits: number | null; lesson_credits: number | null; unlimited_classes: boolean; lesson_type_id: UUID | null; expires_after_days: number | null; coach_split_bps: number | null; family_eligible: boolean; sibling_discount_bps: number; max_per_member: number | null; is_public: boolean; is_active: boolean; stripe_price_id: string | null; created_at: ISO }
+export interface Product { id: UUID; gym_id: UUID; coach_id: UUID | null; kind: ProductKind; name: string; description: string | null; price_cents: number; interval: "week" | "month" | "year" | null; class_credits: number | null; lesson_credits: number | null; unlimited_classes: boolean; lesson_type_id: UUID | null; expires_after_days: number | null; coach_split_bps: number | null; family_eligible: boolean; sibling_discount_bps: number; max_per_member: number | null; is_public: boolean; is_active: boolean; stripe_price_id: string | null; created_at: ISO;
+  /** Membership plans: minimum term in months; null = month-to-month. */
+  contract_months: number | null; signup_fee_cents: number; freeze_allowed: boolean; freeze_max_days_year: number; freeze_fee_cents: number }
 export interface Membership { id: UUID; gym_id: UUID; member_id: UUID; product_id: UUID; family_id: UUID | null; status: "active" | "frozen" | "past_due" | "cancelled" | "expired"; price_cents: number; discount_bps: number; started_on: string; current_period_end: string; cancel_at_period_end: boolean; cancelled_on: string | null; stripe_subscription_id: string | null; failed_payment_count: number; created_at: ISO }
 export interface MembershipHold { id: UUID; gym_id: UUID; membership_id: UUID; starts_on: string; ends_on: string; reason: string | null; fee_cents: number; created_at: ISO }
 export interface Entitlement { id: UUID; gym_id: UUID; member_id: UUID; product_id: UUID; coach_id: UUID | null; transaction_id: UUID | null; kind: "class" | "lesson"; credits_total: number; credits_used: number; amount_paid_cents: number; purchased_at: ISO; expires_at: ISO | null; status: "active" | "exhausted" | "expired" | "refunded"; migrated: boolean }

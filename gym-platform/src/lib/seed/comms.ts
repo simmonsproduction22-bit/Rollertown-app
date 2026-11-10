@@ -65,6 +65,10 @@ export function seedComms(b: SeedBuilder, gs: GymSeed, sch: ScheduleSeed): void 
   auto("Review request", "session_completed", [
     { delay_hours: 3, channel: "sms", template: "Thanks for training with us, {{first_name}}! If you enjoyed it, a quick Google review helps a ton: {{link}}" },
   ]);
+  auto("Win back alumni", "alumni_created", [
+    { delay_hours: 24 * 14, channel: "email", template: "We miss you on the mats, {{first_name}}. Come back for a free week, no strings: {{link}}" },
+    { delay_hours: 24 * 45, channel: "sms", template: "{{first_name}}, your spot at {{gym_name}} is still here. Rejoin this month with no signup fee: {{link}}" },
+  ]);
   auto("Package almost used", "package_low", [
     { delay_hours: 0, channel: "email", template: "{{first_name}}, you have a couple of sessions left on your package. Renew anytime: {{link}}" },
   ], false);

@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { finishScheduledCancellations } from "@/lib/services/memberships";
 import { serviceStore } from "@/lib/data";
 import { payments } from "@/lib/payments/stripe";
 import { loadGym, type Ctx } from "@/lib/services/context";
@@ -29,6 +30,7 @@ export async function GET(req: NextRequest) {
     }
     summary.automations += await runDueAutomations(ctx);
     summary.sessions += await materializeSessions(ctx);
+    summary.cancellations = (summary.cancellations ?? 0) + (await finishScheduledCancellations(ctx));
     for (const t of (await store.list("transactions", { where: { gym_id: g.id, status: "failed" } })).filter((x) => x.next_retry_at && x.next_retry_at <= now.toISOString())) {
       await retryFailedPayment(ctx, t.id);
       summary.retries++;

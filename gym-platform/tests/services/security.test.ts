@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { loadGym, type Ctx } from "@/lib/services/context";
-import { restockItem, updateCoachTerms, updateMyProfile, freezeMembership, saveMember } from "@/lib/services/people";
+import { restockItem, updateCoachTerms, updateMyProfile, saveMember } from "@/lib/services/people";
+import { freezeMembership } from "@/lib/services/memberships";
 import { setAutomationActive } from "@/lib/services/comms";
 import { promote } from "@/lib/services/ranks";
 import { refundTransaction } from "@/lib/services/refunds";

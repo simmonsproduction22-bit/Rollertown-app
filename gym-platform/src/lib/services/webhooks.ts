@@ -3,7 +3,7 @@ import { log } from "@/lib/log";
 import type { Ctx } from "./context";
 
 export const WEBHOOK_EVENTS = [
-  "booking.created", "booking.cancelled", "payment.succeeded", "payment.failed", "payment.refunded", "checkin.created", "member.created", "lead.created",
+  "booking.created", "booking.cancelled", "payment.succeeded", "payment.failed", "payment.refunded", "checkin.created", "member.created", "member.alumni", "lead.created",
 ] as const;
 export type WebhookEvent = (typeof WEBHOOK_EVENTS)[number];
 

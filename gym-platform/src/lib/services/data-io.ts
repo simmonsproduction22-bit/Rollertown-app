@@ -33,10 +33,11 @@ export async function runImport(ctx: Ctx, input: { text: string; entity: ImportE
   const rowErrors = [...errors];
   let imported = 0;
   const now = ctx.now().toISOString();
-  const productFor = async (name: string, kind: "membership" | "class_pack" | "lesson_pack", price = 0) => {
+  const productFor = async (name: string, kind: "membership" | "class_pack" | "lesson_pack", price = 0, interval: "week" | "month" | "year" = "month") => {
     const hit = products.find((p) => p.name.toLowerCase() === name.toLowerCase());
     if (hit) return hit;
-    const p = await ctx.store.insert("products", { gym_id: ctx.gym.id, kind, name, price_cents: price, interval: kind === "membership" ? "month" : null, is_public: false, is_active: true, created_at: now });
+    // Same row shape as Settings → Memberships creates, so imported plans are editable there.
+    const p = await ctx.store.insert("products", { gym_id: ctx.gym.id, kind, name, price_cents: price, interval: kind === "membership" ? interval : null, unlimited_classes: kind === "membership", is_public: false, is_active: true, created_at: now });
     products.push(p);
     return p;
   };
@@ -53,8 +54,12 @@ export async function runImport(ctx: Ctx, input: { text: string; entity: ImportE
         const m = byEmail.get(String(r.member_email));
         if (!m) throw new Error(`no member with email ${String(r.member_email)}`);
         if (input.entity === "memberships") {
-          const p = await productFor(String(r.plan_name), "membership", r.price as number);
-          await ctx.store.insert("memberships", { gym_id: ctx.gym.id, member_id: m.id, product_id: p.id, status: ((r.status as string) === "cancelled" ? "cancelled" : "active"), price_cents: r.price as number, discount_bps: 0, started_on: now.slice(0, 10), current_period_end: (r.next_bill_date as string) ?? now.slice(0, 10), cancel_at_period_end: false, cancelled_on: null, stripe_subscription_id: null, failed_payment_count: 0, family_id: null, created_at: now });
+          const p = await productFor(String(r.plan_name), "membership", r.price as number, (r.interval as "week" | "month" | "year" | undefined) ?? "month");
+          const ended = (r.status as string) === "alumni";
+          await ctx.store.insert("memberships", { gym_id: ctx.gym.id, member_id: m.id, product_id: p.id, status: ended ? "cancelled" : "active", price_cents: r.price as number, discount_bps: 0, started_on: now.slice(0, 10), current_period_end: (r.next_bill_date as string) ?? now.slice(0, 10), cancel_at_period_end: false, cancelled_on: ended ? now.slice(0, 10) : null, stripe_subscription_id: null, failed_payment_count: 0, family_id: null, created_at: now });
+          // A paid membership that ended in the old system → alumni; a live one → active.
+          const next = ended ? (["active", "frozen", "past_due"].includes(m.status) ? m.status : "alumni") : "active";
+          if (next !== m.status) { await ctx.store.update("members", m.id, { status: next }); m.status = next; }
         } else if (input.entity === "packages") {
           const isLesson = !!r.coach_name || /private|lesson/i.test(String(r.package_name));
           const p = await productFor(String(r.package_name), isLesson ? "lesson_pack" : "class_pack", (r.amount_paid as number) ?? 0);

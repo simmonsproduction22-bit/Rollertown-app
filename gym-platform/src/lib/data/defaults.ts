@@ -38,6 +38,10 @@ export function defaultsFor(table: TableName): Record<string, unknown> {
       return { ...base, series_id: null, location_id: null, room_id: null, coach_id: null, is_cancelled: false, notes: null };
     case "refunds":
       return { ...base, credits_action: "none", credits_changed: 0, policy_applied: null, was_override: false, stripe_refund_id: null, created_by: null };
+    case "products":
+      return { ...base, coach_id: null, description: null, interval: null, class_credits: null, lesson_credits: null, unlimited_classes: false, lesson_type_id: null, expires_after_days: null, coach_split_bps: null, family_eligible: false, sibling_discount_bps: 0, max_per_member: null, is_public: true, is_active: true, stripe_price_id: null, contract_months: null, signup_fee_cents: 0, freeze_allowed: true, freeze_max_days_year: 90, freeze_fee_cents: 0 };
+    case "gyms":
+      return { ...base, updated_at: now, tier: "premium", currency: "usd", phone: null, website: null, google_review_url: null, logo_path: null, brand_color: "#e11d48", stripe_account_id: null, stripe_charges_enabled: false, stripe_payouts_enabled: false, is_public: true };
     case "private_booking_participants":
       return { price_cents: 0, transaction_id: null, entitlement_id: null };
     case "coach_ledger_entries":

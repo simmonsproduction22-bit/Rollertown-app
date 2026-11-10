@@ -24,7 +24,7 @@ describe("validateRows", () => {
       { First: "Ana", Last: "Silva", Email: "ANA@EXAMPLE.COM", Status: "Inactive" },
       { First: "", Last: "X", Email: "bad", Status: "" },
     ], mapping);
-    expect(ok).toEqual([{ first_name: "Ana", last_name: "Silva", email: "ana@example.com", status: "cancelled" }]);
+    expect(ok).toEqual([{ first_name: "Ana", last_name: "Silva", email: "ana@example.com", status: "alumni" }]);
     expect(errors[0].row).toBe(3);
     expect(errors[0].messages.length).toBe(2);
   });

@@ -29,7 +29,8 @@ const opt = <T extends z.ZodTypeAny>(s: T) => z.union([z.literal("").transform((
 const email = z.string().trim().toLowerCase().email();
 const statusMap = (v: string) => {
   const s = v.toLowerCase();
-  if (/(inactive|cancel|terminat|expired)/.test(s)) return "cancelled";
+  // Former members in the old system: they paid before, so they are alumni (win-back audience).
+  if (/(inactive|cancel|terminat|expired|former|alumni)/.test(s)) return "alumni";
   if (/(frozen|hold|suspend)/.test(s)) return "frozen";
   if (/(lead|prospect)/.test(s)) return "lead";
   if (/trial/.test(s)) return "trial";

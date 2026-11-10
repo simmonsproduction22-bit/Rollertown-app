@@ -11,7 +11,7 @@ import { emitWebhook } from "./webhooks";
 export const memberSchema = z.object({
   firstName: z.string().trim().min(1).max(60), lastName: z.string().trim().min(1).max(60),
   email: z.string().trim().toLowerCase().email().optional().or(z.literal("")), phone: z.string().trim().max(20).optional().or(z.literal("")),
-  dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal("")), status: z.enum(["lead", "trial", "active", "frozen", "past_due", "cancelled"]).default("active"),
+  dateOfBirth: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().or(z.literal("")), status: z.enum(["lead", "trial", "active", "frozen", "past_due", "cancelled", "alumni"]).default("active"),
   notes: z.string().max(2000).optional(), pickupNotes: z.string().max(500).optional(), medicalNotes: z.string().max(1000).optional(),
 });
 
@@ -80,17 +80,6 @@ export async function memberProfile(ctx: Ctx, memberId: string) {
     refunds: refunds.filter((r) => txns.some((t) => t.id === r.transaction_id)), holds: holds.filter((h) => memberships.some((m) => m.id === h.membership_id)),
     ranks: (await rankViews(ctx, [memberId])).get(memberId) ?? [], waivers: await waiverStatus(ctx, memberId), children,
   };
-}
-
-export async function freezeMembership(ctx: Ctx, input: { membershipId: string; startsOn: string; endsOn: string; reason?: string }) {
-  const ms = await mustGet(ctx, "memberships", input.membershipId);
-  if (input.endsOn < input.startsOn) throw new AppError("Hold must end after it starts.");
-  await ctx.store.insert("membership_holds", { gym_id: ctx.gym.id, membership_id: ms.id, starts_on: input.startsOn, ends_on: input.endsOn, reason: input.reason ?? null, fee_cents: 0, created_at: ctx.now().toISOString() });
-  const days = Math.round((new Date(input.endsOn).getTime() - new Date(input.startsOn).getTime()) / 86_400_000);
-  const end = new Date(new Date(ms.current_period_end).getTime() + days * 86_400_000).toISOString().slice(0, 10);
-  await ctx.store.update("memberships", ms.id, { status: "frozen", current_period_end: end });
-  await ctx.store.update("members", ms.member_id, { status: "frozen" });
-  await audit(ctx, "membership.frozen", "memberships", ms.id, { days });
 }
 
 // ---------------------------------------------------------------- POS

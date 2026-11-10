@@ -47,7 +47,7 @@ export async function checkIn(ctx: Ctx, input: z.input<typeof checkInSchema>): P
   const args = checkInSchema.parse(input);
   const member = await mustGet(ctx, "members", args.memberId);
   const warnings: string[] = [];
-  if (member.status === "cancelled") throw new AppError(`${member.first_name}'s membership is cancelled. Please see the front desk.`);
+  if (member.status === "cancelled" || member.status === "alumni") throw new AppError(`${member.first_name}'s membership has ended. Please see the front desk.`);
   if (member.status === "frozen") warnings.push("Membership is on hold.");
   if (member.status === "past_due") warnings.push("Payment past due: card update needed.");
   const ws = await waiverStatus(ctx, member.id);

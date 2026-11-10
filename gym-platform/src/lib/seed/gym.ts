@@ -23,7 +23,7 @@ export function seedGym(b: SeedBuilder): GymSeed {
     id: g, name: "Demo MMA Academy", slug: "demo-mma", timezone: "America/New_York", currency: "usd",
     email: "hello@demo-mma.test", phone: "+15555550100", website: null, google_review_url: "https://g.page/r/demo-mma-academy/review",
     logo_path: null, brand_color: "#e11d48", platform_fee_bps: 300, stripe_account_id: "acct_demo_gym",
-    stripe_charges_enabled: true, stripe_payouts_enabled: true, onboarding_step: "done", is_public: true,
+    stripe_charges_enabled: true, stripe_payouts_enabled: true, onboarding_step: "done", is_public: true, tier: "premium",
     settings: DEFAULT_SETTINGS, created_at: created, updated_at: created,
   });
   b.add("locations", { id: DEMO_LOCATION_ID, gym_id: g, name: "Downtown", address: "120 Main St", city: "Springfield", region: "NJ", postal: "07081", is_primary: true, created_at: created });
@@ -76,12 +76,13 @@ export function seedGym(b: SeedBuilder): GymSeed {
     });
   };
 
-  const statuses = ["active", "active", "active", "active", "active", "active", "frozen", "past_due", "cancelled", "trial"] as const;
+  // Tail of the adult list: a mix for the Paying / Trials / Alumni tabs.
+  const tail = ["frozen", "past_due", "alumni", "trial", "alumni", "lead", "trial", "alumni"] as const;
   const kidParents = new Set(KID_NAMES.map(([, l]) => l));
   const adults = ADULT_NAMES.map(([first, last], i) => {
     const special = i === 0 ? { id: DEMO_MEMBER_ID, user_id: DEMO_USERS.member.id, email: DEMO_USERS.member.email, status: "active" as const }
       : i === 1 ? { id: DEMO_GUARDIAN_MEMBER_ID, user_id: DEMO_USERS.guardian.id, email: DEMO_USERS.guardian.email, status: "active" as const } : {};
-    const status = i < 22 ? "active" : statuses[i % statuses.length];
+    const status = i < 22 ? "active" : tail[(i - 22) % tail.length];
     return member(first, last, {
       status, family_id: kidParents.has(last) ? familyFor(last) : null, tags: i % 7 === 0 ? ["competitor"] : [],
       notes: i === 3 ? "Shoulder surgery 2025. No heavy shoulder locks." : null, ...special,

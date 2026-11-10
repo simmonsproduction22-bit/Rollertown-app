@@ -48,9 +48,10 @@ export function seedCommerce(b: SeedBuilder, gs: GymSeed, sch: ScheduleSeed): vo
   const prod = (p: Partial<Product> & Pick<Product, "kind" | "name" | "price_cents">) => b.add("products", {
     id: b.id(), gym_id: g, coach_id: null, description: null, interval: null, class_credits: null, lesson_credits: null,
     unlimited_classes: false, lesson_type_id: null, expires_after_days: null, coach_split_bps: null, family_eligible: false,
-    sibling_discount_bps: 0, max_per_member: null, is_public: true, is_active: true, stripe_price_id: null, created_at: created, ...p,
+    sibling_discount_bps: 0, max_per_member: null, is_public: true, is_active: true, stripe_price_id: null, created_at: created,
+    contract_months: null, signup_fee_cents: 0, freeze_allowed: p.kind === "membership", freeze_max_days_year: 90, freeze_fee_cents: 0, ...p,
   });
-  const unlimited = prod({ kind: "membership", name: "Unlimited Adult", price_cents: 18900, interval: "month", unlimited_classes: true, description: "Every adult class, every day. Includes open mat." });
+  const unlimited = prod({ kind: "membership", name: "Unlimited Adult", price_cents: 18900, interval: "month", unlimited_classes: true, description: "Every adult class, every day. Includes open mat.", contract_months: 12, signup_fee_cents: 4900, freeze_fee_cents: 1500 });
   const twoWeek = prod({ kind: "membership", name: "2x / Week Adult", price_cents: 14900, interval: "month", class_credits: 8, description: "8 classes per month." });
   const kidsPlan = prod({ kind: "membership", name: "Kids Program", price_cents: 12900, interval: "month", unlimited_classes: true, family_eligible: true, sibling_discount_bps: 1500, description: "Unlimited kids classes. 15% off each additional sibling." });
   const pack10 = prod({ kind: "class_pack", name: "10-Class Pack", price_cents: 20000, class_credits: 10, expires_after_days: 90 });
@@ -74,7 +75,7 @@ export function seedCommerce(b: SeedBuilder, gs: GymSeed, sch: ScheduleSeed): vo
 
   // Memberships + 4 months of billing history.
   const kidsSeen = new Map<string, number>();
-  const billable = [...gs.adults.filter((a) => a.status !== "trial"), ...gs.kids];
+  const billable = [...gs.adults.filter((a) => a.status !== "trial" && a.status !== "lead"), ...gs.kids];
   billable.forEach((m, i) => {
     const isKid = gs.kids.includes(m);
     const product = isKid ? kidsPlan : i % 4 === 3 ? twoWeek : unlimited;
@@ -82,7 +83,7 @@ export function seedCommerce(b: SeedBuilder, gs: GymSeed, sch: ScheduleSeed): vo
     if (isKid) kidsSeen.set(m.family_id ?? "", sibIdx + 1);
     const discount = sibIdx > 0 ? product.sibling_discount_bps : 0;
     const price = Math.round(product.price_cents * (1 - discount / 10000));
-    const status = m.status === "frozen" ? "frozen" : m.status === "past_due" ? "past_due" : m.status === "cancelled" ? "cancelled" : "active";
+    const status = m.status === "frozen" ? "frozen" : m.status === "past_due" ? "past_due" : m.status === "alumni" ? "cancelled" : "active";
     const ms = b.add("memberships", {
       id: b.id(), gym_id: g, member_id: m.id, product_id: product.id, family_id: m.family_id, status, price_cents: price, discount_bps: discount,
       started_on: m.joined_on, current_period_end: b.date(-b.rng.int(3, 28)), cancel_at_period_end: i === 5 || i === 9, cancelled_on: status === "cancelled" ? b.date(40) : null,

@@ -4,7 +4,7 @@ import { memberProfile } from "@/lib/services/people";
 import { refundQuote } from "@/lib/services/refunds";
 import { Badge, Bar, Belt, Card, Flash, PageHeader, Stat, Table } from "@/components/ui";
 import { ago, dateFmt, dayTimeFmt, fullName, money } from "@/lib/format";
-import { freezeAction, refundAction, reviewAction, saveMemberAction, sellAction, sendMessageAction, retryPaymentAction } from "@/app/actions/staff";
+import { cancelMembershipAction, freezeAction, refundAction, reviewAction, saveMemberAction, sellAction, sendMessageAction, retryPaymentAction } from "@/app/actions/staff";
 import { can } from "@/lib/auth/roles";
 import { isMinor } from "@/lib/services/waivers";
 
@@ -51,6 +51,14 @@ export default async function MemberPage({ params, searchParams }: { params: Pro
                       <label>To<input type="date" name="endsOn" required className="input min-h-9 text-xs" /></label>
                       <input name="reason" placeholder="Reason" className="input min-h-9 w-28 text-xs" aria-label="Hold reason" />
                       <button className="min-h-9 rounded border border-line px-2">Freeze</button>
+                    </form>
+                  )}
+                  {["active", "frozen", "past_due"].includes(ms.status) && (
+                    <form action={cancelMembershipAction} className="flex flex-wrap items-end gap-1 text-xs">
+                      <input type="hidden" name="membershipId" value={ms.id} /><input type="hidden" name="back" value={here} />
+                      <select name="when" className="input min-h-9 w-36 text-xs" aria-label="When to cancel" defaultValue="period_end"><option value="period_end">At period end</option><option value="now">Now</option></select>
+                      <input name="reason" placeholder="Reason" className="input min-h-9 w-28 text-xs" aria-label="Cancel reason" />
+                      <button className="min-h-9 rounded border border-bad/50 px-2 text-bad">Cancel plan</button>
                     </form>
                   )}
                 </li>

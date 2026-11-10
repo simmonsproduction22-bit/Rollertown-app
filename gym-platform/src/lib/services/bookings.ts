@@ -48,7 +48,7 @@ export async function bookClass(ctx: Ctx, input: z.input<typeof bookClassSchema>
   const daysAhead = (new Date(session.starts_at).getTime() - ctx.now().getTime()) / 86_400_000;
   if (daysAhead > ctx.gym.settings.booking.open_days_ahead) throw new AppError(`Booking opens ${ctx.gym.settings.booking.open_days_ahead} days before class.`);
   if (ctx.gym.settings.booking.require_waiver && !(await waiverStatus(ctx, member.id)).ok) throw new AppError("Please sign the current waiver before booking.", 409, "WAIVER_REQUIRED");
-  if (["frozen", "cancelled"].includes(member.status)) throw new AppError(`Membership is ${member.status}. Talk to the front desk to reactivate.`);
+  if (["frozen", "cancelled", "alumni"].includes(member.status)) throw new AppError(member.status === "alumni" ? "Your membership has ended. Talk to the front desk to rejoin." : `Membership is ${member.status}. Talk to the front desk to reactivate.`);
   const existing = await ctx.store.first("class_bookings", { where: { session_id: session.id, member_id: member.id } });
   if (existing && !["cancelled", "late_cancelled"].includes(existing.status)) throw new AppError("Already booked.");
 

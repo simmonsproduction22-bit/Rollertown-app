@@ -10,7 +10,8 @@ import { checkIn } from "@/lib/services/checkin";
 import { promote, recordTestingResult } from "@/lib/services/ranks";
 import { createLead, moveLead, requestReview, runDueAutomations, sendThreadMessage, setAutomationActive, threadFor } from "@/lib/services/comms";
 import { retryFailedPayment } from "@/lib/services/dunning";
-import { freezeMembership, matchCardMigration, posSale, restockItem, saveMember, updateCoachTerms } from "@/lib/services/people";
+import { matchCardMigration, posSale, restockItem, saveMember, updateCoachTerms } from "@/lib/services/people";
+import { cancelMembership, freezeMembership } from "@/lib/services/memberships";
 import { mustGet } from "@/lib/services/context";
 import { AppError } from "@/lib/result";
 import { createApiKey, createWebhook, revokeApiKey, runImport } from "@/lib/services/data-io";
@@ -94,8 +95,8 @@ export async function saveMemberAction(f: FormData) {
 }
 export async function freezeAction(f: FormData) {
   await runAction("members.edit", back(f, "/app/members"), async (ctx) => {
-    await freezeMembership(ctx, { membershipId: s(f, "membershipId"), startsOn: s(f, "startsOn"), endsOn: s(f, "endsOn"), reason: s(f, "reason") });
-    return "Membership on hold. Billing date pushed back.";
+    const r = await freezeMembership(ctx, { membershipId: s(f, "membershipId"), startsOn: s(f, "startsOn"), endsOn: s(f, "endsOn"), reason: s(f, "reason") || undefined });
+    return `Membership on hold for ${r.days} days${r.feeCents ? `, $${(r.feeCents / 100).toFixed(2)} hold fee charged` : ""}. Billing date pushed back. ${r.daysLeft} hold days left this year.`;
   });
 }
 export async function sendMessageAction(f: FormData) {
@@ -254,5 +255,13 @@ export async function payoutScheduleAction(f: FormData) {
   await runAction("payouts.manage", "/app/payouts", async (ctx) => {
     await setPayoutSchedule(ctx, s(f, "schedule") === "biweekly" ? "biweekly" : "weekly");
     return "Payout schedule saved.";
+  });
+}
+
+export async function cancelMembershipAction(f: FormData) {
+  await runAction("members.edit", back(f, "/app/members"), async (ctx) => {
+    const when = s(f, "when") === "now" ? "now" : "period_end";
+    const ms = await cancelMembership(ctx, { membershipId: s(f, "membershipId"), when, reason: s(f, "reason") || undefined });
+    return when === "now" ? "Membership cancelled. They're now in Alumni." : `Membership will end on ${ms.current_period_end}.`;
   });
 }
