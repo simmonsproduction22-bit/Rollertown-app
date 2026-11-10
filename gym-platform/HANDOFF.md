@@ -2,11 +2,11 @@
 
 All-in-one gym software for martial arts, MMA, BJJ, Muay Thai and boxing gyms and independent coaches. It's meant to replace Mindbody, Zen Planner and Booksy with one monthly price, a transparent fee (default 3%), no marketplace cut, free data export and refunds that work.
 
-- **Repo:** `simmonsproduction22-bit/Rollertown-app`, branch `claude/gracious-tesla-4eyc6n`, folder `gym-platform/`. Not merged to main yet; no pull request open.
-- **Stack:** Next.js 15 (App Router), React 19, TypeScript, Tailwind 3, Supabase (Postgres, Auth, RLS, Storage), Stripe Connect, Twilio-style SMS, Resend-style email, zod, vitest, Playwright.
-- **Status:** a complete first draft. Every screen works in demo mode on seeded data with no keys. Nothing has been run against a real Supabase project or a real Stripe test account yet.
+- **Repo:** `simmonsproduction22-bit/Rollertown-app`, branch `claude/gracious-tesla-4eyc6n`, folder `gym-platform/`. Not merged to main; no pull request open.
+- **Stack:** Next.js 15 (App Router), React 19, TypeScript, Tailwind 3, Supabase (Postgres, Auth, RLS, Storage), Stripe Connect and Stripe Billing (test mode only), Twilio-style SMS, Resend-style email, zod, vitest, Playwright.
+- **Status:** complete draft, round 2 done. Every screen works in demo mode on seeded data with no keys. Stripe test-mode code paths are written and unit-tested against a fake provider, but they haven't been run against a real Stripe test account yet. Start with `docs/STRIPE_RUNBOOK.md`.
 
-Screenshots of the demo are in `docs/screenshots/`.
+Screenshots are in `docs/screenshots/`.
 
 ## Run it
 
@@ -14,68 +14,92 @@ Screenshots of the demo are in `docs/screenshots/`.
 cd gym-platform
 npm install
 npm run dev          # http://localhost:3000, demo mode when Supabase keys are blank
-npm test             # 72 vitest tests
+npm test             # 128 vitest tests
 npm run typecheck
-DATABASE_URL=postgres://... scripts/verify-schema.sh   # migrations + 28 RLS checks on an empty Postgres
+DATABASE_URL=postgres://... scripts/verify-schema.sh   # migrations 0001–0014 + 42 RLS checks on an empty Postgres
 ```
 
-Go to `/login` and pick a role. Key routes: `/app` (staff), `/m` (member phone app), `/kiosk`, `/g/demo-mma` (public booking), `/onboarding`.
+Go to `/login` and pick a role. Key routes: `/app` (staff), `/m` (member phone app), `/kiosk`, `/g/demo-mma` (public page with Buy), `/onboarding`.
+
+Browser checks: `node tests/e2e/smoke.cjs` and `node tests/e2e/round2.cjs` (set `BASE_URL`, server running).
 
 ## Done and verified
 
-Verified by: 72 vitest tests, 28 row-level-security checks on real Postgres 16, the full seed loading under every constraint, `next build` passing (37 routes), and Playwright runs of trial booking, refunds, member booking and staff invites.
+Verified by: 128 vitest tests; 42 row-level-security checks on real Postgres 16 (67 tables, all with RLS forced); the full seed loading under every constraint; `next build` passing; and Playwright runs of trial booking, refunds, member booking, the Simple dashboard, the Alumni tab, Coach payouts, the plan editor, the card migration Start flow and public-page Buy (demo).
 
-- **Database:** 64 tables in `supabase/migrations/0001`–`0009`, every one with RLS forced. Roles: owner, manager, front desk, head coach, staff coach, independent coach, member, guardian, anonymous storefront. Tests confirm gyms can't see each other's data. Capacity trigger, no-double-booking constraint for coaches, append-only audit log.
-- **Money:** Stripe Connect separate charges and transfers. Splits in `src/lib/domain/splits.ts`: platform fee first, then the coach's share of the net minus per-session mat rent, then the gym gets the rest; always sums to the exact cent. Refunds reverse every party proportionally (largest remainder). Package refund policies, manager-only overrides written to the audit log, sibling discounts, one-per-member intro offers, package liability, dunning retries.
-- **Scheduling:** recurring classes, waitlist with automatic promotion, late-cancel and no-show fees, timezone-aware private lesson slots with buffers and time off, partner and small-group privates, paid by credits or card.
-- **Waivers and check-in:** versioned waivers with re-sign detection, guardians sign for minors, signed PDF per member. Kiosk name search, staff check-in, signed day-scoped QR codes, warnings for waiver, balance and pickup notes.
-- **Martial arts:** rank systems (BJJ adult and kids, Muay Thai), attendance-based stripe and belt eligibility, promotions, belt testing events that auto-promote, PDF certificates, curriculum, fight team (records, camps, weigh-ins, expiring documents).
-- **Growth and messaging:** leads pipeline, automations engine, two-way SMS inbox with STOP opt-out, retention alerts, review requests.
-- **Reports:** revenue by party, attendance, growth and churn, MRR, coach payouts with rent, package liability, class fill.
-- **Data in and out:** CSV import mapping for Mindbody, Zen Planner, Booksy and Gymdesk; one-click ZIP export of every table plus waiver PDFs; REST API (`/api/v1`, hashed API keys, scopes, pagination); outgoing webhooks signed with HMAC; Stripe and Twilio inbound webhooks with signature checks; cron route for reminders, automations, payment retries and creating upcoming class sessions.
-- **Onboarding (newest work):** the wizard saves every step: gym, disciplines, belt systems from templates, first classes (sessions created for the booking window right away), Stripe Connect link, coach invites. Staff and coach invites also work from Settings → Roles: one-time link, 14-day expiry, only a SHA-256 of the token is stored, and only the invited email can accept.
-- **Seed:** "Demo MMA Academy" with 2 locations, 3 coaches (one independent), 40 members including 12 kids with guardians, 22 weekly classes, about 1,100 bookings and 188 transactions.
+- **Database:** migrations `0001`–`0014`, every table with RLS enabled and forced. Roles: owner, manager, front desk, head coach, staff coach, independent coach, member, guardian, anonymous storefront. Tests confirm gyms can't see each other's data.
+- **Security (round 2):** members can only change their own contact fields (`0010` trigger allowlist). They can no longer write bookings directly. Member self-service runs on the service store, but only after ownership and gym checks. Staff actions that took a bare ID now go through `mustGet`, which checks `gym_id`.
+- **Money:** Stripe Connect separate charges and transfers. Exactly **one transfer per sale, to the gym**. The coach's share goes to the gym too. Splits are in `src/lib/domain/splits.ts` and always total to the cent. Refunds reverse per transfer, proportionally.
+- **Coach payouts (gym-managed):** coaches have no Stripe accounts. A completed private lesson ("Lesson done") writes `coach_ledger_entries`: the coach's share, minus mat rent once per lesson. Refunds claw back unpaid entries or add a negative adjustment. Owners see who is owed on `/app/payouts`, export a CSV, pay the coach outside the app, then "Mark paid" for a weekly or biweekly period. Coaches see their own ledger read-only.
+- **Owner dashboard:** a Simple view by default: paying members, monthly net, average per member, trials this month, past due. Each tile has a plain definition. A Full view toggle shows the original reports; the choice is remembered per browser.
+- **Member status:** Paying / Trials & prospects / Alumni / All tabs. When the last membership ends, a member who ever paid becomes **alumni**; anyone else stays a prospect. Alumni starts the "Win back alumni" automation and the `member.alumni` webhook. Alumni can't book or check in. Imported inactive members become alumni.
+- **Membership plans:** Settings → Memberships is the one place to create and edit plans, with a live preview. Fields: price, week/month/year, unlimited or capped classes, month-to-month or contract (manager override to cancel early, audited), signup fee (once per member per plan), freeze rules (allowed, max days per rolling year, fee) and family discount. Freezes follow the plan. Selling stays the one-tap Charge and `/m/pay`; CSV import creates the same `products` rows.
+- **Card-on-file migration:** Import → Card-on-file migration. "Start migration" for Mindbody, Zen Planner, Booksy, Gymdesk or other. You get a generated request letter (copy or download) and an honest list of manual steps. Status steps go not started → requested → export in progress → received → matching → completed, plus failed with a note. You upload Stripe's mapping CSV; files that contain card numbers are refused and nothing is stored. Matching goes by email, then by the old customer ID saved on import.
+- **Stripe, test mode only:** see the next section.
+- **Scheduling, waivers, check-in, martial arts, growth, reports, data in and out, onboarding:** unchanged from round 1. Recurring classes, waitlists, privates, versioned waivers, QR check-in, rank systems, belt testing, fight team, leads, automations, SMS inbox, CSV import and ZIP export, REST API, signed outgoing webhooks, and the onboarding wizard.
+- **Seed:** "Demo MMA Academy": 2 locations, 3 coaches (one independent), 40 members (2 alumni, 1 trial, 1 lead, plus frozen and past-due examples), 22 weekly classes, about 1,100 bookings, 176 transactions, a coach ledger with paid periods, and an in-progress card migration.
+
+## Stripe (test mode)
+
+- **Keys:** `src/lib/env.ts` accepts only `sk_test_` / `rk_test_` secret keys and `pk_test_` publishable keys. A live key throws instead of silently falling back to the stub. The webhook rejects live-mode events. With no key, everything uses the stub, as in demo mode.
+- **Public pages:** "Buy" on `/g/[slug]` opens the Stripe **Payment Element**. Packages use a PaymentIntent; memberships use an incomplete **Stripe Billing subscription**. The webhook settles the payment, grants the purchase and saves the card. `/g/[slug]/thanks` shows the status. In demo mode, Buy charges the stub instantly.
+- **Memberships on a saved card** (staff Charge, `/m/pay`) become Stripe Billing subscriptions. The signup fee goes on the first invoice. Cancel and hold sync to Stripe (cancel at period end or now; pause collection). **Demo keeps the one-charge stub.**
+- **Webhook reconciliation** (`src/lib/services/stripe-sync.ts`):
+  - Every event ID is stored in `stripe_events` (migration `0014`), so a duplicate or retried event is processed only once. Each handler is also idempotent on Stripe IDs.
+  - Renewals: `invoice.paid` records the renewal and moves the period end forward.
+  - Failed renewals: `invoice.payment_failed` marks the member past due and sends dunning. Stripe Smart Retries own the retries; the cron skips invoice transactions.
+  - Cancellations: `customer.subscription.deleted` cancels the membership and makes the member alumni.
+  - Dashboard refunds are recorded without refunding again, and the gym transfer is reversed. App refunds are tagged `source=app` so the webhook skips them.
+  - Disputes are tracked. A lost dispute reverses the gym's share, once.
+  - Card-updater events refresh the saved card.
+- **Gym onboarding** to Stripe Connect Express is unchanged. Gyms are the only connected accounts.
+- **First real run:** `docs/STRIPE_RUNBOOK.md` covers env names, webhook events, dashboard settings, a 10-step test click-through and known gaps.
+
+## Pricing tier flag
+
+`gyms.tier` is `premium` (the default) or `starter` (migration `0013`, `Gym.tier`, seed default `premium`). **It's a data flag only for now.** Nothing reads it yet. When a Starter plan is defined, gate features with a single helper (for example `can(gym, "feature")` in `src/lib/domain/`) instead of scattered checks. Existing gyms stay premium.
 
 ## Stubbed or partial
 
-- **Stripe, SMS and email run on stubs until keys are set.** The Stripe stub declines any payment method ID containing `decline`.
-- **Public card payments:** the server creates the PaymentIntent, but the Stripe Payment Element is not on the public booking pages yet.
-- **Memberships** are billed one charge at a time, not as Stripe Billing subscriptions.
-- **Stripe webhook** verifies signatures but doesn't yet fully reconcile charges, refunds, disputes or card-updater events.
-- **Demo mode** keeps data in memory; it resets on server restart, and waiver PDFs are generated on request instead of stored.
-- **Kiosk QR** expects a USB or Bluetooth scanner; there's no camera scanning.
-- **Rate limiting** is in-memory per server instance.
-- **Curriculum videos** take a URL; there's no upload UI.
-- **Invite acceptance** is unit-tested but not yet run against a real Supabase project.
+- SMS and email run on console stubs until keys are set. Stripe uses the stub until a test key is set; the stub declines any payment method ID containing `decline`.
+- Public **private-lesson** booking still needs a saved card. In Stripe mode, a new visitor buys a lesson package with Buy first, then books with credits.
+- One `STRIPE_WEBHOOK_SECRET`. A deployed Connect setup needs a second endpoint secret for connected-account events (`account.updated`). `stripe listen` covers both locally.
+- Class credit caps on plans are stored and shown, but not enforced at booking yet.
+- Demo mode keeps data in memory; it resets on server restart.
+- Kiosk QR expects a USB or Bluetooth scanner. Rate limiting is in-memory per instance. Curriculum videos take a URL, not an upload.
+- Invite acceptance and every Stripe path are unit-tested but not yet run against real Supabase or Stripe.
 
 ## Needs work, in priority order
 
-1. **Lock down member writes (security).** Members can currently update every column of their own `members` row through the API, including `status` and `tags`. Fix with column-level grants or RPCs.
-2. **Code and security review.** No dedicated review pass has been run over the finished code. One item seen in passing: some staff actions update rows by ID without checking `gym_id` in the app (for example `coachTermsAction` in `src/app/actions/staff.ts`). RLS blocks this in live mode, but the app should check too.
-3. **First real run on Supabase and Stripe test mode.** Create a hosted project, run the migrations, set the keys, and go through sign-in, onboarding, invites, checkout and refunds end to end.
-4. **Live payments:** Stripe Payment Element on `/g/[slug]` pages, Stripe Billing subscriptions for memberships, and full webhook reconciliation.
-5. **Auth:** per-location staff scoping, a multi-gym switcher, and changing or removing roles in Settings → Roles.
-6. **Shared rate limiting** (Redis or Upstash) and a CAPTCHA on public forms.
-7. **Kiosk and phone app:** camera QR scanning, offline-tolerant kiosk, service worker, push notifications.
-8. **Curriculum and testing:** video uploads to Storage; members register and pay for belt testing in the app.
-9. **CI:** run vitest, typecheck, `scripts/verify-schema.sh` and a Playwright suite on every pull request. ESLint isn't configured yet (`npm run lint` prompts for setup).
-10. **Accessibility:** axe audit and screen-reader pass; light-theme toggle (the theme tokens already exist).
-11. **Pick a product name.** Everything still says `[ProductName]`. Ideas: Matwork, Gi & Glove, Cornerman, Roundbell, Dojo Ledger.
+1. **First real run** on a hosted Supabase project and a Stripe test account: follow `docs/STRIPE_RUNBOOK.md` end to end.
+2. **Enforce plan class caps** at booking. Add a second webhook secret for Connect account events.
+3. **Auth:** per-location staff scoping, a multi-gym switcher, changing or removing roles.
+4. **Shared rate limiting** (Redis or Upstash) and a CAPTCHA on public forms.
+5. **Kiosk and phone app:** camera QR, offline kiosk, service worker, push notifications.
+6. **Curriculum and testing:** video uploads; belt-testing payment in the app.
+7. **CI and lint:** vitest, typecheck, `verify-schema.sh` and Playwright on every pull request. ESLint isn't configured yet.
+8. **Accessibility:** axe audit and screen-reader pass; light theme.
+9. **Starter tier:** define what Starter includes, then gate with one helper (see above).
+10. **Pick a product name.** Everything still says `[ProductName]`.
 
 ## Rules the code follows (keep these)
 
-- **Secrets** live only in `.env.example` as blank placeholders and are read server-side through `src/lib/env.ts`. Never hardcode keys.
+- **Secrets** live only in `.env.example` as blank placeholders and are read server-side through `src/lib/env.ts`. Never hardcode keys. **Stripe stays in test mode.**
 - **No fake testimonials** anywhere, including the marketing site.
-- **Money** is integer cents. Split money with `allocate`/`applyBps` in `src/lib/domain/money.ts` so totals always match to the cent.
-- **Data access** goes through the `Store` interface (`src/lib/data/store.ts`): `MemoryStore` in demo mode, `SupabaseStore` live with the user's JWT so RLS applies. `serviceStore()` (bypasses RLS) is only for public routes, webhooks, API keys and invite acceptance, always after explicit checks.
-- **Business logic** lives in `src/lib/services/*` as functions taking a `Ctx` (store, gym, actor, payments, clock). Pure rules live in `src/lib/domain/*` with unit tests.
-- **Server actions** use `runAction(capability, backUrl, fn)` from `src/lib/ctx.ts`: check permission, validate with zod, run, then redirect with a `?msg=` or `?err=` flash. `redirect()` must be called outside try/catch.
-- **Permissions** are named capabilities in `src/lib/auth/roles.ts`, enforced in the app and again by RLS.
-- **A new table** needs: a migration with RLS enabled and forced plus policies, a row type and entry in `Tables` (`src/lib/data/types.ts`), a place in `TABLE_ORDER` (`src/lib/seed/builder.ts`), demo defaults in `src/lib/data/defaults.ts`, secret columns excluded from export in `src/lib/services/data-io.ts`, and checks in `supabase/test/rls_test.sql`.
-- **Tests** mock `server-only` at the top: `vi.mock("server-only", () => ({}))`. `tests/services/helpers.ts` gives a fresh demo-store `Ctx` at a fixed time.
+- **Money** is integer cents. Split money with `allocate`/`applyBps` in `src/lib/domain/money.ts` so totals always match to the cent. Reuse `computeSplits`.
+- **Data access** goes through the `Store` interface. `serviceStore()` (bypasses RLS) is only for public routes, webhooks, API keys, invite acceptance and member self-service, always after explicit ownership checks.
+- **Business logic** lives in `src/lib/services/*` as functions taking a `Ctx`. Pure rules live in `src/lib/domain/*` with unit tests.
+- **Money paths:** `openTransaction` → charge → `settleTransaction` / `failTransaction` (`src/lib/services/checkout.ts`). Webhooks settle the same rows. `grantProduct` is idempotent.
+- **Server actions** use `runAction(capability, backUrl, fn)` (or `runMemberAction` for members). `redirect()` must be called outside try/catch.
+- **A new table** needs: a numbered migration (`0015+`) with RLS enabled and forced plus policies; a row type and entry in `Tables`; a place in `TABLE_ORDER`; demo defaults in `defaults.ts`; secret columns excluded from export in `data-io.ts`; and checks in `supabase/test/rls_test.sql`.
+- **Tests** mock `server-only` at the top: `vi.mock("server-only", () => ({}))`.
+
+## Env names (fill in yourself; never commit)
+
+`NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `STRIPE_SECRET_KEY` (sk_test_), `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` (pk_test_), `STRIPE_WEBHOOK_SECRET` (whsec_), `CRON_SECRET`. Optional: `SMS_PROVIDER`, `TWILIO_*`, `EMAIL_PROVIDER`, `RESEND_API_KEY`, `EMAIL_FROM`, `WEBHOOK_SIGNING_SECRET`, `PLATFORM_FEE_BPS`, `DEMO_MODE`.
 
 ## Supabase setup notes
 
 - Run `supabase db reset` locally, or apply the migrations to a hosted project and run `npm run seed`.
-- Under Auth → URL configuration, add `<NEXT_PUBLIC_APP_URL>/auth/callback**` to the redirect URLs so magic links can return to invite pages.
-- Schedule `GET /api/cron` every 15 minutes with `Authorization: Bearer $CRON_SECRET`.
+- Under Auth → URL configuration, add `<NEXT_PUBLIC_APP_URL>/auth/callback**` to the redirect URLs.
+- Schedule `GET /api/cron` every 15 minutes with `Authorization: Bearer $CRON_SECRET`. It sends reminders, runs automations, retries failed saved-card charges, finishes scheduled cancellations and creates upcoming sessions.

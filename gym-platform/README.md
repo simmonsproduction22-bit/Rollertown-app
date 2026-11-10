@@ -86,9 +86,9 @@ The money flow uses separate charges and transfers:
 3. The platform keeps only the platform fee.
 
 **Setup**
-1. Use test keys (`sk_test_…`) and enable Connect with Express accounts.
-2. `payments().onboardingLink()` creates an account and returns the onboarding link for the gym or each coach.
-3. Point a webhook at the app for `payment_intent.*`, `charge.refunded` and `account.updated` (the route is a v2 item).
+1. Test mode only: `src/lib/env.ts` accepts `sk_test_`/`pk_test_` keys and refuses live keys. Enable Connect with Express accounts.
+2. `payments().onboardingLink()` creates the gym's Express account and returns its onboarding link. Coaches don't get Stripe accounts; the gym pays them from the payout ledger.
+3. Point a webhook at `/api/webhooks/stripe`. The full event list, dashboard settings and a test click-through are in `docs/STRIPE_RUNBOOK.md`.
 
 Without a key, `stubPayments` acts like test mode: charges succeed unless the payment method ID contains `decline`.
 
@@ -150,8 +150,8 @@ Example: Marcus's $400 boxing pack has an 85% coach split. The platform gets $12
 **Stubbed or partial:**
 - Stripe, SMS and email run on stubs until keys are set. The Stripe stub declines any payment method ID containing `decline`.
 - Supabase falls back to the in-memory demo store. In demo mode, waiver PDFs are generated on request and not uploaded to Storage.
-- The public private-lesson booking charges a stub card in demo mode. Live mode still needs the Stripe Payment Element on the page; the server already creates the PaymentIntent.
-- Memberships are billed per charge, not yet as Stripe Billing subscriptions.
+- Public "Buy" uses the Stripe Payment Element in test mode (stub charge in demo). Public private-lesson booking still needs a saved card in Stripe mode; visitors buy a lesson package first.
+- Memberships are Stripe Billing subscriptions in Stripe test mode; demo mode keeps the one-charge stub.
 - The kiosk QR input expects a USB or Bluetooth scanner, which types like a keyboard. There's no camera scanning yet.
 - Rate limiting is in-memory per server instance (public forms and the API).
 - Curriculum video upload UI isn't built; techniques take a URL.
@@ -164,7 +164,7 @@ Example: Marcus's $400 boxing pack has an 85% coach split. The platform gets $12
 | `GET /api/export` | One-click ZIP of every table as CSV + all waiver PDFs (owner/manager) |
 | `GET /api/waivers/[id]` | Signed waiver PDF (staff or the member/guardian) |
 | `GET /api/certificates/[id]` | Belt certificate PDF |
-| `POST /api/webhooks/stripe` | Stripe Connect reconciliation (signature verified) |
+| `POST /api/webhooks/stripe` | Stripe test-mode reconciliation: signature verified, idempotent per event id |
 | `POST /api/webhooks/sms?gym=slug` | Twilio inbound SMS → two-way inbox (signature verified) |
 | `GET /api/cron` | Sends due reminders, automation steps and payment retries, and creates upcoming class sessions (`Bearer $CRON_SECRET`) |
 | `GET /invite/[token]` | Accept a staff or coach invite (magic-link sign-in with the invited email) |
@@ -176,9 +176,9 @@ Example: Marcus's $400 boxing pack has an 85% coach split. The platform gets $12
 - `tests/e2e/smoke.cjs` (Playwright): public email-only trial booking, owner partial refund, member class booking
 
 ## v2 priorities
-1. **Live payments:** Stripe Payment Element on the public pages, Stripe Billing subscriptions for autopay, and full reconciliation in the Stripe webhook (charges, refunds, disputes, card-updater events).
+1. **First real run in Stripe test mode** (`docs/STRIPE_RUNBOOK.md`). The Payment Element, Billing subscriptions and webhook reconciliation are built and unit-tested, but not yet run against a real account.
 2. **Auth hardening:** per-location staff scoping, a multi-gym switcher, and changing or removing roles from Settings → Roles.
-3. **Lock down member writes:** column-level grants or RPCs, so a member can't change their own status or tags through the API.
+3. **Enforce plan class caps** at booking, and add a second webhook secret for Connect account events.
 4. **Shared rate limiting:** Redis/Upstash instead of in-memory limits, plus a CAPTCHA on public forms.
 5. **Kiosk and PWA:** camera QR scanning, offline-tolerant kiosk, a service worker, and push notifications.
 6. **Curriculum and testing:** video uploads to Storage, and online belt-testing registration and payment from the member app.
