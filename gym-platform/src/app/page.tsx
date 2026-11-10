@@ -106,9 +106,9 @@ export default function Home() {
           <h2 className="text-3xl font-bold">Private coaching inside your gym, done right</h2>
           <p className="mt-3 max-w-3xl text-muted">Add coaches as staff or as independent coaches who rent space. Each sells their own privates and packages on your page and their own profile.</p>
           <div className="mt-8 grid gap-4 md:grid-cols-3">
-            <div className="rounded-xl border border-line bg-surface p-5"><h3 className="font-semibold">Automatic splits</h3><p className="mt-2 text-sm text-muted">e.g. 70% coach / 30% gym, per coach or per product. Paid out through Stripe Connect. Nobody chases anyone for money.</p></div>
-            <div className="rounded-xl border border-line bg-surface p-5"><h3 className="font-semibold">Mat rent, collected</h3><p className="mt-2 text-sm text-muted">Flat monthly, per hour or per session. Deducted from the coach&apos;s payout automatically.</p></div>
-            <div className="rounded-xl border border-line bg-surface p-5"><h3 className="font-semibold">Refunds reverse the split</h3><p className="mt-2 text-sm text-muted">Refund a package and the coach and gym shares reverse proportionally, and unused credits are removed.</p></div>
+            <div className="rounded-xl border border-line bg-surface p-5"><h3 className="font-semibold">Automatic splits</h3><p className="mt-2 text-sm text-muted">e.g. 70% coach / 30% gym, per coach or per product. A coach earns their split when they tap “Lesson done”, and you see exactly what each coach is owed.</p></div>
+            <div className="rounded-xl border border-line bg-surface p-5"><h3 className="font-semibold">Weekly coach payouts</h3><p className="mt-2 text-sm text-muted">All card money lands in your account. Pay coaches weekly or every two weeks, mark it paid, and export a CSV. Mat rent comes off automatically.</p></div>
+            <div className="rounded-xl border border-line bg-surface p-5"><h3 className="font-semibold">Refunds reverse the split</h3><p className="mt-2 text-sm text-muted">Refund a package and the coach and gym shares reverse proportionally, unused credits are removed, and the coach ledger adjusts.</p></div>
           </div>
         </section>
 

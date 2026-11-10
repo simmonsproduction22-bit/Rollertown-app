@@ -11,6 +11,7 @@ const NAV: { href: string; label: string; cap: Capability }[] = [
   { href: "/app/members", label: "Members", cap: "members.view" },
   { href: "/app/coaches", label: "Coaches", cap: "reports.view" },
   { href: "/app/payments", label: "Payments", cap: "payments.view" },
+  { href: "/app/payouts", label: "Coach payouts", cap: "payouts.manage" },
   { href: "/app/reports", label: "Reports", cap: "reports.view" },
   { href: "/app/messages", label: "Messages & leads", cap: "messages.view" },
   { href: "/app/ranks", label: "Belts & curriculum", cap: "ranks.promote" },

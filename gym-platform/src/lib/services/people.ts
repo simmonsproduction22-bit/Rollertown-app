@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { Member } from "@/lib/data/types";
 import { AppError } from "@/lib/result";
 import { audit, mustGet, type Ctx } from "./context";
+import { coachLedger } from "./payouts";
 import { chargeAndSplit } from "./checkout";
 import { rankViews } from "./ranks";
 import { waiverStatus } from "./waivers";
@@ -129,11 +130,11 @@ export async function updateCoachTerms(ctx: Ctx, input: z.input<typeof coachTerm
 }
 export async function coachDashboard(ctx: Ctx, coachId: string) {
   const coach = await mustGet(ctx, "coaches", coachId);
-  const [privates, ents, splits, payouts, rent, lessonTypes, products, classes] = await Promise.all([
+  const [privates, ents, splits, ledger, rent, lessonTypes, products, classes] = await Promise.all([
     ctx.store.list("private_bookings", { where: { coach_id: coachId }, order: { column: "starts_at" } }),
     ctx.store.list("entitlements", { where: { coach_id: coachId } }),
     ctx.store.list("splits", { where: { coach_id: coachId } }),
-    ctx.store.list("payouts", { where: { coach_id: coachId }, order: { column: "arrival_date", ascending: false } }),
+    coachLedger(ctx, coachId),
     ctx.store.list("mat_rent_charges", { where: { coach_id: coachId } }),
     ctx.store.list("lesson_types", { where: { coach_id: coachId } }),
     ctx.store.list("products", { where: { coach_id: coachId } }),
@@ -146,17 +147,15 @@ export async function coachDashboard(ctx: Ctx, coachId: string) {
   const month = now.slice(0, 7);
   const txnIds = splits.map((s) => s.transaction_id);
   const txns = txnIds.length ? await ctx.store.list("transactions", { where: { id: { in: txnIds } } }) : [];
-  const gymSplits = txnIds.length ? (await ctx.store.list("splits", { where: { transaction_id: { in: txnIds }, party: "gym" } })) : [];
-  const net = (s: { amount_cents: number; reversed_cents: number }) => s.amount_cents - s.reversed_cents;
+  const withParts = (p: (typeof privates)[number]) => ({ ...p, participants: parts.filter((x) => x.booking_id === p.id) });
   return {
-    coach, lessonTypes, products, clients, payouts, rent, txns,
-    upcoming: privates.filter((p) => p.starts_at >= now && p.status === "confirmed").map((p) => ({ ...p, participants: parts.filter((x) => x.booking_id === p.id) })),
+    coach, lessonTypes, products, clients, rent, txns, ledger,
+    upcoming: privates.filter((p) => p.starts_at >= now && p.status === "confirmed").map(withParts),
+    /** Started or finished but not yet marked done / no-show. */
+    toMark: privates.filter((p) => p.starts_at < now && p.status === "confirmed").reverse().map(withParts),
     upcomingClasses: classes.filter((c) => c.starts_at >= now).slice(0, 8),
     packages: ents.filter((e) => e.status === "active"),
-    earnedThisMonth: splits.filter((s) => txns.find((t) => t.id === s.transaction_id)?.created_at.startsWith(month)).reduce((a, s) => a + net(s), 0),
-    earnedTotal: splits.reduce((a, s) => a + net(s), 0),
-    gymShareTotal: gymSplits.reduce((a, s) => a + net(s), 0),
-    nextPayout: payouts.find((p) => p.status === "scheduled" || p.status === "in_transit") ?? null,
+    month,
     rentDue: rent.filter((r) => r.status === "pending").reduce((a, r) => a + r.amount_cents, 0),
   };
 }

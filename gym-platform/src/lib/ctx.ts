@@ -65,6 +65,16 @@ export async function runMemberAction(back: string, fn: (ctx: Ctx, s: Session) =
   redirect(target);
 }
 
+/**
+ * Same ctx on the service store, for a write the user's RLS role can't make
+ * but the app has already checked (e.g. a coach's "Lesson done" writes the
+ * payout ledger, which only managers may write directly). Call it only after
+ * an explicit ownership check against the user-scoped ctx.
+ */
+export async function elevate(ctx: Ctx): Promise<Ctx> {
+  return { ...ctx, store: await serviceStore() };
+}
+
 export function withParam(url: string, key: string, value: string): string {
   const [path, q = ""] = url.split("?");
   const p = new URLSearchParams(q);

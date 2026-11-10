@@ -38,6 +38,12 @@ export function defaultsFor(table: TableName): Record<string, unknown> {
       return { ...base, series_id: null, location_id: null, room_id: null, coach_id: null, is_cancelled: false, notes: null };
     case "refunds":
       return { ...base, credits_action: "none", credits_changed: 0, policy_applied: null, was_override: false, stripe_refund_id: null, created_by: null };
+    case "private_booking_participants":
+      return { price_cents: 0, transaction_id: null, entitlement_id: null };
+    case "coach_ledger_entries":
+      return { ...base, status: "unpaid", private_booking_id: null, member_id: null, transaction_id: null, entitlement_id: null, mat_rent_charge_id: null, payout_period_id: null, created_by: null };
+    case "coach_payout_periods":
+      return { ...base, status: "paid", paid_at: now, paid_by: null, paid_by_label: null, reference: null, note: null, entry_count: 0 };
     default:
       return base;
   }

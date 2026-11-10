@@ -10,6 +10,7 @@ export const DEFAULT_SETTINGS: GymSettings = {
   dunning: { retry_days: [1, 3, 5, 7], channels: ["email", "sms"] },
   packages: { default_expiration_days: 90 },
   fee_paid_by: "business",
+  payouts: { schedule: "weekly" },
 };
 
 const hours = z.array(z.number().int().min(0).max(168)).max(4);
@@ -37,6 +38,7 @@ export const settingsSchema = z.object({
   dunning: z.object({ retry_days: z.array(z.number().int().min(1).max(30)).max(6), channels }),
   packages: z.object({ default_expiration_days: z.number().int().min(1).max(730) }),
   fee_paid_by: z.enum(["business", "customer"]).optional(),
+  payouts: z.object({ schedule: z.enum(["weekly", "biweekly"]) }).optional(),
 });
 
 export function withDefaults(s: Partial<GymSettings> | null | undefined): GymSettings {

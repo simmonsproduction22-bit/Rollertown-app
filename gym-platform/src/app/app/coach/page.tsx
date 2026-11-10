@@ -5,7 +5,7 @@ import { privateSlots } from "@/lib/services/bookings";
 import { Badge, Bar, Card, Flash, PageHeader, Stat, Table } from "@/components/ui";
 import { dateFmt, dayTimeFmt, fullName, localDate, money } from "@/lib/format";
 import { formatBps } from "@/lib/domain/money";
-import { bookPrivateStaffAction, cancelBookingAction } from "@/app/actions/staff";
+import { bookPrivateStaffAction, cancelBookingAction, lessonOutcomeAction } from "@/app/actions/staff";
 import { addDays } from "@/lib/domain/recurrence";
 import { can } from "@/lib/auth/roles";
 import { redirect } from "next/navigation";
@@ -33,11 +33,27 @@ export default async function CoachPage({ searchParams }: { searchParams: SP }) 
       <PageHeader title={d.coach.display_name} subtitle={<>{d.coach.employment === "independent" ? "Independent coach" : "Staff coach"} · you keep {formatBps(d.coach.default_coach_split_bps)} of net sales{d.coach.rent_model !== "none" ? ` · rent ${money(d.coach.rent_amount_cents)} ${d.coach.rent_model.replace("_", " ")}` : ""} · <Link className="underline" href={`/g/${ctx.gym.slug}/coach/${d.coach.slug}`}>public booking page</Link></>} />
       <Flash msg={one(sp.msg)} err={one(sp.err)} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Earned this month" value={money(d.earnedThisMonth)} hint="Net of refunds" />
-        <Stat label="Next payout" value={d.nextPayout ? money(d.nextPayout.amount_cents) : "-"} hint={d.nextPayout ? `${d.nextPayout.status.replace("_", " ")} · ${d.nextPayout.arrival_date}` : "Stripe Connect"} />
-        <Stat label="Clients" value={d.clients.length} hint={`${d.packages.length} active packages`} />
+        <Stat label="Earned this month" value={money(d.ledger.earnedThisMonthCents)} hint="Lessons marked done" />
+        <Stat label="Pending payout" value={money(d.ledger.pendingCents)} hint="Owed by the gym, not paid yet" tone={d.ledger.pendingCents ? "warn" : undefined} />
+        <Stat label="Paid to you" value={money(d.ledger.paidCents)} hint={d.ledger.lastPayout ? `Last: ${money(d.ledger.lastPayout.amount_cents)} on ${d.ledger.lastPayout.paid_at.slice(0, 10)}` : "Paid by the gym"} />
         <Stat label="Rent due" value={money(d.rentDue)} hint="Deducted from next payout" tone={d.rentDue ? "warn" : undefined} />
       </div>
+      {d.toMark.length > 0 && (
+        <Card className="mt-6" title={`Mark these lessons (${d.toMark.length})`}>
+          <p className="mb-2 text-xs text-muted">You earn your split when a lesson is marked done. A no-show means the gym keeps the payment and no split is owed.</p>
+          <ul className="divide-y divide-line">
+            {d.toMark.slice(0, 12).map((b) => (
+              <li key={b.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm">
+                <div><div className="font-medium">{b.participants.map((p) => fullName(members.find((m) => m.id === p.member_id) ?? d.clients.find((m) => m.id === p.member_id))).join(" + ") || b.booked_by_name}</div><div className="text-muted">{dayTimeFmt(b.starts_at, tz)} · {ltName(b.lesson_type_id)}</div></div>
+                <div className="flex gap-2">
+                  <form action={lessonOutcomeAction}><input type="hidden" name="bookingId" value={b.id} /><input type="hidden" name="outcome" value="done" /><input type="hidden" name="back" value={here} /><button className="min-h-11 rounded-lg bg-brand px-4 text-sm font-semibold text-brand-fg">Lesson done</button></form>
+                  <form action={lessonOutcomeAction}><input type="hidden" name="bookingId" value={b.id} /><input type="hidden" name="outcome" value="no_show" /><input type="hidden" name="back" value={here} /><button className="min-h-11 rounded-lg border border-line px-3 text-sm">No-show</button></form>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2" title="Upcoming privates">
           <ul className="divide-y divide-line">
@@ -76,7 +92,10 @@ export default async function CoachPage({ searchParams }: { searchParams: SP }) 
         </Card>
       </div>
       <Card className="mt-6" title="Payout history">
-        <Table head={["Arrival", "Amount", "Status"]}>{d.payouts.slice(0, 8).map((p) => <tr key={p.id}><td className="td">{p.arrival_date}</td><td className="td tabular-nums">{money(p.amount_cents)}</td><td className="td"><Badge tone={p.status === "paid" ? "ok" : "neutral"}>{p.status.replace("_", " ")}</Badge></td></tr>)}</Table>
+        <p className="mb-2 text-xs text-muted">The gym pays you directly ({ctx.gym.settings.payouts?.schedule === "biweekly" ? "every two weeks" : "weekly"}). These are the payouts it has recorded.</p>
+        <Table head={["Period", "Amount", "Paid on", "Reference"]} empty="No payouts recorded yet.">{d.ledger.periods.slice(0, 8).map((p) => <tr key={p.id}><td className="td">{p.period_start} to {p.period_end}</td><td className="td tabular-nums">{money(p.amount_cents)}</td><td className="td"><Badge tone="ok">{p.paid_at.slice(0, 10)}</Badge></td><td className="td">{p.reference ?? "-"}</td></tr>)}</Table>
+        <h3 className="mt-4 text-sm font-semibold">Recent earnings</h3>
+        <Table head={["Date", "What", "Amount", "Status"]} empty="Nothing yet. Mark a lesson done to start earning.">{d.ledger.entries.slice(0, 12).map((e) => <tr key={e.id}><td className="td">{e.earned_on}</td><td className="td">{e.description}</td><td className={`td tabular-nums ${e.amount_cents < 0 ? "text-bad" : ""}`}>{money(e.amount_cents)}</td><td className="td"><Badge tone={e.status === "paid" ? "ok" : e.status === "void" ? "neutral" : "warn"}>{e.status}</Badge></td></tr>)}</Table>
         <p className="mt-2 text-xs text-muted">Rent collected: {d.rent.filter((r) => r.status === "collected").map((r) => `${dateFmt(r.period_start, tz)} ${money(r.amount_cents)}`).join(" · ") || "none"}</p>
       </Card>
     </>

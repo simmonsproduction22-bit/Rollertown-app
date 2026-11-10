@@ -40,6 +40,15 @@ insert into transactions(id, gym_id, member_id, description, subtotal_cents, tot
   ('50000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-00000000000a', '20000000-0000-0000-0000-000000000002', 'Gym membership', 15000, 15000, 'succeeded'),
   ('50000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-00000000000b', '20000000-0000-0000-0000-000000000003', 'Gym B thing', 5000, 5000, 'succeeded');
 insert into audit_log(gym_id, action, entity) values ('10000000-0000-0000-0000-00000000000a', 'test', 'test');
+insert into coaches(id, gym_id, display_name, slug) values
+  ('30000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-00000000000a', 'Staff Coach', 'staff-coach'),
+  ('30000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-00000000000b', 'Gym B Coach', 'b-coach');
+insert into coach_ledger_entries(gym_id, coach_id, kind, amount_cents, earned_on, description) values
+  ('10000000-0000-0000-0000-00000000000a', '30000000-0000-0000-0000-000000000001', 'adjustment', 5000, '2026-11-01', 'indie lesson'),
+  ('10000000-0000-0000-0000-00000000000a', '30000000-0000-0000-0000-000000000002', 'adjustment', 7000, '2026-11-01', 'staff lesson'),
+  ('10000000-0000-0000-0000-00000000000b', '30000000-0000-0000-0000-000000000003', 'adjustment', 9000, '2026-11-01', 'gym b lesson');
+insert into coach_payout_periods(gym_id, coach_id, period_start, period_end, amount_cents) values
+  ('10000000-0000-0000-0000-00000000000a', '30000000-0000-0000-0000-000000000001', '2026-10-26', '2026-11-01', 3000);
 insert into gym_invites(gym_id, email, role, token_hash) values
   ('10000000-0000-0000-0000-00000000000a', 'desk@example.com', 'front_desk', repeat('a', 64));
 
@@ -57,6 +66,8 @@ select pg_temp.expect('owner A sees only gym A transactions', (select count(*) f
 select pg_temp.expect('owner A sees audit log', (select count(*) from audit_log), 1);
 select pg_temp.expect('owner A sees own invites', (select count(*) from gym_invites), 1);
 select pg_temp.expect('owner A cannot see gym B member by id', (select count(*) from members where id = '20000000-0000-0000-0000-000000000003'), 0);
+select pg_temp.expect('owner A sees gym A coach ledger only', (select count(*) from coach_ledger_entries), 2);
+select pg_temp.expect('owner A sees gym A payout periods', (select count(*) from coach_payout_periods), 1);
 
 -- Member of gym A
 set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a2';
@@ -66,6 +77,7 @@ select pg_temp.expect('member sees own package', (select count(*) from entitleme
 select pg_temp.expect('member cannot read audit log', (select count(*) from audit_log), 0);
 select pg_temp.expect('member cannot read api keys', (select count(*) from api_keys), 0);
 select pg_temp.expect('member cannot read invites', (select count(*) from gym_invites), 0);
+select pg_temp.expect('member cannot read coach ledger', (select count(*) from coach_ledger_entries), 0);
 update members set phone = '+15550001111' where id = '20000000-0000-0000-0000-000000000001';
 select pg_temp.expect('member can update own phone', (select count(*) from members where phone = '+15550001111'), 1);
 do $$ begin
@@ -90,6 +102,17 @@ set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a3';
 select pg_temp.expect('indie coach sees only own clients', (select count(*) from members), 1);
 select pg_temp.expect('indie coach sees own product', (select count(*) from products where coach_id is not null), 1);
 select pg_temp.expect('indie coach cannot see gym transactions', (select count(*) from transactions), 0);
+select pg_temp.expect('indie coach sees only own ledger', (select coalesce(sum(amount_cents), 0) from coach_ledger_entries), 5000);
+select pg_temp.expect('indie coach sees own payout periods', (select count(*) from coach_payout_periods), 1);
+do $$ begin
+  begin
+    insert into coach_ledger_entries(gym_id, coach_id, kind, amount_cents, earned_on, description) values ('10000000-0000-0000-0000-00000000000a', '30000000-0000-0000-0000-000000000001', 'adjustment', 999999, '2026-11-02', 'pay me');
+    raise exception 'FAIL: coach wrote own ledger';
+  exception when insufficient_privilege then raise notice 'ok  coach cannot write the payout ledger';
+  end;
+end $$;
+update coach_ledger_entries set amount_cents = 1 where coach_id = '30000000-0000-0000-0000-000000000001';
+select pg_temp.expect('coach update of ledger changes nothing', (select coalesce(sum(amount_cents), 0) from coach_ledger_entries), 5000);
 
 -- Owner of gym B
 set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000b1';
@@ -97,6 +120,7 @@ select pg_temp.expect('owner B sees only gym B members', (select count(*) from m
 select pg_temp.expect('owner B sees no gym A packages', (select count(*) from entitlements), 0);
 select pg_temp.expect('owner B sees no gym A audit', (select count(*) from audit_log), 0);
 select pg_temp.expect('owner B sees no gym A invites', (select count(*) from gym_invites), 0);
+select pg_temp.expect('owner B sees no gym A coach ledger', (select count(*) from coach_ledger_entries where gym_id = '10000000-0000-0000-0000-00000000000a'), 0);
 
 -- Cross-tenant write must fail
 do $$ begin

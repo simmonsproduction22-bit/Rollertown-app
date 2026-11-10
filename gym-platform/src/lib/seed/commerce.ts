@@ -1,5 +1,6 @@
 import { computeSplits } from "@/lib/domain/splits";
 import { computeRefundReversal } from "@/lib/domain/refunds";
+import { lessonAccrual, packageLessonShare, payoutPeriodFor, previousPeriod } from "@/lib/domain/payouts";
 import type { Coach, Entitlement, Member, Product, Transaction } from "@/lib/data/types";
 import type { SeedBuilder } from "./builder";
 import { DEMO_COACH_IDS, DEMO_GYM_ID, DEMO_LOCATION_ID, DEMO_MEMBER_ID, DEMO_USERS } from "./constants";
@@ -32,8 +33,10 @@ function sale(b: SeedBuilder, args: {
     b.add("transaction_items", { id: b.id(), gym_id: g, transaction_id: txnId, product_id: args.product?.id ?? null, inventory_item_id: it.inventoryId ?? null, name: it.name, quantity: it.qty, unit_price_cents: it.unit });
   }
   if (status !== "failed") {
+    // One transfer to the gym's account covers the gym and coach lines; coaches are paid by the gym.
+    const transferId = `tr_demo_${b.id().slice(0, 8)}`;
     for (const l of lines) {
-      b.add("splits", { id: b.id(), gym_id: g, transaction_id: txnId, party: l.party, coach_id: l.coachId, amount_cents: l.amountCents, reversed_cents: 0, stripe_transfer_id: l.party === "platform" ? null : `tr_demo_${b.id().slice(0, 8)}`, payout_id: null, created_at: created });
+      b.add("splits", { id: b.id(), gym_id: g, transaction_id: txnId, party: l.party, coach_id: l.coachId, amount_cents: l.amountCents, reversed_cents: 0, stripe_transfer_id: l.party === "platform" ? null : transferId, payout_id: null, created_at: created });
     }
   }
   return txn;
@@ -165,15 +168,12 @@ export function seedCommerce(b: SeedBuilder, gs: GymSeed, sch: ScheduleSeed): vo
   }
   b.add("mat_rent_charges", { id: b.id(), gym_id: g, coach_id: marcus.id, period_start: b.date(0), period_end: b.date(-29), model: "flat_monthly", units: 1, amount_cents: 35000, status: "pending", collected_from: "payout_offset", transaction_id: null, created_at: b.iso(0) });
 
-  // Weekly payouts (last 6 weeks + next).
+  // Stripe payouts to the gym's bank (last 6 weeks + next). Coaches are paid by the gym: see the coach ledger.
   for (let w = -1; w < 6; w++) {
     const status = w === -1 ? "scheduled" : w === 0 ? "in_transit" : "paid";
     b.add("payouts", { id: b.id(), gym_id: g, party: "gym", coach_id: null, amount_cents: b.rng.int(380000, 520000), status, arrival_date: b.date(w * 7 + 1), stripe_payout_id: `po_demo_g${w + 1}`, created_at: b.iso(w * 7 + 3) });
-    for (const c of [rafael, nina, marcus]) {
-      const amt = c.id === DEMO_COACH_IDS.marcus ? b.rng.int(18000, 42000) - (w % 4 === 0 ? 35000 : 0) : b.rng.int(9000, 30000);
-      b.add("payouts", { id: b.id(), gym_id: g, party: "coach", coach_id: c.id, amount_cents: Math.max(0, amt), status, arrival_date: b.date(w * 7 + 1), stripe_payout_id: `po_demo_${c.slug}${w + 1}`, created_at: b.iso(w * 7 + 3) });
-    }
   }
+  seedCoachLedger(b, [rafael, nina, marcus]);
 
   // Card-on-file migration in progress.
   const mig = b.add("card_migrations", { id: b.id(), gym_id: g, source_system: "mindbody", source_processor: "Mindbody Payments (Stripe-backed)", status: "mapping", requested_at: b.iso(14), completed_at: null, cards_expected: 31, cards_imported: 27, cards_unmatched: 2, notes: "PAN export received from processor. 2 emails didn't match members.", created_at: b.iso(16) });
@@ -187,21 +187,57 @@ function seedPrivateBookings(b: SeedBuilder, gs: GymSeed, sch: ScheduleSeed, pri
   const ringOrMat = (lt: number) => (sch.lessonTypes[lt].room_kinds.includes("ring") ? gs.rooms.ring : gs.rooms.mat2);
   privates.forEach(({ e, coach, lt }, i) => {
     const type = sch.lessonTypes[lt];
+    const pool = b.data.splits.find((x) => x.transaction_id === e.transaction_id && x.party === "coach" && x.coach_id === coach.id);
+    let lessonIndex = 0;
     const make = (dayOffset: number, hour: number, status: "completed" | "confirmed") => {
       const start = b.daysAgo(dayOffset, hour);
-      const pb = b.add("private_bookings", { id: b.id(), gym_id: g, coach_id: coach.id, lesson_type_id: type.id, room_id: ringOrMat(lt), starts_at: start.toISOString(), ends_at: new Date(start.getTime() + type.duration_min * 60_000).toISOString(), status, booked_by_email: null, booked_by_name: null, notes: null, entitlement_id: e.id, transaction_id: e.transaction_id, cancelled_at: null, reminder_sent_at: null, created_at: b.iso(dayOffset + 3) });
-      b.add("private_booking_participants", { id: b.id(), gym_id: g, booking_id: pb.id, member_id: e.member_id, price_cents: 0 });
+      const pb = b.add("private_bookings", { id: b.id(), gym_id: g, coach_id: coach.id, lesson_type_id: type.id, room_id: ringOrMat(lt), starts_at: start.toISOString(), ends_at: new Date(start.getTime() + type.duration_min * 60_000).toISOString(), status, booked_by_email: null, booked_by_name: null, notes: null, entitlement_id: e.id, transaction_id: null, cancelled_at: null, reminder_sent_at: null, created_at: b.iso(dayOffset + 3) });
+      b.add("private_booking_participants", { id: b.id(), gym_id: g, booking_id: pb.id, member_id: e.member_id, price_cents: 0, transaction_id: null, entitlement_id: e.id });
+      if (status === "completed" && pool) {
+        // Same math as completePrivateLesson: package coach pool spread over its credits.
+        const amount = lessonAccrual({ shareCents: packageLessonShare(pool.amount_cents, e.credits_total, lessonIndex), rentCents: coach.rent_model === "per_session" ? coach.rent_amount_cents : 0 });
+        b.add("coach_ledger_entries", { id: b.id(), gym_id: g, coach_id: coach.id, kind: "lesson", private_booking_id: pb.id, member_id: e.member_id, transaction_id: e.transaction_id, entitlement_id: e.id, mat_rent_charge_id: null, amount_cents: amount, status: "unpaid", payout_period_id: null, earned_on: start.toISOString().slice(0, 10), description: `${type.name}: package lesson ${lessonIndex + 1} of ${e.credits_total}`, created_by: null, created_at: start.toISOString() });
+        lessonIndex += 1;
+      }
     };
     for (let k = 0; k < Math.min(e.credits_used, 3); k++) make(5 + k * 7 + i, 15 + (i % 3), "completed");
+    // Yesterday's lesson, waiting for the coach to tap "Lesson done".
+    if (e.status === "active" && i % 4 === 0) make(1, 15 + (i % 3), "confirmed");
     if (e.status === "active") make(-(1 + (i % 6)), 15 + (i % 3), "confirmed");
   });
   // Partner private: Alex + Diego with Rafael next week.
   const partner = sch.lessonTypes[2];
   const start = b.daysAgo(-4, 16);
   const pb = b.add("private_bookings", { id: b.id(), gym_id: g, coach_id: DEMO_COACH_IDS.rafael, lesson_type_id: partner.id, room_id: gs.rooms.mat2, starts_at: start.toISOString(), ends_at: new Date(start.getTime() + 3_600_000).toISOString(), status: "confirmed", booked_by_email: null, booked_by_name: null, notes: "Working guard passing for upcoming tournament", entitlement_id: null, transaction_id: null, cancelled_at: null, reminder_sent_at: null, created_at: b.iso(2) });
-  for (const mId of [DEMO_MEMBER_ID, gs.adults[2].id]) b.add("private_booking_participants", { id: b.id(), gym_id: g, booking_id: pb.id, member_id: mId, price_cents: partner.per_person_price_cents ?? 0 });
+  for (const mId of [DEMO_MEMBER_ID, gs.adults[2].id]) b.add("private_booking_participants", { id: b.id(), gym_id: g, booking_id: pb.id, member_id: mId, price_cents: partner.per_person_price_cents ?? 0, transaction_id: null, entitlement_id: null });
   // Email-only intro booking from the public page (no account).
   const intro = sch.lessonTypes[6];
   const s2 = b.daysAgo(-2, 17);
   b.add("private_bookings", { id: b.id(), gym_id: g, coach_id: DEMO_COACH_IDS.nina, lesson_type_id: intro.id, room_id: gs.rooms.mat2, starts_at: s2.toISOString(), ends_at: new Date(s2.getTime() + 3_600_000).toISOString(), status: "confirmed", booked_by_email: "jamie.ellis@example.com", booked_by_name: "Jamie Ellis", notes: "Booked from public page (no account)", entitlement_id: null, transaction_id: null, cancelled_at: null, reminder_sent_at: null, created_at: b.iso(1) });
+}
+
+/**
+ * Coach payouts the gym has already made: every weekly period before the last
+ * closed one is marked paid; the last closed week is left "due" and the
+ * current week "in progress" so the Payouts screen has something to do.
+ */
+function seedCoachLedger(b: SeedBuilder, coaches: Coach[]): void {
+  const today = b.date(0);
+  const lastClosed = previousPeriod(today, "weekly");
+  const refs = ["Check 1041", "Zelle", "Payroll run", "Bank transfer"];
+  for (const c of coaches) {
+    const old = b.data.coach_ledger_entries.filter((e) => e.coach_id === c.id && e.earned_on < lastClosed.start);
+    const byPeriod = new Map<string, typeof old>();
+    for (const e of old) {
+      const key = payoutPeriodFor(e.earned_on, "weekly").start;
+      byPeriod.set(key, [...(byPeriod.get(key) ?? []), e]);
+    }
+    let r = 0;
+    for (const [start, entries] of [...byPeriod.entries()].sort()) {
+      const p = payoutPeriodFor(start, "weekly");
+      const paidAt = new Date(Date.parse(`${p.end}T00:00:00Z`) + 2 * 86_400_000 + 17 * 3_600_000).toISOString();
+      const period = b.add("coach_payout_periods", { id: b.id(), gym_id: g, coach_id: c.id, period_start: p.start, period_end: p.end, amount_cents: entries.reduce((a, e) => a + e.amount_cents, 0), entry_count: entries.length, status: "paid", paid_at: paidAt, paid_by: DEMO_USERS.owner.id, paid_by_label: DEMO_USERS.owner.name, reference: refs[r++ % refs.length], note: null, created_at: paidAt });
+      for (const e of entries) Object.assign(e, { status: "paid", payout_period_id: period.id });
+    }
+  }
 }

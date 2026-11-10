@@ -13,7 +13,7 @@ function lastMonths(now: Date, n: number): string[] {
 /** All dashboard + report numbers computed from raw rows (works on both stores). */
 export async function buildReports(ctx: Ctx, months = 6) {
   const now = ctx.now();
-  const [txns, splits, members, memberships, checkins, ents, refunds, sessions, bookings, coaches, rent] = await Promise.all([
+  const [txns, splits, members, memberships, checkins, ents, refunds, sessions, bookings, coaches, rent, ledger] = await Promise.all([
     ctx.store.list("transactions", { where: { gym_id: ctx.gym.id } }),
     ctx.store.list("splits", { where: { gym_id: ctx.gym.id } }),
     ctx.store.list("members", { where: { gym_id: ctx.gym.id } }),
@@ -25,6 +25,7 @@ export async function buildReports(ctx: Ctx, months = 6) {
     ctx.store.list("class_bookings", { where: { gym_id: ctx.gym.id } }),
     ctx.store.list("coaches", { where: { gym_id: ctx.gym.id } }),
     ctx.store.list("mat_rent_charges", { where: { gym_id: ctx.gym.id } }),
+    ctx.store.list("coach_ledger_entries", { where: { gym_id: ctx.gym.id } }),
   ]);
   const keys = lastMonths(now, months);
   const ok = txns.filter((t) => ["succeeded", "partially_refunded", "refunded"].includes(t.status));
@@ -54,13 +55,16 @@ export async function buildReports(ctx: Ctx, months = 6) {
   const attended30 = new Set(checkins.filter((c) => c.checked_in_at >= last30).map((c) => c.member_id));
   const retention30 = activeMemberIds.size ? [...activeMemberIds].filter((id) => attended30.has(id)).length / activeMemberIds.size : 0;
 
+  // Coach pay comes from the payout ledger (lessons marked done), not from sales.
   const coachPayouts = coaches.map((c) => {
-    const mine = splits.filter((s) => s.coach_id === c.id);
-    const earned = mine.reduce((a, s) => a + s.amount_cents - s.reversed_cents, 0);
-    const gymShare = splits.filter((s) => s.party === "gym" && mine.some((m) => m.transaction_id === s.transaction_id)).reduce((a, s) => a + s.amount_cents - s.reversed_cents, 0);
+    const mine = ledger.filter((e) => e.coach_id === c.id && e.status !== "void");
+    const earned = mine.filter((e) => e.kind !== "rent").reduce((a, e) => a + e.amount_cents, 0);
+    const paid = mine.filter((e) => e.status === "paid").reduce((a, e) => a + e.amount_cents, 0);
+    const owed = mine.filter((e) => e.status === "unpaid").reduce((a, e) => a + e.amount_cents, 0);
+    const sold = splits.filter((s) => s.coach_id === c.id).reduce((a, s) => a + s.amount_cents - s.reversed_cents, 0);
     const rentDue = rent.filter((r) => r.coach_id === c.id && r.status === "pending").reduce((a, r) => a + r.amount_cents, 0);
     const rentCollected = rent.filter((r) => r.coach_id === c.id && r.status === "collected").reduce((a, r) => a + r.amount_cents, 0);
-    return { coach: c, earned, gymShare, rentDue, rentCollected, sales: new Set(mine.map((s) => s.transaction_id)).size };
+    return { coach: c, earned, paid, owed, soldShare: sold, rentDue, rentCollected, lessons: mine.filter((e) => e.kind === "lesson").length };
   });
 
   const liability = totalLiability(ents.map((e) => ({ creditsTotal: e.credits_total, creditsUsed: e.credits_used, amountPaidCents: e.amount_paid_cents, status: e.status })));

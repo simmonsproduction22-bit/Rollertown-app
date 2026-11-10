@@ -40,8 +40,8 @@ export const stripePayments: PaymentsProvider = {
     });
     return { paymentIntentId: pi.id, chargeId: null, status: "requires_action", clientSecret: pi.client_secret ?? undefined };
   },
-  async transfer({ amountCents, currency, destination, transferGroup, sourceCharge }) {
-    const t = await stripe().transfers.create({ amount: amountCents, currency, destination, transfer_group: transferGroup, ...(sourceCharge ? { source_transaction: sourceCharge } : {}) });
+  async transferToGym({ amountCents, currency, gymAccountId, transferGroup, sourceCharge }) {
+    const t = await stripe().transfers.create({ amount: amountCents, currency, destination: gymAccountId, transfer_group: transferGroup, ...(sourceCharge ? { source_transaction: sourceCharge } : {}) });
     return { transferId: t.id };
   },
   async refund({ paymentIntentId, amountCents, reason }) {

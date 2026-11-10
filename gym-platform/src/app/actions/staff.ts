@@ -2,7 +2,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { runAction } from "@/lib/ctx";
+import { elevate, runAction } from "@/lib/ctx";
 import { bookClass, cancelClassBooking, bookPrivate, cancelPrivate } from "@/lib/services/bookings";
 import { purchaseProduct } from "@/lib/services/checkout";
 import { refundTransaction } from "@/lib/services/refunds";
@@ -18,6 +18,7 @@ import { publishWaiverVersion } from "@/lib/services/waivers";
 import { settingsSchema } from "@/lib/domain/settings";
 import { audit } from "@/lib/services/context";
 import { inviteStaff, revokeInvite } from "@/lib/services/onboarding";
+import { addAdjustment, completePrivateLesson, markPeriodPaid, markPrivateNoShow, setPayoutSchedule } from "@/lib/services/payouts";
 import type { ImportEntity, SourceSystem } from "@/lib/import/presets";
 import type { LeadStage } from "@/lib/data/types";
 
@@ -217,5 +218,41 @@ export async function revokeInviteAction(f: FormData) {
   await runAction("settings.manage", "/app/settings?tab=roles", async (ctx) => {
     await revokeInvite(ctx, s(f, "inviteId"));
     return "Invite revoked.";
+  });
+}
+
+// ---------------------------------------------------------------- payouts
+/** "Lesson done" / "No-show". Coaches can only mark their own lessons; head coach and managers any. */
+export async function lessonOutcomeAction(f: FormData) {
+  await runAction("lessons.complete", back(f, "/app/coach"), async (ctx, sess) => {
+    const b = await mustGet(ctx, "private_bookings", s(f, "bookingId"));
+    const anyCoach = ["owner", "manager", "head_coach"].includes(sess.role);
+    if (!anyCoach && b.coach_id !== sess.coachId) throw new AppError("You can only mark your own lessons.", 403, "FORBIDDEN");
+    const svc = await elevate(ctx);
+    if (s(f, "outcome") === "no_show") {
+      await markPrivateNoShow(svc, { bookingId: b.id });
+      return "Marked no-show. The gym keeps the payment; no coach split is owed.";
+    }
+    const r = await completePrivateLesson(svc, { bookingId: b.id });
+    return r.totalCents > 0 ? `Lesson done. $${(r.totalCents / 100).toFixed(2)} added to the coach's next payout.` : "Lesson done. Nothing owed for this one (see the payout ledger).";
+  });
+}
+export async function markPayoutPaidAction(f: FormData) {
+  await runAction("payouts.manage", back(f, "/app/payouts"), async (ctx) => {
+    const p = await markPeriodPaid(ctx, { coachId: s(f, "coachId"), periodStart: s(f, "periodStart"), periodEnd: s(f, "periodEnd"), reference: s(f, "reference"), note: s(f, "note") });
+    return `Marked $${(p.amount_cents / 100).toFixed(2)} paid for ${p.period_start} to ${p.period_end}.`;
+  });
+}
+export async function payoutAdjustmentAction(f: FormData) {
+  await runAction("payouts.manage", back(f, "/app/payouts"), async (ctx) => {
+    const sign = s(f, "direction") === "minus" ? -1 : 1;
+    const e = await addAdjustment(ctx, { coachId: s(f, "coachId"), amountCents: sign * Math.abs(cents(f, "amount")), description: s(f, "description") });
+    return `Adjustment of $${(e.amount_cents / 100).toFixed(2)} added.`;
+  });
+}
+export async function payoutScheduleAction(f: FormData) {
+  await runAction("payouts.manage", "/app/payouts", async (ctx) => {
+    await setPayoutSchedule(ctx, s(f, "schedule") === "biweekly" ? "biweekly" : "weekly");
+    return "Payout schedule saved.";
   });
 }

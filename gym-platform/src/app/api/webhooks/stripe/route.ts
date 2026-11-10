@@ -6,7 +6,7 @@ import { log } from "@/lib/log";
 
 /**
  * Stripe webhook: verifies the signature, then reconciles state.
- *  - account.updated → gym/coach payouts enabled
+ *  - account.updated → gym charges/payouts enabled (only gyms have connected accounts)
  *  - payment_intent.payment_failed → mark transaction failed (dunning picks it up)
  *  - charge.refunded (refunds made in the Stripe dashboard) → logged for review
  */
@@ -26,8 +26,6 @@ export async function POST(req: NextRequest) {
       const a = event.data.object;
       const gym = await store.first("gyms", { where: { stripe_account_id: a.id } });
       if (gym) await store.update("gyms", gym.id, { stripe_charges_enabled: a.charges_enabled, stripe_payouts_enabled: a.payouts_enabled });
-      const coach = await store.first("coaches", { where: { stripe_account_id: a.id } });
-      if (coach) await store.update("coaches", coach.id, { stripe_payouts_enabled: a.payouts_enabled });
       break;
     }
     case "payment_intent.payment_failed": {

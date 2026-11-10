@@ -18,7 +18,7 @@ export async function retryFailedPayment(ctx: Ctx, transactionId: string) {
   if (charge.status === "succeeded") {
     const ok = await ctx.store.update("transactions", txn.id, { status: "succeeded", attempt_count: attempt, next_retry_at: null, failure_reason: null, stripe_payment_intent_id: charge.paymentIntentId, stripe_charge_id: charge.chargeId });
     const coach = ok.coach_id ? await ctx.store.get("coaches", ok.coach_id) : null;
-    await recordSplits(ctx, ok, computeSplits({ totalCents: ok.total_cents, platformFeeBps: ctx.gym.platform_fee_bps, coachId: coach?.id ?? null, coachSplitBps: coach?.default_coach_split_bps }), coach);
+    await recordSplits(ctx, ok, computeSplits({ totalCents: ok.total_cents, platformFeeBps: ctx.gym.platform_fee_bps, coachId: coach?.id ?? null, coachSplitBps: coach?.default_coach_split_bps }));
     if (ok.membership_id) await ctx.store.update("memberships", ok.membership_id, { status: "active", failed_payment_count: 0 });
     if (member.status === "past_due") await ctx.store.update("members", member.id, { status: "active" });
     return ok;

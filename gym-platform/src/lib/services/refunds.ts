@@ -5,6 +5,7 @@ import type { Refund } from "@/lib/data/types";
 import { AppError } from "@/lib/result";
 import { audit, mustGet, type Ctx } from "./context";
 import { emitWebhook } from "./webhooks";
+import { reconcileLedgerAfterRefund } from "./payouts";
 
 export const refundSchema = z.object({
   transactionId: z.string().uuid(),
@@ -51,22 +52,26 @@ export async function refundTransaction(ctx: Ctx, input: z.input<typeof refundSc
   const stripeRefund = txn.stripe_payment_intent_id
     ? await ctx.payments.refund({ paymentIntentId: txn.stripe_payment_intent_id, amountCents: amount, reason: args.reason })
     : { refundId: null };
+  // Gym and coach lines share one transfer (to the gym), so reverse per transfer.
+  const perTransfer = new Map<string, number>();
   for (const r of reversal) {
     const split = splits.find((s) => s.id === r.splitId)!;
-    if (r.reverseCents > 0 && split.stripe_transfer_id) await ctx.payments.reverseTransfer({ transferId: split.stripe_transfer_id, amountCents: r.reverseCents });
+    if (r.reverseCents > 0 && split.stripe_transfer_id) perTransfer.set(split.stripe_transfer_id, (perTransfer.get(split.stripe_transfer_id) ?? 0) + r.reverseCents);
     await ctx.store.update("splits", split.id, { reversed_cents: split.reversed_cents + r.reverseCents });
   }
+  for (const [transferId, cents] of perTransfer) await ctx.payments.reverseTransfer({ transferId, amountCents: cents });
   const refunded = txn.refunded_cents + amount;
   await ctx.store.update("transactions", txn.id, { refunded_cents: refunded, status: refunded >= txn.total_cents ? "refunded" : "partially_refunded" });
 
   const credits = await adjustCredits(ctx, txn.id, amount, args.creditsAction);
+  const ledger = await reconcileLedgerAfterRefund(ctx, txn.id);
   const refund = await ctx.store.insert("refunds", {
     gym_id: ctx.gym.id, transaction_id: txn.id, amount_cents: amount, reason: args.reason, credits_action: credits.action,
     credits_changed: credits.changed, policy_applied: q.rule, was_override: args.override, stripe_refund_id: stripeRefund.refundId,
     created_by: ctx.actor.userId, created_at: ctx.now().toISOString(),
   });
   await audit(ctx, args.override ? "refund.override" : "refund.created", "transactions", txn.id, {
-    amount_cents: amount, reason: args.reason, policy: q.rule, credits: credits, reversals: reversal.map((r) => ({ party: r.party, cents: r.reverseCents })),
+    amount_cents: amount, reason: args.reason, policy: q.rule, credits: credits, coach_ledger_clawback_cents: ledger.clawbackCents, reversals: reversal.map((r) => ({ party: r.party, cents: r.reverseCents })),
   });
   await emitWebhook(ctx, "payment.refunded", { transaction_id: txn.id, amount_cents: amount });
   return refund;

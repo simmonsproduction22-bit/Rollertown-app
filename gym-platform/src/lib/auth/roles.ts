@@ -35,6 +35,9 @@ export const CAPABILITIES = {
   "import.run": MANAGER_ROLES,
   "pos.sell": DESK_ROLES,
   "coach.self": COACH_ROLES,
+  "payouts.manage": MANAGER_ROLES,
+  // Coaches may complete only their own lessons (checked in the action).
+  "lessons.complete": [...MANAGER_ROLES, "head_coach", "coach", "independent_coach"],
   "member.self": ["member", "guardian"],
 } as const satisfies Record<string, readonly Role[]>;
 

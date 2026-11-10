@@ -73,7 +73,8 @@ async function grantProduct(ctx: Ctx, a: { member: Member; product: Product; txn
 
 /**
  * Core money path used by every sale (products, privates, POS, fees):
- * creates the transaction, charges, records splits and sends transfers.
+ * creates the transaction, charges, records splits and transfers the gym's
+ * money (including any coach share) to the gym.
  */
 export async function chargeAndSplit(ctx: Ctx, a: {
   member: Member | null; coach: Coach | null; product: Product | null; totalCents: number; subtotalCents?: number; discountCents?: number;
@@ -117,19 +118,25 @@ export async function chargeAndSplit(ctx: Ctx, a: {
     return failed;
   }
   txn = await ctx.store.update("transactions", txn.id, { status: "succeeded", stripe_payment_intent_id: charge.paymentIntentId, stripe_charge_id: charge.chargeId });
-  await recordSplits(ctx, txn, lines, a.coach);
+  await recordSplits(ctx, txn, lines);
   await emitWebhook(ctx, "payment.succeeded", { transaction_id: txn.id, amount_cents: txn.total_cents, member_id: txn.member_id });
   await audit(ctx, "payment.succeeded", "transactions", txn.id, { amount_cents: txn.total_cents });
   return txn;
 }
 
-export async function recordSplits(ctx: Ctx, txn: Transaction, lines: ReturnType<typeof computeSplits>, coach: Coach | null): Promise<void> {
+/**
+ * Records who earned what and moves the money. Exactly one transfer per sale:
+ * gym line + coach line go to the gym's connected account (the coach's share
+ * is held by the gym until it pays the coach from the ledger). Both split
+ * rows carry that transfer id so a refund can reverse it.
+ */
+export async function recordSplits(ctx: Ctx, txn: Transaction, lines: ReturnType<typeof computeSplits>): Promise<void> {
+  const toGym = lines.filter((l) => l.party !== "platform").reduce((a, l) => a + l.amountCents, 0);
+  let transferId: string | null = null;
+  if (ctx.gym.stripe_account_id && toGym > 0) {
+    transferId = (await ctx.payments.transferToGym({ amountCents: toGym, currency: ctx.gym.currency, gymAccountId: ctx.gym.stripe_account_id, transferGroup: txn.transfer_group ?? txn.id, sourceCharge: txn.stripe_charge_id })).transferId;
+  }
   for (const l of lines) {
-    let transferId: string | null = null;
-    const destination = l.party === "gym" ? ctx.gym.stripe_account_id : l.party === "coach" ? coach?.stripe_account_id : null;
-    if (destination && l.amountCents > 0) {
-      transferId = (await ctx.payments.transfer({ amountCents: l.amountCents, currency: ctx.gym.currency, destination, transferGroup: txn.transfer_group ?? txn.id, sourceCharge: txn.stripe_charge_id })).transferId;
-    }
-    await ctx.store.insert("splits", { gym_id: ctx.gym.id, transaction_id: txn.id, party: l.party, coach_id: l.coachId, amount_cents: l.amountCents, reversed_cents: 0, stripe_transfer_id: transferId, payout_id: null, created_at: txn.created_at });
+    await ctx.store.insert("splits", { gym_id: ctx.gym.id, transaction_id: txn.id, party: l.party, coach_id: l.coachId, amount_cents: l.amountCents, reversed_cents: 0, stripe_transfer_id: l.party === "platform" ? null : transferId, payout_id: null, created_at: txn.created_at });
   }
 }

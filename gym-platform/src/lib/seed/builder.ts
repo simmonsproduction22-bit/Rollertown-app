@@ -29,7 +29,7 @@ export const TABLE_ORDER: readonly TableName[] = [
   "class_types", "class_series", "class_sessions", "coach_availability", "coach_time_off", "lesson_types",
   "products", "memberships", "membership_holds", "transactions", "transaction_items", "splits", "refunds", "payouts",
   "entitlements", "credit_ledger", "payment_methods", "class_bookings", "check_ins", "private_bookings",
-  "private_booking_participants", "mat_rent_charges", "dunning_attempts", "card_migrations", "card_migration_records",
+  "private_booking_participants", "mat_rent_charges", "coach_payout_periods", "coach_ledger_entries", "dunning_attempts", "card_migrations", "card_migration_records",
   "inventory_items", "waiver_templates", "waiver_signatures", "rank_systems", "ranks", "member_ranks", "promotions",
   "techniques", "testing_events", "testing_registrations", "fighters", "fight_events", "fights", "weigh_ins",
   "fight_camps", "fighter_documents", "leads", "lead_forms", "message_threads", "messages", "automations",

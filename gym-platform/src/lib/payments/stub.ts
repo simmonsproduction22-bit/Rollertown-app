@@ -19,7 +19,7 @@ export const stubPayments: PaymentsProvider = {
     const pi = id("pi");
     return { paymentIntentId: pi, chargeId: id("ch"), status: "succeeded", clientSecret: `${pi}_secret_stub` };
   },
-  async transfer() {
+  async transferToGym() {
     return { transferId: id("tr") };
   },
   async refund() {

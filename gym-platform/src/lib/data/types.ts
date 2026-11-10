@@ -24,6 +24,8 @@ export interface GymSettings {
   dunning: { retry_days: number[]; channels: ("email" | "sms")[] };
   packages: { default_expiration_days: number };
   fee_paid_by?: "business" | "customer";
+  /** How often the gym pays coaches what the ledger says they're owed. */
+  payouts?: { schedule: "weekly" | "biweekly" };
 }
 
 export interface Gym {
@@ -62,7 +64,7 @@ export interface CoachAvailability { id: UUID; gym_id: UUID; coach_id: UUID; wee
 export interface CoachTimeOff { id: UUID; gym_id: UUID; coach_id: UUID; starts_at: ISO; ends_at: ISO; reason: string | null }
 export interface LessonType { id: UUID; gym_id: UUID; coach_id: UUID | null; name: string; description: string | null; duration_min: number; price_cents: number; max_participants: number; per_person_price_cents: number | null; buffer_before_min: number; buffer_after_min: number; room_kinds: RoomKind[]; is_intro: boolean; is_active: boolean; created_at: ISO }
 export interface PrivateBooking { id: UUID; gym_id: UUID; coach_id: UUID; lesson_type_id: UUID; room_id: UUID | null; starts_at: ISO; ends_at: ISO; status: PrivateStatus; booked_by_email: string | null; booked_by_name: string | null; notes: string | null; entitlement_id: UUID | null; transaction_id: UUID | null; cancelled_at: ISO | null; reminder_sent_at: ISO | null; created_at: ISO }
-export interface PrivateParticipant { id: UUID; gym_id: UUID; booking_id: UUID; member_id: UUID; price_cents: number }
+export interface PrivateParticipant { id: UUID; gym_id: UUID; booking_id: UUID; member_id: UUID; price_cents: number; transaction_id: UUID | null; entitlement_id: UUID | null }
 
 export interface Product { id: UUID; gym_id: UUID; coach_id: UUID | null; kind: ProductKind; name: string; description: string | null; price_cents: number; interval: "week" | "month" | "year" | null; class_credits: number | null; lesson_credits: number | null; unlimited_classes: boolean; lesson_type_id: UUID | null; expires_after_days: number | null; coach_split_bps: number | null; family_eligible: boolean; sibling_discount_bps: number; max_per_member: number | null; is_public: boolean; is_active: boolean; stripe_price_id: string | null; created_at: ISO }
 export interface Membership { id: UUID; gym_id: UUID; member_id: UUID; product_id: UUID; family_id: UUID | null; status: "active" | "frozen" | "past_due" | "cancelled" | "expired"; price_cents: number; discount_bps: number; started_on: string; current_period_end: string; cancel_at_period_end: boolean; cancelled_on: string | null; stripe_subscription_id: string | null; failed_payment_count: number; created_at: ISO }
@@ -76,6 +78,10 @@ export interface Split { id: UUID; gym_id: UUID; transaction_id: UUID; party: "g
 export interface Refund { id: UUID; gym_id: UUID; transaction_id: UUID; amount_cents: number; reason: string; credits_action: "restore" | "remove" | "none"; credits_changed: number; policy_applied: string | null; was_override: boolean; stripe_refund_id: string | null; created_by: UUID | null; created_at: ISO }
 export interface Payout { id: UUID; gym_id: UUID; party: "gym" | "coach" | "platform"; coach_id: UUID | null; amount_cents: number; status: "scheduled" | "in_transit" | "paid" | "failed"; arrival_date: string | null; stripe_payout_id: string | null; created_at: ISO }
 export interface MatRentCharge { id: UUID; gym_id: UUID; coach_id: UUID; period_start: string; period_end: string; model: RentModel; units: number; amount_cents: number; status: "pending" | "collected" | "failed" | "waived"; collected_from: "payout_offset" | "card"; transaction_id: UUID | null; created_at: ISO }
+/** What the gym owes a coach. Lessons accrue on "Lesson done"; refunds and rent subtract. */
+export interface CoachLedgerEntry { id: UUID; gym_id: UUID; coach_id: UUID; kind: "lesson" | "adjustment" | "rent"; private_booking_id: UUID | null; member_id: UUID | null; transaction_id: UUID | null; entitlement_id: UUID | null; mat_rent_charge_id: UUID | null; amount_cents: number; status: "unpaid" | "paid" | "void"; payout_period_id: UUID | null; earned_on: string; description: string; created_by: UUID | null; created_at: ISO }
+/** A payout the gym made to a coach for one period. */
+export interface CoachPayoutPeriod { id: UUID; gym_id: UUID; coach_id: UUID; period_start: string; period_end: string; amount_cents: number; entry_count: number; status: "paid" | "void"; paid_at: ISO; paid_by: UUID | null; paid_by_label: string | null; reference: string | null; note: string | null; created_at: ISO }
 export interface DunningAttempt { id: UUID; gym_id: UUID; transaction_id: UUID; attempt: number; channel: "email" | "sms" | "retry"; outcome: string; created_at: ISO }
 export interface CardMigration { id: UUID; gym_id: UUID; source_system: "mindbody" | "zen_planner" | "booksy" | "gymdesk" | "other"; source_processor: string | null; status: "not_started" | "requested" | "export_in_progress" | "received" | "mapping" | "completed" | "failed"; requested_at: ISO | null; completed_at: ISO | null; cards_expected: number | null; cards_imported: number; cards_unmatched: number; notes: string | null; created_at: ISO }
 export interface CardMigrationRecord { id: UUID; gym_id: UUID; migration_id: UUID; source_customer_id: string; stripe_customer_id: string | null; stripe_payment_method_id: string | null; email: string | null; matched_member_id: UUID | null; status: "pending" | "matched" | "unmatched" | "attached" | "error"; error: string | null }
@@ -120,7 +126,7 @@ export interface Tables {
   private_booking_participants: PrivateParticipant;
   products: Product; memberships: Membership; membership_holds: MembershipHold; entitlements: Entitlement; credit_ledger: CreditLedger;
   payment_methods: PaymentMethod; transactions: Transaction; transaction_items: TransactionItem; splits: Split; refunds: Refund;
-  payouts: Payout; mat_rent_charges: MatRentCharge; dunning_attempts: DunningAttempt; card_migrations: CardMigration;
+  payouts: Payout; mat_rent_charges: MatRentCharge; coach_ledger_entries: CoachLedgerEntry; coach_payout_periods: CoachPayoutPeriod; dunning_attempts: DunningAttempt; card_migrations: CardMigration;
   card_migration_records: CardMigrationRecord; inventory_items: InventoryItem;
   waiver_templates: WaiverTemplate; waiver_signatures: WaiverSignature; rank_systems: RankSystem; ranks: Rank; member_ranks: MemberRank;
   promotions: Promotion; techniques: Technique; testing_events: TestingEvent; testing_registrations: TestingRegistration;

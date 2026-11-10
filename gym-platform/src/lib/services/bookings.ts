@@ -171,24 +171,30 @@ export async function bookPrivate(ctx: Ctx, input: z.input<typeof bookPrivateSch
     status: "confirmed", notes: args.notes ?? null, created_at: ctx.now().toISOString(),
   });
   const perPerson = lt.max_participants > 1 ? lt.per_person_price_cents ?? Math.round(lt.price_cents / args.memberIds.length) : lt.price_cents;
+  // Per-session mat rent comes out of the coach's share once per lesson: on
+  // the first card charge, or at "Lesson done" if nobody paid by card.
+  let rentPending = coach.rent_model === "per_session" ? coach.rent_amount_cents : 0;
   for (const m of members) {
     let entId: string | null = null;
+    let txnId: string | null = null;
     if (args.pay === "credits") {
       const ent = (await ctx.store.list("entitlements", { where: { member_id: m.id, kind: "lesson", status: "active" } }))
         .find((e) => (!e.coach_id || e.coach_id === coach.id) && e.credits_used < e.credits_total && (!e.expires_at || e.expires_at > ctx.now().toISOString()));
       if (ent) { await useCredit(ctx, ent, booking.id); entId = ent.id; }
     }
     if (!entId) {
-      const txn = await chargeAndSplit(ctx, { member: m, coach, product: null, totalCents: perPerson, description: `${lt.name} with ${coach.display_name}`, items: [{ name: lt.name, quantity: 1, unit_price_cents: perPerson }], perSessionRentCents: coach.rent_model === "per_session" ? coach.rent_amount_cents : 0 });
+      const txn = await chargeAndSplit(ctx, { member: m, coach, product: null, totalCents: perPerson, description: `${lt.name} with ${coach.display_name}`, items: [{ name: lt.name, quantity: 1, unit_price_cents: perPerson }], perSessionRentCents: rentPending });
       if (txn.status !== "succeeded") {
         await ctx.store.update("private_bookings", booking.id, { status: "cancelled", cancelled_at: ctx.now().toISOString() });
         throw new AppError(`Payment failed for ${m.first_name}: ${txn.failure_reason ?? "card declined"}`, 402, "PAYMENT_FAILED");
       }
-      await ctx.store.update("private_bookings", booking.id, { transaction_id: txn.id });
+      rentPending = 0;
+      txnId = txn.id;
+      if (args.memberIds.length === 1) await ctx.store.update("private_bookings", booking.id, { transaction_id: txn.id });
     } else if (args.memberIds.length === 1) {
       await ctx.store.update("private_bookings", booking.id, { entitlement_id: entId });
     }
-    await ctx.store.insert("private_booking_participants", { gym_id: ctx.gym.id, booking_id: booking.id, member_id: m.id, price_cents: entId ? 0 : perPerson });
+    await ctx.store.insert("private_booking_participants", { gym_id: ctx.gym.id, booking_id: booking.id, member_id: m.id, price_cents: entId ? 0 : perPerson, transaction_id: txnId, entitlement_id: entId });
     await queueReminders(ctx, m, { refId: booking.id, startsAt: start, label: `${lt.name} with ${coach.display_name}`, kind: "private" });
   }
   await emitWebhook(ctx, "booking.created", { booking_id: booking.id, type: "private", coach_id: coach.id });
@@ -204,8 +210,13 @@ export async function cancelPrivate(ctx: Ctx, input: z.input<typeof cancelSchema
   const ledger = await ctx.store.list("credit_ledger", { where: { ref_id: b.id, reason: "booking" } });
   if (decision.restoreCredit) for (const l of ledger) await returnCredit(ctx, l.entitlement_id, b.id);
   // Paid by card and cancelled within policy → automatic full refund (splits reverse).
-  if (decision.restoreCredit && b.transaction_id) {
-    await refundTransaction(ctx, { transactionId: b.transaction_id, reason: "Private lesson cancelled within policy", creditsAction: "none", override: true });
+  if (decision.restoreCredit) {
+    const parts = await ctx.store.list("private_booking_participants", { where: { booking_id: b.id } });
+    const txnIds = new Set([...parts.map((p) => p.transaction_id), b.transaction_id].filter((x): x is string => !!x));
+    for (const id of txnIds) {
+      const t = await ctx.store.get("transactions", id);
+      if (t && ["succeeded", "partially_refunded"].includes(t.status)) await refundTransaction(ctx, { transactionId: id, reason: "Private lesson cancelled within policy", creditsAction: "none", override: true });
+    }
   }
   if (args.override) await audit(ctx, "late_cancel.override", "private_bookings", b.id, { reason: args.reason ?? "" });
   return decision;

@@ -78,7 +78,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: SP 
         )}
         {tab === "payouts" && (
           <Table head={["Arrival", "To", "Amount", "Status"]}>
-            {payouts.slice(0, 40).map((p) => <tr key={p.id}><td className="td">{p.arrival_date}</td><td className="td">{p.party === "gym" ? ctx.gym.name : coaches.find((c) => c.id === p.coach_id)?.display_name}</td><td className="td tabular-nums">{money(p.amount_cents)}</td><td className="td"><Badge tone={p.status === "paid" ? "ok" : "neutral"}>{p.status.replace("_", " ")}</Badge></td></tr>)}
+            {payouts.filter((p) => p.party === "gym").slice(0, 40).map((p) => <tr key={p.id}><td className="td">{p.arrival_date}</td><td className="td">{ctx.gym.name}</td><td className="td tabular-nums">{money(p.amount_cents)}</td><td className="td"><Badge tone={p.status === "paid" ? "ok" : "neutral"}>{p.status.replace("_", " ")}</Badge></td></tr>)}
           </Table>
         )}
         {tab === "audit" && (

@@ -46,18 +46,15 @@ export function seedGym(b: SeedBuilder): GymSeed {
     coach(DEMO_COACH_IDS.rafael, DEMO_USERS.head_coach, {
       bio: "Head coach. BJJ black belt, 3rd degree. Runs the competition team and the adult curriculum.",
       specialties: ["BJJ", "No-Gi", "Competition prep"], color: "#2563eb", default_coach_split_bps: 6000,
-      stripe_account_id: "acct_demo_rafael", stripe_payouts_enabled: true,
     }),
     coach(DEMO_COACH_IDS.nina, DEMO_USERS.coach, {
       bio: "Muay Thai and kickboxing. Former amateur champion. Teaches fundamentals and the fight team's striking.",
       specialties: ["Muay Thai", "Kickboxing", "Clinch"], color: "#16a34a", default_coach_split_bps: 6500,
-      stripe_account_id: "acct_demo_nina", stripe_payouts_enabled: true,
     }),
     coach(DEMO_COACH_IDS.marcus, DEMO_USERS.independent_coach, {
       bio: "Independent boxing coach. Private and partner sessions for all levels. Rents ring time at Demo MMA.",
       specialties: ["Boxing", "Footwork", "Pad work"], color: "#f59e0b", employment: "independent",
       default_coach_split_bps: 8500, rent_model: "flat_monthly", rent_amount_cents: 35000,
-      stripe_account_id: "acct_demo_marcus", stripe_payouts_enabled: true,
     }),
   ];
 

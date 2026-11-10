@@ -35,8 +35,9 @@ export default async function ReportsPage() {
         <Card title={`Package liability: ${money(r.liability.unearnedCents)} prepaid, not yet earned`}>
           <Table head={["Member", "Used", "Paid", "Earned", "Unearned"]}>{r.liabilityRows.slice(0, 15).map((x) => <tr key={x.entitlement.id}><td className="td">{fullName(x.member)}</td><td className="td">{x.entitlement.credits_used}/{x.entitlement.credits_total}</td><td className="td tabular-nums">{money(x.entitlement.amount_paid_cents)}</td><td className="td tabular-nums">{money(x.earned)}</td><td className="td tabular-nums font-semibold">{money(x.unearned)}</td></tr>)}</Table>
         </Card>
-        <Card title="Coach payouts">
-          <Table head={["Coach", "Earned", "Gym share", "Rent collected", "Rent due"]}>{r.coachPayouts.map((c) => <tr key={c.coach.id}><td className="td">{c.coach.display_name}</td><td className="td tabular-nums">{money(c.earned)}</td><td className="td tabular-nums">{money(c.gymShare)}</td><td className="td tabular-nums">{money(c.rentCollected)}</td><td className="td tabular-nums">{money(c.rentDue)}</td></tr>)}</Table>
+        <Card title="Coach payouts (from lessons marked done)">
+          <Table head={["Coach", "Lessons", "Earned", "Paid", "Owed", "Rent due"]}>{r.coachPayouts.map((c) => <tr key={c.coach.id}><td className="td">{c.coach.display_name}</td><td className="td tabular-nums">{c.lessons}</td><td className="td tabular-nums">{money(c.earned)}</td><td className="td tabular-nums">{money(c.paid)}</td><td className="td tabular-nums">{money(c.owed)}</td><td className="td tabular-nums">{money(c.rentDue)}</td></tr>)}</Table>
+          <p className="mt-2 text-xs text-muted">Coach share of sales still held for lessons not yet taught is in package liability. Pay coaches on the Coach payouts page.</p>
         </Card>
       </div>
       <Card className="mt-6" title="Class fill rate (last 30 days)">
