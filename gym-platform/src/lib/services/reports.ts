@@ -1,4 +1,5 @@
 import { totalLiability } from "@/lib/domain/liability";
+import { isPayingMember } from "@/lib/domain/member-status";
 import type { Ctx } from "./context";
 
 const monthKey = (iso: string) => iso.slice(0, 7);
@@ -80,7 +81,26 @@ export async function buildReports(ctx: Ctx, months = 6) {
     typeCounts.set(s.class_type_id, { sessions: cur.sessions + 1, attended: cur.attended + att, capacity: cur.capacity + s.capacity });
   }
 
+  // The owner's plain dashboard (Simple view). Definitions are shown next to each number.
+  const thisMonth = keys[keys.length - 1];
+  const payingMembers = members.filter((m) => isPayingMember(m, memberships)).length;
+  const monthlyNetCents = revenue[revenue.length - 1].gym;
+  const sessionMonth = new Map(sessions.map((x) => [x.id, monthKey(x.starts_at)]));
+  const trialsThisMonth = new Set(bookings.filter((b) => b.is_trial && b.status !== "cancelled" && sessionMonth.get(b.session_id) === thisMonth).map((b) => b.member_id)).size;
+  const pastDue = members.filter((m) => m.status === "past_due");
+  const pastDueCents = txns.filter((t) => t.status === "failed" && pastDue.some((m) => m.id === t.member_id)).reduce((a, t) => a + t.total_cents, 0);
+  const simple = {
+    month: thisMonth,
+    payingMembers,
+    monthlyNetCents,
+    avgPerMemberCents: payingMembers ? Math.round(monthlyNetCents / payingMembers) : 0,
+    trialsThisMonth,
+    pastDueMembers: pastDue.length,
+    pastDueCents,
+  };
+
   return {
+    simple,
     months: keys, revenue, attendance, growth, mrr, activeMemberships: active.length, retention30,
     totalMembers: members.length, coachPayouts, liability, liabilityRows, classFill: [...typeCounts.entries()],
     failedPayments: txns.filter((t) => t.status === "failed"), refundsTotal: refunds.reduce((a, r) => a + r.amount_cents, 0),

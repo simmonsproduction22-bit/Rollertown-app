@@ -6,6 +6,7 @@ import { Badge, Card, LinkButton, PageHeader, Stat } from "@/components/ui";
 import { Bars, monthLabel } from "@/components/charts";
 import { money, timeFmt, fullName } from "@/lib/format";
 import { can } from "@/lib/auth/roles";
+import { DashboardView } from "@/components/dashboard-view";
 
 export const metadata = { title: "Dashboard" };
 
@@ -29,10 +30,8 @@ export default async function Dashboard() {
   const showMoney = can(s.role, "reports.view");
   const expiring = docs.filter((d) => d.expires_on && d.expires_on <= new Date(now.getTime() + 30 * 86_400_000).toISOString().slice(0, 10));
 
-  return (
+  const fullView = (
     <>
-      <PageHeader title={`Good ${now.getHours() < 12 ? "morning" : "evening"}, ${s.name.split(" ")[0]}`} subtitle={`${ctx.gym.name} · ${new Intl.DateTimeFormat("en-US", { timeZone: tz, dateStyle: "full" }).format(now)}`}
-        actions={<><LinkButton href="/kiosk" variant="secondary">Open kiosk</LinkButton><LinkButton href="/app/members?new=1">Add member</LinkButton></>} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {showMoney && <Stat label="MRR" value={money(r.mrr)} hint={`${r.activeMemberships} active memberships`} />}
         {showMoney && <Stat label="Net revenue this month" value={money(thisMonth.gym)} hint={`Gross ${money(thisMonth.gross)} · fees ${money(thisMonth.fee)}`} />}
@@ -89,4 +88,38 @@ export default async function Dashboard() {
       </div>
     </>
   );
+
+  return (
+    <>
+      <PageHeader title={`Good ${now.getHours() < 12 ? "morning" : "evening"}, ${s.name.split(" ")[0]}`} subtitle={`${ctx.gym.name} · ${new Intl.DateTimeFormat("en-US", { timeZone: tz, dateStyle: "full" }).format(now)}`}
+        actions={<><LinkButton href="/kiosk" variant="secondary">Open kiosk</LinkButton><LinkButton href="/app/members?new=1">Add member</LinkButton></>} />
+      {showMoney ? (
+        <DashboardView
+          simple={(
+            <>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <BigTile label="Paying members" value={String(r.simple.payingMembers)} hint="Active members on a plan. Not counting alumni, trials, leads, frozen or past-due." href="/app/members?tab=paying" />
+          <BigTile label="Money this month" value={money(r.simple.monthlyNetCents)} hint="What the gym keeps this month after card fees, coach shares and refunds." href="/app/reports" />
+          <BigTile label="Average per member" value={money(r.simple.avgPerMemberCents)} hint="Money this month divided by paying members." />
+          <BigTile label="Trials this month" value={String(r.simple.trialsThisMonth)} hint="People booked into a free trial class this month (one count per person)." href="/app/members?tab=prospects" />
+          <BigTile label="Past due" value={String(r.simple.pastDueMembers)} hint={r.simple.pastDueMembers ? `${money(r.simple.pastDueCents)} in failed payments. We retry automatically.` : "Nobody owes you money right now."} tone={r.simple.pastDueMembers ? "bad" : "ok"} href="/app/payments?tab=failed" />
+        </div>
+            </>
+          )}
+          full={fullView}
+        />
+      ) : fullView}
+    </>
+  );
+}
+
+function BigTile({ label, value, hint, href, tone }: { label: string; value: string; hint: string; href?: string; tone?: "ok" | "bad" }) {
+  const body = (
+    <div className="h-full rounded-2xl border border-line bg-surface p-6">
+      <div className="text-base font-medium text-muted">{label}</div>
+      <div className={`mt-2 text-5xl font-black tabular-nums ${tone === "bad" ? "text-bad" : ""}`}>{value}</div>
+      <p className="mt-3 text-sm text-muted">{hint}</p>
+    </div>
+  );
+  return href ? <Link href={href} className="block hover:brightness-110">{body}</Link> : body;
 }
