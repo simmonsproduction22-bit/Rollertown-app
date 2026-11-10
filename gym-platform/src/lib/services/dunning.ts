@@ -9,7 +9,8 @@ import { recordSplits } from "./checkout";
 /** Retries a failed payment; on failure sends dunning SMS/email with a card-update link. */
 export async function retryFailedPayment(ctx: Ctx, transactionId: string) {
   const txn = await mustGet(ctx, "transactions", transactionId);
-  if (txn.status !== "failed" || !txn.member_id) return txn;
+  // Subscription invoices are retried by Stripe (Smart Retries); the webhook handles their dunning.
+  if (txn.status !== "failed" || !txn.member_id || txn.stripe_invoice_id) return txn;
   const member = await mustGet(ctx, "members", txn.member_id);
   const pm = await ctx.store.first("payment_methods", { where: { member_id: member.id, is_default: true } });
   const charge = await ctx.payments.chargeSavedCard({ customerId: member.stripe_customer_id ?? (ctx.payments.mode === "stub" ? "cus_stub" : null), paymentMethodId: pm?.stripe_payment_method_id ?? null, amountCents: txn.total_cents, currency: ctx.gym.currency, description: txn.description, transferGroup: txn.transfer_group ?? txn.id, metadata: { transaction_id: txn.id, retry: String(txn.attempt_count + 1) } });

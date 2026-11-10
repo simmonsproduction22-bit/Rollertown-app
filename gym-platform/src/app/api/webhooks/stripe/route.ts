@@ -1,14 +1,22 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { env } from "@/lib/env";
-import { stripeClient } from "@/lib/payments/stripe";
+import { normalizeStripeEvent, payments, stripeClient } from "@/lib/payments/stripe";
 import { serviceStore } from "@/lib/data";
+import { processStripeEvent } from "@/lib/services/stripe-sync";
 import { log } from "@/lib/log";
 
 /**
- * Stripe webhook: verifies the signature, then reconciles state.
- *  - account.updated → gym charges/payouts enabled (only gyms have connected accounts)
- *  - payment_intent.payment_failed → mark transaction failed (dunning picks it up)
- *  - charge.refunded (refunds made in the Stripe dashboard) → logged for review
+ * Stripe webhook (test mode). Verifies the signature against
+ * STRIPE_WEBHOOK_SECRET, then reconciles idempotently (each event id is
+ * processed once; see src/lib/services/stripe-sync.ts):
+ *  - account.updated → gym charges/payouts enabled
+ *  - payment_intent.succeeded / payment_failed → public-page purchases settle
+ *  - invoice.paid / invoice.payment_failed → membership renewals and dunning
+ *  - customer.subscription.updated / deleted → membership status
+ *  - charge.refunded → dashboard refunds recorded, gym transfer reversed
+ *  - charge.dispute.* → dispute status; a lost dispute is treated as a refund
+ *  - payment_method.automatically_updated / updated → card updater
+ * Returns 500 on a processing error so Stripe retries the delivery.
  */
 export async function POST(req: NextRequest) {
   const stripe = stripeClient();
@@ -20,22 +28,17 @@ export async function POST(req: NextRequest) {
   } catch {
     return NextResponse.json({ success: false, error: "Bad signature" }, { status: 400 });
   }
-  const store = await serviceStore();
-  switch (event.type) {
-    case "account.updated": {
-      const a = event.data.object;
-      const gym = await store.first("gyms", { where: { stripe_account_id: a.id } });
-      if (gym) await store.update("gyms", gym.id, { stripe_charges_enabled: a.charges_enabled, stripe_payouts_enabled: a.payouts_enabled });
-      break;
-    }
-    case "payment_intent.payment_failed": {
-      const pi = event.data.object;
-      const t = await store.first("transactions", { where: { stripe_payment_intent_id: pi.id } });
-      if (t && t.status !== "failed") await store.update("transactions", t.id, { status: "failed", failure_reason: pi.last_payment_error?.message ?? "failed" });
-      break;
-    }
-    default:
-      log.info("stripe.webhook_ignored", { type: event.type });
+  if (event.livemode) {
+    log.warn("stripe.webhook_livemode_refused", { id: event.id, type: event.type });
+    return NextResponse.json({ success: false, error: "Live-mode events are not accepted by this build" }, { status: 400 });
   }
-  return NextResponse.json({ received: true });
+  try {
+    const store = await serviceStore();
+    const result = await processStripeEvent(store, payments(), await normalizeStripeEvent(event), new Date(), env.appUrl);
+    if (result === "ignored") log.info("stripe.webhook_ignored", { type: event.type });
+    return NextResponse.json({ received: true, result });
+  } catch (e) {
+    log.error("stripe.webhook_failed", { id: event.id, type: event.type, error: String((e as Error).message ?? e) });
+    return NextResponse.json({ success: false, error: "Processing failed" }, { status: 500 });
+  }
 }

@@ -23,7 +23,7 @@ function sale(b: SeedBuilder, args: {
   const txn = b.add("transactions", {
     id: txnId, gym_id: g, member_id: args.member?.id ?? null, coach_id: coach?.id ?? null, product_id: args.product?.id ?? null,
     membership_id: args.membershipId ?? null, description: args.description, subtotal_cents: args.totalCents, discount_cents: 0,
-    platform_fee_cents: lines[0].amountCents, total_cents: args.totalCents, refunded_cents: 0, status,
+    platform_fee_cents: lines[0].amountCents, total_cents: args.totalCents, refunded_cents: 0, status, stripe_invoice_id: null, dispute_status: null, disputed_cents: 0,
     payer_email: args.member?.email ?? null, stripe_payment_intent_id: `pi_demo_${txnId.slice(0, 8)}`, stripe_charge_id: `ch_demo_${txnId.slice(0, 8)}`,
     transfer_group: `txn_${txnId}`, failure_reason: status === "failed" ? "card_declined: insufficient_funds" : null,
     attempt_count: status === "failed" ? 2 : 1, next_retry_at: status === "failed" ? b.iso(-2, 15) : null,
@@ -87,7 +87,7 @@ export function seedCommerce(b: SeedBuilder, gs: GymSeed, sch: ScheduleSeed): vo
     const ms = b.add("memberships", {
       id: b.id(), gym_id: g, member_id: m.id, product_id: product.id, family_id: m.family_id, status, price_cents: price, discount_bps: discount,
       started_on: m.joined_on, current_period_end: b.date(-b.rng.int(3, 28)), cancel_at_period_end: i === 5 || i === 9, cancelled_on: status === "cancelled" ? b.date(40) : null,
-      stripe_subscription_id: `sub_demo_${m.id.slice(0, 8)}`, failed_payment_count: status === "past_due" ? 2 : 0, created_at: m.created_at,
+      stripe_subscription_id: null, failed_payment_count: status === "past_due" ? 2 : 0, created_at: m.created_at,
     });
     if (status === "frozen") b.add("membership_holds", { id: b.id(), gym_id: g, membership_id: ms.id, starts_on: b.date(10), ends_on: b.date(-20), reason: "Knee injury: cleared to return next month", fee_cents: 0, created_at: b.iso(10) });
     const months = status === "cancelled" ? 2 : 4;

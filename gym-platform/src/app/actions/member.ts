@@ -9,6 +9,7 @@ import { signWaiver } from "@/lib/services/waivers";
 import { checkIn, verifyQrToken } from "@/lib/services/checkin";
 import { createLead } from "@/lib/services/comms";
 import { updateMyProfile } from "@/lib/services/people";
+import { findOrCreateGuest as guest, startPublicCheckout, type PublicCheckoutStart } from "@/lib/services/public-checkout";
 import type { Ctx } from "@/lib/services/context";
 
 const s = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -111,15 +112,7 @@ async function limit(key: string, max = 5, windowMs = 10 * 60_000): Promise<void
 }
 
 async function findOrCreateGuest(ctx: Ctx, f: FormData) {
-  const email = s(f, "email").toLowerCase();
-  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new AppError("Enter a valid email.");
-  const name = s(f, "name").split(/\s+/).filter(Boolean);
-  if (!name[0]) throw new AppError("Enter your name.");
-  const existing = await ctx.store.first("members", { where: { gym_id: ctx.gym.id, email } });
-  return existing ?? ctx.store.insert("members", {
-    gym_id: ctx.gym.id, first_name: name[0].slice(0, 60), last_name: name.slice(1).join(" ").slice(0, 60) || "-",
-    email, phone: s(f, "phone") || null, status: "trial", created_at: new Date().toISOString(),
-  });
+  return guest(ctx, { name: s(f, "name"), email: s(f, "email"), phone: s(f, "phone") || undefined });
 }
 
 /** Book a trial class or a private with only an email. Accounts are optional. */
@@ -171,4 +164,20 @@ export async function publicLeadAction(f: FormData) {
     target = `/g/${slug}?err=${encodeURIComponent(fail(e).error ?? "Failed")}`;
   }
   redirect(target);
+}
+
+/**
+ * Public page "Buy": returns a Payment Element client secret in Stripe test
+ * mode, or completes the stub charge in demo mode. Called from the client.
+ */
+export async function startPublicCheckoutAction(input: { slug: string; productId: string; name: string; email: string; phone?: string; website?: string }): Promise<{ ok: true; data: PublicCheckoutStart } | { ok: false; error: string }> {
+  try {
+    await limit("public-checkout", 6);
+    if (input.website) throw new AppError("Spam detected"); // honeypot
+    const ctx = await publicCtx(String(input.slug ?? ""));
+    const data = await startPublicCheckout(ctx, { productId: String(input.productId ?? ""), name: String(input.name ?? ""), email: String(input.email ?? ""), phone: input.phone ? String(input.phone) : undefined });
+    return { ok: true, data };
+  } catch (e) {
+    return { ok: false, error: fail(e).error ?? "Checkout failed" };
+  }
 }

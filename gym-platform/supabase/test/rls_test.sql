@@ -49,6 +49,10 @@ insert into coach_ledger_entries(gym_id, coach_id, kind, amount_cents, earned_on
   ('10000000-0000-0000-0000-00000000000b', '30000000-0000-0000-0000-000000000003', 'adjustment', 9000, '2026-11-01', 'gym b lesson');
 insert into coach_payout_periods(gym_id, coach_id, period_start, period_end, amount_cents) values
   ('10000000-0000-0000-0000-00000000000a', '30000000-0000-0000-0000-000000000001', '2026-10-26', '2026-11-01', 3000);
+insert into stripe_events(id, gym_id, type, status) values
+  ('evt_test_a', '10000000-0000-0000-0000-00000000000a', 'invoice.paid', 'processed'),
+  ('evt_test_b', '10000000-0000-0000-0000-00000000000b', 'invoice.paid', 'processed'),
+  ('evt_test_none', null, 'customer.created', 'ignored');
 insert into gym_invites(gym_id, email, role, token_hash) values
   ('10000000-0000-0000-0000-00000000000a', 'desk@example.com', 'front_desk', repeat('a', 64));
 
@@ -68,6 +72,14 @@ select pg_temp.expect('owner A sees own invites', (select count(*) from gym_invi
 select pg_temp.expect('owner A cannot see gym B member by id', (select count(*) from members where id = '20000000-0000-0000-0000-000000000003'), 0);
 select pg_temp.expect('owner A sees gym A coach ledger only', (select count(*) from coach_ledger_entries), 2);
 select pg_temp.expect('owner A sees gym A payout periods', (select count(*) from coach_payout_periods), 1);
+select pg_temp.expect('owner A sees only gym A stripe events', (select count(*) from stripe_events), 1);
+do $$ begin
+  begin
+    insert into stripe_events(id, gym_id, type) values ('evt_forged', '10000000-0000-0000-0000-00000000000a', 'invoice.paid');
+    raise exception 'FAIL: owner forged a stripe event';
+  exception when insufficient_privilege then raise notice 'ok  owner cannot write stripe events';
+  end;
+end $$;
 
 -- Member of gym A
 set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a2';
@@ -78,6 +90,7 @@ select pg_temp.expect('member cannot read audit log', (select count(*) from audi
 select pg_temp.expect('member cannot read api keys', (select count(*) from api_keys), 0);
 select pg_temp.expect('member cannot read invites', (select count(*) from gym_invites), 0);
 select pg_temp.expect('member cannot read coach ledger', (select count(*) from coach_ledger_entries), 0);
+select pg_temp.expect('member cannot read stripe events', (select count(*) from stripe_events), 0);
 update members set phone = '+15550001111' where id = '20000000-0000-0000-0000-000000000001';
 select pg_temp.expect('member can update own phone', (select count(*) from members where phone = '+15550001111'), 1);
 do $$ begin

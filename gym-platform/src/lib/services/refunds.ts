@@ -13,6 +13,12 @@ export const refundSchema = z.object({
   reason: z.string().trim().min(3, "Add a short reason").max(300),
   creditsAction: z.enum(["auto", "restore", "remove", "none"]).default("auto"),
   override: z.boolean().default(false),
+  /**
+   * Money already returned outside the app (refund in the Stripe dashboard, or a
+   * lost dispute). Records it and reverses the gym transfer without calling
+   * Stripe to refund again. Only the webhook sets this.
+   */
+  external: z.object({ stripeId: z.string().min(3), kind: z.enum(["dashboard_refund", "dispute_lost"]) }).optional(),
 });
 
 /** Policy quote shown before a refund: what the gym's rules allow. */
@@ -37,11 +43,16 @@ export async function refundTransaction(ctx: Ctx, input: z.input<typeof refundSc
   const txn = await mustGet(ctx, "transactions", args.transactionId);
   if (!["succeeded", "partially_refunded"].includes(txn.status)) throw new AppError("Only successful payments can be refunded.");
   const q = await refundQuote(ctx, txn.id);
-  const amount = args.amountCents ?? (args.override ? q.refundable : q.policyAmount);
+  const ext = args.external;
+  if (ext) {
+    const dup = await ctx.store.first("refunds", { where: { stripe_refund_id: ext.stripeId } });
+    if (dup) return dup;
+  }
+  const amount = ext ? Math.min(args.amountCents ?? q.refundable, q.refundable) : args.amountCents ?? (args.override ? q.refundable : q.policyAmount);
   if (amount <= 0) throw new AppError(`Policy allows no refund here (${q.rule}). Use override to refund anyway.`);
   if (amount > q.refundable) throw new AppError("Refund exceeds what's left on this payment.");
-  if (amount > q.policyAmount && !args.override) throw new AppError(`Policy allows up to $${(q.policyAmount / 100).toFixed(2)} (${q.rule}). Turn on override to refund more.`);
-  if (args.override && !ctx.gym.settings.refunds.allow_staff_override) throw new AppError("Refund overrides are disabled in Settings → Policies.");
+  if (!ext && amount > q.policyAmount && !args.override) throw new AppError(`Policy allows up to $${(q.policyAmount / 100).toFixed(2)} (${q.rule}). Turn on override to refund more.`);
+  if (!ext && args.override && !ctx.gym.settings.refunds.allow_staff_override) throw new AppError("Refund overrides are disabled in Settings → Policies.");
 
   const splits = await ctx.store.list("splits", { where: { transaction_id: txn.id } });
   const reversal = computeRefundReversal({
@@ -49,7 +60,7 @@ export async function refundTransaction(ctx: Ctx, input: z.input<typeof refundSc
     totalCents: txn.total_cents, refundedCents: txn.refunded_cents, refundCents: amount,
   });
 
-  const stripeRefund = txn.stripe_payment_intent_id
+  const stripeRefund = ext ? { refundId: ext.stripeId } : txn.stripe_payment_intent_id
     ? await ctx.payments.refund({ paymentIntentId: txn.stripe_payment_intent_id, amountCents: amount, reason: args.reason })
     : { refundId: null };
   // Gym and coach lines share one transfer (to the gym), so reverse per transfer.
@@ -67,10 +78,10 @@ export async function refundTransaction(ctx: Ctx, input: z.input<typeof refundSc
   const ledger = await reconcileLedgerAfterRefund(ctx, txn.id);
   const refund = await ctx.store.insert("refunds", {
     gym_id: ctx.gym.id, transaction_id: txn.id, amount_cents: amount, reason: args.reason, credits_action: credits.action,
-    credits_changed: credits.changed, policy_applied: q.rule, was_override: args.override, stripe_refund_id: stripeRefund.refundId,
+    credits_changed: credits.changed, policy_applied: ext ? (ext.kind === "dispute_lost" ? "Dispute lost" : "Refunded in Stripe dashboard") : q.rule, was_override: args.override || !!ext, stripe_refund_id: stripeRefund.refundId,
     created_by: ctx.actor.userId, created_at: ctx.now().toISOString(),
   });
-  await audit(ctx, args.override ? "refund.override" : "refund.created", "transactions", txn.id, {
+  await audit(ctx, ext ? `refund.${ext.kind}` : args.override ? "refund.override" : "refund.created", "transactions", txn.id, {
     amount_cents: amount, reason: args.reason, policy: q.rule, credits: credits, coach_ledger_clawback_cents: ledger.clawbackCents, reversals: reversal.map((r) => ({ party: r.party, cents: r.reverseCents })),
   });
   await emitWebhook(ctx, "payment.refunded", { transaction_id: txn.id, amount_cents: amount });

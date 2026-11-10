@@ -19,6 +19,21 @@ export const stubPayments: PaymentsProvider = {
     const pi = id("pi");
     return { paymentIntentId: pi, chargeId: id("ch"), status: "succeeded", clientSecret: `${pi}_secret_stub` };
   },
+  async ensureCustomer({ customerId }) {
+    return { customerId: customerId ?? id("cus") };
+  },
+  async ensurePlanPrice({ priceId }) {
+    return { priceId: priceId ?? id("price"), productId: id("prod") };
+  },
+  async createSubscription({ paymentMethodId, interval }) {
+    const days = interval === "year" ? 365 : interval === "week" ? 7 : 30;
+    const end = new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+    if (paymentMethodId?.includes("decline")) return { subscriptionId: id("sub"), status: "failed", invoiceId: id("in"), paymentIntentId: id("pi"), chargeId: null, currentPeriodEnd: end, failureReason: "card_declined: insufficient_funds" };
+    if (!paymentMethodId) { const pi = id("pi"); return { subscriptionId: id("sub"), status: "incomplete", invoiceId: id("in"), paymentIntentId: pi, chargeId: null, clientSecret: `${pi}_secret_stub`, currentPeriodEnd: end }; }
+    return { subscriptionId: id("sub"), status: "active", invoiceId: id("in"), paymentIntentId: id("pi"), chargeId: id("ch"), currentPeriodEnd: end };
+  },
+  async cancelSubscription() {},
+  async pauseSubscription() {},
   async transferToGym() {
     return { transferId: id("tr") };
   },

@@ -3,6 +3,8 @@ import { one, publicCtx, type SP } from "@/lib/ctx";
 import { Card, Flash } from "@/components/ui";
 import { dayTimeFmt, money } from "@/lib/format";
 import { publicBookAction, publicLeadAction } from "@/app/actions/member";
+import { PublicCheckout } from "@/components/public-checkout";
+import { stripePublishableKey } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
 
@@ -47,7 +49,11 @@ export default async function GymPublicPage({ params, searchParams }: { params: 
       </section>
 
       <section className="mt-10"><h2 className="text-2xl font-bold">Pricing</h2>
-        <ul className="mt-4 grid gap-3 sm:grid-cols-2">{products.filter((p) => !["testing_fee", "mat_rent", "retail"].includes(p.kind)).map((p) => <li key={p.id} className="rounded-xl border border-line bg-surface p-4"><div className="flex justify-between font-semibold"><span>{p.name}</span><span>{p.price_cents ? money(p.price_cents) : "Free"}{p.interval ? `/${p.interval}` : ""}</span></div>{p.description && <p className="mt-1 text-sm text-muted">{p.description}</p>}{p.coach_id && <p className="mt-1 text-xs text-muted">Sold by {coaches.find((c) => c.id === p.coach_id)?.display_name}</p>}</li>)}</ul>
+        <PublicCheckout slug={slug} publishableKey={stripePublishableKey()} products={products.filter((p) => !["testing_fee", "mat_rent", "retail"].includes(p.kind)).map((p) => ({
+          id: p.id, name: p.name, description: p.description, buyable: p.price_cents > 0,
+          price: `${p.price_cents ? money(p.price_cents) : "Free"}${p.interval ? `/${p.interval}` : ""}`,
+          note: [p.coach_id ? `Sold by ${coaches.find((c) => c.id === p.coach_id)?.display_name}` : null, p.signup_fee_cents > 0 ? `+ ${money(p.signup_fee_cents)} signup fee` : null, p.contract_months ? `${p.contract_months}-month commitment` : null].filter(Boolean).join(" · ") || null,
+        }))} />
       </section>
 
       <section className="mt-10"><h2 className="text-2xl font-bold">This week</h2>

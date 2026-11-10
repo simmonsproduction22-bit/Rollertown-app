@@ -12,7 +12,9 @@ export function defaultsFor(table: TableName): Record<string, unknown> {
     case "check_ins":
       return { checked_in_at: now, session_id: null, location_id: null, checked_in_by: null };
     case "transactions":
-      return { ...base, member_id: null, coach_id: null, product_id: null, membership_id: null, discount_cents: 0, platform_fee_cents: 0, refunded_cents: 0, status: "pending", payer_email: null, stripe_payment_intent_id: null, stripe_charge_id: null, transfer_group: null, failure_reason: null, attempt_count: 1, next_retry_at: null, receipt_number: null };
+      return { ...base, member_id: null, coach_id: null, product_id: null, membership_id: null, discount_cents: 0, platform_fee_cents: 0, refunded_cents: 0, status: "pending", payer_email: null, stripe_payment_intent_id: null, stripe_charge_id: null, transfer_group: null, failure_reason: null, attempt_count: 1, next_retry_at: null, receipt_number: null, stripe_invoice_id: null, dispute_status: null, disputed_cents: 0 };
+    case "stripe_events":
+      return { ...base, gym_id: null, status: "processing", error: null, received_at: now, processed_at: null };
     case "splits":
       return { ...base, reversed_cents: 0, stripe_transfer_id: null, payout_id: null, coach_id: null };
     case "entitlements":

@@ -62,6 +62,8 @@ export async function cancelMembership(ctx: Ctx, input: z.input<typeof cancelMem
     if (!a.overrideContract) throw new AppError(`${plan?.name ?? "This plan"} has a ${plan?.contract_months}-month commitment until ${contractEnd}. A manager can override.`, 409, "UNDER_CONTRACT");
     await audit(ctx, "membership.contract_override", "memberships", ms.id, { contract_ends_on: contractEnd, reason: a.reason ?? null });
   }
+  // Real Stripe: the subscription is the source of truth for billing, so stop it there too.
+  if (ms.stripe_subscription_id) await ctx.payments.cancelSubscription({ subscriptionId: ms.stripe_subscription_id, atPeriodEnd: a.when === "period_end" });
   if (a.when === "period_end") {
     const updated = await ctx.store.update("memberships", ms.id, { cancel_at_period_end: true });
     await audit(ctx, "membership.cancel_scheduled", "memberships", ms.id, { ends_on: ms.current_period_end, reason: a.reason ?? null });
@@ -120,6 +122,7 @@ export async function freezeMembership(ctx: Ctx, input: z.input<typeof freezeSch
     if (txn.status !== "succeeded") throw new AppError(`Hold fee failed: ${txn.failure_reason ?? "card declined"}`, 402, "PAYMENT_FAILED");
     feeTxnId = txn.id;
   }
+  if (ms.stripe_subscription_id) await ctx.payments.pauseSubscription({ subscriptionId: ms.stripe_subscription_id, resumesAt: a.endsOn });
   await ctx.store.insert("membership_holds", { gym_id: ctx.gym.id, membership_id: ms.id, starts_on: a.startsOn, ends_on: a.endsOn, reason: a.reason ?? null, fee_cents: plan.freeze_fee_cents, created_at: ctx.now().toISOString() });
   const end = new Date(Date.parse(ms.current_period_end) + days * 86_400_000).toISOString().slice(0, 10);
   await ctx.store.update("memberships", ms.id, { status: "frozen", current_period_end: end });
