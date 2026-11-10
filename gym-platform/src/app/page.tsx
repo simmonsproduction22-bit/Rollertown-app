@@ -10,7 +10,7 @@ const compare = [
   ["Paid listings & boosted ads", "Pay to rank higher", "None. Not even an option."],
   ["Transaction fee", "Often bundled + hard to find", `${FEE}, shown on every receipt and report`],
   ["Getting your data out", "Exports by request, sometimes fees", "One click, anytime, free. CSVs + waiver PDFs."],
-  ["Switching", "You re-enter cards; members re-sign up", "Free card-on-file migration + import wizard"],
+  ["Switching", "You re-enter cards; members re-sign up", "Card-on-file migration guide + import wizard"],
   ["Refunds", "Manual, splits don't reverse", "One tap. Coach & gym splits reverse automatically."],
   ["Sales call to sign up", "Usually", "Never (only 5+ location businesses talk to us)"],
 ];
@@ -131,7 +131,7 @@ export default function Home() {
         <section className="mx-auto max-w-6xl px-4 py-16">
           <h2 className="text-3xl font-bold">Our migration promise</h2>
           <ol className="mt-6 grid gap-4 md:grid-cols-4">
-            {["Export from your old system (we show you where)", "Upload CSVs; we map the fields for Mindbody, Zen Planner, Booksy, Gymdesk", "We request your card-on-file transfer to Stripe. Members never re-enter cards", "Packages, balances & belt ranks carry over. Go live."].map((x, i) => <li key={x} className="rounded-xl border border-line bg-surface p-5 text-sm"><span className="text-2xl font-black text-brand">{i + 1}</span><p className="mt-2">{x}</p></li>)}
+            {["Export from your old system (we show you where)", "Upload CSVs; we map the fields for Mindbody, Zen Planner, Booksy, Gymdesk", "Send our ready-made letter to move saved cards to Stripe (a few weeks; we track each step). Cards that transfer don't need re-entering", "Packages, balances & belt ranks carry over. Go live."].map((x, i) => <li key={x} className="rounded-xl border border-line bg-surface p-5 text-sm"><span className="text-2xl font-black text-brand">{i + 1}</span><p className="mt-2">{x}</p></li>)}
           </ol>
         </section>
 

@@ -156,23 +156,3 @@ export function fightRecord(fights: { result: string | null; level: string }[], 
   return { w: c("win"), l: c("loss"), d: c("draw"), nc: c("nc"), text: `${c("win")}-${c("loss")}-${c("draw")}` };
 }
 
-// ---------------------------------------------------------------- card migration
-/** Match imported processor customers to members by email, then attach. */
-export async function matchCardMigration(ctx: Ctx, migrationId: string) {
-  const mig = await mustGet(ctx, "card_migrations", migrationId);
-  const recs = await ctx.store.list("card_migration_records", { where: { migration_id: mig.id } });
-  const members = await ctx.store.list("members", { where: { gym_id: ctx.gym.id } });
-  let attached = 0;
-  for (const r of recs.filter((x) => x.status === "pending" || x.status === "unmatched")) {
-    const m = members.find((x) => x.email && x.email === r.email?.toLowerCase());
-    if (!m) { await ctx.store.update("card_migration_records", r.id, { status: "unmatched" }); continue; }
-    await ctx.store.update("card_migration_records", r.id, { status: "attached", matched_member_id: m.id });
-    if (r.stripe_payment_method_id) await ctx.store.insert("payment_methods", { gym_id: ctx.gym.id, member_id: m.id, stripe_payment_method_id: r.stripe_payment_method_id, brand: null, last4: null, exp_month: null, exp_year: null, is_default: true, source: "migrated", created_at: ctx.now().toISOString() });
-    attached++;
-  }
-  const all = await ctx.store.list("card_migration_records", { where: { migration_id: mig.id } });
-  const imported = all.filter((x) => x.status === "attached").length;
-  const unmatched = all.filter((x) => x.status === "unmatched").length;
-  await ctx.store.update("card_migrations", mig.id, { cards_imported: imported, cards_unmatched: unmatched, status: unmatched === 0 ? "completed" : "mapping", completed_at: unmatched === 0 ? ctx.now().toISOString() : null });
-  return { attached, unmatched };
-}

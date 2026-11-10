@@ -11,9 +11,10 @@ import { checkIn } from "@/lib/services/checkin";
 import { promote, recordTestingResult } from "@/lib/services/ranks";
 import { createLead, moveLead, requestReview, runDueAutomations, sendThreadMessage, setAutomationActive, threadFor } from "@/lib/services/comms";
 import { retryFailedPayment } from "@/lib/services/dunning";
-import { matchCardMigration, posSale, restockItem, saveMember, updateCoachTerms } from "@/lib/services/people";
+import { posSale, restockItem, saveMember, updateCoachTerms } from "@/lib/services/people";
 import { cancelMembership, freezeMembership } from "@/lib/services/memberships";
 import { savePlan, setPlanActive } from "@/lib/services/plans";
+import { matchCardMigration, setMigrationStatus, startCardMigration, uploadMappingFile } from "@/lib/services/card-migrations";
 import { mustGet } from "@/lib/services/context";
 import { AppError } from "@/lib/result";
 import { createApiKey, createWebhook, revokeApiKey, runImport } from "@/lib/services/data-io";
@@ -156,7 +157,29 @@ export async function importAction(f: FormData) {
   });
 }
 export async function matchCardsAction(f: FormData) {
-  await runAction("import.run", "/app/import?tab=cards", async (ctx) => { const r = await matchCardMigration(ctx, s(f, "migrationId")); return `${r.attached} cards attached, ${r.unmatched} still unmatched.`; });
+  await runAction("import.run", "/app/import?tab=cards", async (ctx) => { const r = await matchCardMigration(ctx, s(f, "migrationId")); return r.completed ? "All cards matched. Migration complete." : `${r.attached} cards attached, ${r.unmatched} still unmatched.`; });
+}
+export async function startMigrationAction(f: FormData) {
+  await runAction("import.run", "/app/import?tab=cards", async (ctx) => {
+    const m = await startCardMigration(ctx, { source: s(f, "source") as "other", processor: s(f, "processor") || undefined, cardsExpected: s(f, "cardsExpected") ? n(f, "cardsExpected") : undefined });
+    return `Migration from ${m.source_processor} started. Send the request letter below.`;
+  });
+}
+export async function migrationStatusAction(f: FormData) {
+  await runAction("import.run", "/app/import?tab=cards", async (ctx) => {
+    const m = await setMigrationStatus(ctx, { migrationId: s(f, "migrationId"), status: s(f, "status") as "requested", note: s(f, "note") || undefined });
+    return `Marked as ${m.status.replace(/_/g, " ")}.`;
+  });
+}
+export async function uploadMappingAction(f: FormData) {
+  await runAction("import.run", "/app/import?tab=cards", async (ctx) => {
+    const file = f.get("file");
+    const text = file instanceof File && file.size > 0 ? await file.text() : s(f, "csv");
+    if (!text) throw new AppError("Choose Stripe's mapping file (CSV).");
+    if (text.length > 5_000_000) throw new AppError("File too large (5 MB max).");
+    const r = await uploadMappingFile(ctx, { migrationId: s(f, "migrationId"), text });
+    return `${r.rows} rows read${r.errors.length ? ` (${r.errors.length} skipped: ${r.errors.slice(0, 2).map((e) => `row ${e.row} ${e.message}`).join("; ")})` : ""}. ${r.attached} cards attached, ${r.unmatched} unmatched.`;
+  });
 }
 export async function settingsAction(f: FormData) {
   await runAction("settings.manage", back(f, "/app/settings"), async (ctx) => {
