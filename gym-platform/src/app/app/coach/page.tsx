@@ -20,7 +20,8 @@ export default async function CoachPage({ searchParams }: { searchParams: SP }) 
   if (!coachId) return <PageHeader title="My coaching" subtitle="Your account isn't linked to a coach profile yet." />;
   const d = await coachDashboard(ctx, coachId);
   const tz = ctx.gym.timezone;
-  const members = await ctx.store.list("members", { where: { gym_id: ctx.gym.id }, order: { column: "last_name" } });
+  // Independent coaches only see their own clients; staff see the whole gym.
+  const members = s.role === "independent_coach" ? [...d.clients].sort((a, b) => a.last_name.localeCompare(b.last_name)) : await ctx.store.list("members", { where: { gym_id: ctx.gym.id }, order: { column: "last_name" } });
   const lt = d.lessonTypes.find((x) => x.id === one(sp.lt)) ?? d.lessonTypes.find((x) => !x.is_intro) ?? d.lessonTypes[0];
   const date = one(sp.date) ?? addDays(localDate(new Date(), tz), 1);
   const slots = lt ? await privateSlots(ctx, { coachId, lessonTypeId: lt.id, date }) : [];

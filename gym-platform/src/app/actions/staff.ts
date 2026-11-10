@@ -8,9 +8,11 @@ import { purchaseProduct } from "@/lib/services/checkout";
 import { refundTransaction } from "@/lib/services/refunds";
 import { checkIn } from "@/lib/services/checkin";
 import { promote, recordTestingResult } from "@/lib/services/ranks";
-import { createLead, moveLead, requestReview, runDueAutomations, sendThreadMessage, threadFor } from "@/lib/services/comms";
+import { createLead, moveLead, requestReview, runDueAutomations, sendThreadMessage, setAutomationActive, threadFor } from "@/lib/services/comms";
 import { retryFailedPayment } from "@/lib/services/dunning";
-import { freezeMembership, matchCardMigration, posSale, saveMember } from "@/lib/services/people";
+import { freezeMembership, matchCardMigration, posSale, restockItem, saveMember, updateCoachTerms } from "@/lib/services/people";
+import { mustGet } from "@/lib/services/context";
+import { AppError } from "@/lib/result";
 import { createApiKey, createWebhook, revokeApiKey, runImport } from "@/lib/services/data-io";
 import { publishWaiverVersion } from "@/lib/services/waivers";
 import { settingsSchema } from "@/lib/domain/settings";
@@ -57,7 +59,8 @@ export async function cancelBookingAction(f: FormData) {
   });
 }
 export async function bookPrivateStaffAction(f: FormData) {
-  await runAction("coach.self", back(f, "/app/coach"), async (ctx) => {
+  await runAction("coach.self", back(f, "/app/coach"), async (ctx, sess) => {
+    if (sess.coachId && s(f, "coachId") !== sess.coachId && sess.role !== "head_coach") throw new AppError("You can only book your own privates.", 403);
     await bookPrivate(ctx, { coachId: s(f, "coachId"), lessonTypeId: s(f, "lessonTypeId"), startsAt: s(f, "startsAt"), memberIds: f.getAll("memberId").map(String).filter(Boolean) });
     return "Private lesson booked.";
   });
@@ -98,6 +101,10 @@ export async function sendMessageAction(f: FormData) {
   await runAction("messages.view", back(f, "/app/messages"), async (ctx, sess) => {
     let threadId = s(f, "threadId");
     if (!threadId && s(f, "memberId")) threadId = (await threadFor(ctx, { memberId: s(f, "memberId"), coachId: sess.role === "independent_coach" ? sess.coachId : null })).id;
+    if (sess.role === "independent_coach") {
+      const t = await mustGet(ctx, "message_threads", threadId);
+      if (t.coach_id !== sess.coachId) throw new AppError("That conversation belongs to someone else.", 403);
+    }
     await sendThreadMessage(ctx, { threadId, body: s(f, "body") });
     return "Sent.";
   });
@@ -111,7 +118,7 @@ export async function leadAction(f: FormData) {
 }
 export async function automationToggleAction(f: FormData) {
   await runAction("settings.manage", back(f, "/app/messages?tab=automations"), async (ctx) => {
-    const a = await ctx.store.update("automations", s(f, "id"), { is_active: f.get("active") === "true" });
+    const a = await setAutomationActive(ctx, s(f, "id"), f.get("active") === "true");
     return `${a.name} ${a.is_active ? "enabled" : "paused"}.`;
   });
 }
@@ -130,9 +137,7 @@ export async function posAction(f: FormData) {
 }
 export async function restockAction(f: FormData) {
   await runAction("pos.sell", "/app/pos?tab=inventory", async (ctx) => {
-    const item = await ctx.store.get("inventory_items", s(f, "itemId"));
-    if (!item) throw new Error("not found");
-    await ctx.store.update("inventory_items", item.id, { stock: item.stock + z.number().int().min(1).max(1000).parse(n(f, "qty")) });
+    await restockItem(ctx, s(f, "itemId"), n(f, "qty"));
     return "Stock updated.";
   });
 }
@@ -169,9 +174,7 @@ export async function settingsAction(f: FormData) {
 }
 export async function coachTermsAction(f: FormData) {
   await runAction("settings.manage", "/app/settings?tab=coaches", async (ctx) => {
-    const split = z.number().int().min(0).max(100).parse(n(f, "split"));
-    await ctx.store.update("coaches", s(f, "coachId"), { default_coach_split_bps: split * 100, rent_model: z.enum(["none", "flat_monthly", "per_hour", "per_session"]).parse(s(f, "rent_model")), rent_amount_cents: cents(f, "rent_amount"), employment: s(f, "employment") === "independent" ? "independent" : "staff" });
-    await audit(ctx, "coach.terms_updated", "coaches", s(f, "coachId"), { split_pct: split, rent_model: s(f, "rent_model") });
+    await updateCoachTerms(ctx, { coachId: s(f, "coachId"), splitPct: n(f, "split"), rentModel: s(f, "rent_model") as "none", rentCents: cents(f, "rent_amount"), employment: s(f, "employment") === "independent" ? "independent" : "staff" });
     return "Coach terms saved.";
   });
 }

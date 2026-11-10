@@ -66,6 +66,24 @@ select pg_temp.expect('member sees own package', (select count(*) from entitleme
 select pg_temp.expect('member cannot read audit log', (select count(*) from audit_log), 0);
 select pg_temp.expect('member cannot read api keys', (select count(*) from api_keys), 0);
 select pg_temp.expect('member cannot read invites', (select count(*) from gym_invites), 0);
+update members set phone = '+15550001111' where id = '20000000-0000-0000-0000-000000000001';
+select pg_temp.expect('member can update own phone', (select count(*) from members where phone = '+15550001111'), 1);
+do $$ begin
+  begin
+    update members set status = 'active', tags = array['vip'] where id = '20000000-0000-0000-0000-000000000001';
+    raise exception 'FAIL: member changed own status/tags';
+  exception when insufficient_privilege then
+    if sqlerrm <> 'MEMBER_FIELD_LOCKED' then raise; end if;
+    raise notice 'ok  member cannot change own status or tags';
+  end;
+end $$;
+do $$ begin
+  begin
+    insert into class_bookings(gym_id, session_id, member_id, status) values ('10000000-0000-0000-0000-00000000000a', '70000000-0000-0000-0000-000000000009', '20000000-0000-0000-0000-000000000001', 'attended');
+    raise exception 'FAIL: member wrote a class booking directly';
+  exception when insufficient_privilege then raise notice 'ok  member cannot write class bookings directly';
+  end;
+end $$;
 
 -- Independent coach of gym A
 set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a3';

@@ -1,13 +1,14 @@
 "use server";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { runAction, publicCtx, withParam } from "@/lib/ctx";
+import { runAction, runMemberAction, publicCtx, withParam } from "@/lib/ctx";
 import { AppError, fail } from "@/lib/result";
 import { bookClass, bookPrivate, cancelClassBooking, cancelPrivate } from "@/lib/services/bookings";
 import { purchaseProduct } from "@/lib/services/checkout";
 import { signWaiver } from "@/lib/services/waivers";
 import { checkIn, verifyQrToken } from "@/lib/services/checkin";
 import { createLead } from "@/lib/services/comms";
+import { updateMyProfile } from "@/lib/services/people";
 import type { Ctx } from "@/lib/services/context";
 
 const s = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
@@ -15,13 +16,17 @@ const escapeXml = (v: string) => v.replace(/[<>&"']/g, "");
 
 /** Members/guardians may only act for themselves or children they guard. */
 async function assertMine(ctx: Ctx, memberId: string, sessionMemberId: string | null): Promise<void> {
+  const deny = () => new AppError("You can only manage your own (or your child's) account.", 403);
+  if (!sessionMemberId || !memberId) throw deny();
+  const m = await ctx.store.get("members", memberId);
+  if (!m || m.gym_id !== ctx.gym.id) throw deny();
   if (memberId === sessionMemberId) return;
-  const g = await ctx.store.first("guardians", { where: { child_member_id: memberId, guardian_member_id: sessionMemberId ?? "-" } });
-  if (!g) throw new AppError("You can only manage your own (or your child's) account.", 403);
+  const g = await ctx.store.first("guardians", { where: { gym_id: ctx.gym.id, child_member_id: memberId, guardian_member_id: sessionMemberId } });
+  if (!g) throw deny();
 }
 
 export async function memberBookAction(f: FormData) {
-  await runAction("member.self", s(f, "back") || "/m/book", async (ctx, sess) => {
+  await runMemberAction(s(f, "back") || "/m/book", async (ctx, sess) => {
     await assertMine(ctx, s(f, "memberId"), sess.memberId);
     const b = await bookClass(ctx, { sessionId: s(f, "sessionId"), memberId: s(f, "memberId"), source: "app" });
     return b.status === "waitlisted" ? `Class is full. You're #${b.waitlist_position} on the waitlist, and we'll text you if a spot opens.` : "You're booked! A reminder is coming before class.";
@@ -29,7 +34,7 @@ export async function memberBookAction(f: FormData) {
 }
 
 export async function memberCancelAction(f: FormData) {
-  await runAction("member.self", "/m", async (ctx, sess) => {
+  await runMemberAction("/m", async (ctx, sess) => {
     if (s(f, "kind") !== "private") {
       const b = await ctx.store.get("class_bookings", s(f, "bookingId"));
       if (!b) throw new AppError("Booking not found", 404);
@@ -44,7 +49,7 @@ export async function memberCancelAction(f: FormData) {
 }
 
 export async function memberBuyAction(f: FormData) {
-  await runAction("member.self", "/m/pay", async (ctx, sess) => {
+  await runMemberAction("/m/pay", async (ctx, sess) => {
     const memberId = s(f, "memberId") || sess.memberId || "";
     await assertMine(ctx, memberId, sess.memberId);
     const r = await purchaseProduct(ctx, { productId: s(f, "productId"), memberId });
@@ -54,15 +59,28 @@ export async function memberBuyAction(f: FormData) {
 }
 
 export async function memberBookPrivateAction(f: FormData) {
-  await runAction("member.self", "/m/privates", async (ctx, sess) => {
+  await runMemberAction("/m/privates", async (ctx, sess) => {
     if (!sess.memberId) throw new AppError("No member profile on this account.");
     await bookPrivate(ctx, { coachId: s(f, "coachId"), lessonTypeId: s(f, "lessonTypeId"), startsAt: s(f, "startsAt"), memberIds: [sess.memberId] });
     return "Private lesson booked. See you on the mat!";
   });
 }
 
+/** Self-serve profile edits: name, email, phone, emergency contact, message preferences. Nothing else. */
+export async function memberProfileAction(f: FormData) {
+  await runMemberAction("/m", async (ctx, sess) => {
+    const memberId = s(f, "memberId") || sess.memberId || "";
+    await assertMine(ctx, memberId, sess.memberId);
+    await updateMyProfile(ctx, memberId, {
+      firstName: s(f, "firstName"), lastName: s(f, "lastName"), email: s(f, "email"), phone: s(f, "phone"),
+      emergencyContact: s(f, "emergencyContact"), smsOptIn: f.get("smsOptIn") === "on", emailOptIn: f.get("emailOptIn") === "on",
+    });
+    return "Your details are saved.";
+  });
+}
+
 export async function signWaiverAction(f: FormData) {
-  await runAction("member.self", "/m", async (ctx, sess) => {
+  await runMemberAction("/m", async (ctx, sess) => {
     await assertMine(ctx, s(f, "memberId"), sess.memberId);
     const h = await headers();
     await signWaiver(ctx, {

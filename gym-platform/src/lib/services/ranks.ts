@@ -52,7 +52,9 @@ export const promoteSchema = z.object({
 
 export async function promote(ctx: Ctx, input: z.input<typeof promoteSchema>): Promise<MemberRank> {
   const args = promoteSchema.parse(input);
-  const mr = await ctx.store.first("member_ranks", { where: { member_id: args.memberId, system_id: args.systemId } });
+  await mustGet(ctx, "members", args.memberId);
+  await mustGet(ctx, "rank_systems", args.systemId);
+  const mr = await ctx.store.first("member_ranks", { where: { gym_id: ctx.gym.id, member_id: args.memberId, system_id: args.systemId } });
   if (!mr) throw new AppError("Member has no rank in this system yet.");
   const rank = await mustGet(ctx, "ranks", mr.rank_id);
   const today = ctx.now().toISOString().slice(0, 10);

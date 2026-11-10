@@ -8,7 +8,7 @@ import { waiverStatus, isMinor } from "@/lib/services/waivers";
 import { Bar, Belt, Card, Flash } from "@/components/ui";
 import { SignaturePad } from "@/components/signature-pad";
 import { dayTimeFmt, dateFmt } from "@/lib/format";
-import { memberCancelAction, signWaiverAction } from "@/app/actions/member";
+import { memberCancelAction, memberProfileAction, signWaiverAction } from "@/app/actions/member";
 
 export const metadata = { title: "My gym" };
 
@@ -78,6 +78,25 @@ export default async function MemberHome({ searchParams }: { searchParams: SP })
 
       <Card title="Belt progress">
         <ul className="space-y-4">{(ranks.get(active.id) ?? []).map((r) => <li key={r.memberRank.id}><div className="text-xs text-muted">{r.systemName}</div><Belt color={r.rank.color} stripes={r.memberRank.stripes} name={r.rank.name} /><div className="mt-2"><Bar value={r.eligibility.progress} max={1} tone={r.eligibility.eligible ? "ok" : "brand"} /></div><p className="mt-1 text-xs text-muted">{r.eligibility.eligible ? "You're eligible! Your coach will decide when." : r.eligibility.kind === "none" ? "Top rank" : `About ${r.eligibility.classesNeeded} more classes to your next ${r.eligibility.kind === "stripe" ? "stripe" : "belt"}`}</p></li>)}</ul>
+      </Card>
+      <Card title="My details">
+        <details>
+          <summary className="cursor-pointer text-sm text-muted">Update name, email, phone or message settings</summary>
+          <form action={memberProfileAction} className="mt-3 space-y-3">
+            <input type="hidden" name="memberId" value={active.id} />
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block"><span className="label">First name</span><input id="pf-first" className="input" name="firstName" defaultValue={active.first_name} required /></label>
+              <label className="block"><span className="label">Last name</span><input id="pf-last" className="input" name="lastName" defaultValue={active.last_name} required /></label>
+            </div>
+            <label className="block"><span className="label">Email</span><input id="pf-email" className="input" type="email" name="email" defaultValue={active.email ?? ""} /></label>
+            <label className="block"><span className="label">Phone</span><input id="pf-phone" className="input" type="tel" name="phone" defaultValue={active.phone ?? ""} /></label>
+            <label className="block"><span className="label">Emergency contact</span><input id="pf-emerg" className="input" name="emergencyContact" defaultValue={active.emergency_contact ?? ""} /></label>
+            <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" name="smsOptIn" defaultChecked={active.sms_opt_in} /> Text me reminders</label>
+            <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" name="emailOptIn" defaultChecked={active.email_opt_in} /> Email me reminders and receipts</label>
+            <button className="min-h-11 rounded-lg bg-brand px-5 font-semibold text-brand-fg">Save my details</button>
+            <p className="text-xs text-muted">Membership status, billing and notes are managed by the front desk.</p>
+          </form>
+        </details>
       </Card>
     </div>
   );

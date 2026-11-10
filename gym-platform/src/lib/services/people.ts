@@ -30,6 +30,33 @@ export async function saveMember(ctx: Ctx, input: z.input<typeof memberSchema> &
   return m;
 }
 
+/**
+ * Fields a member may change on their own row. `.strict()` rejects anything
+ * else (status, tags, notes, billing ids…), mirroring the DB guard in 0010.
+ */
+export const selfProfileSchema = z.object({
+  firstName: z.string().trim().min(1).max(60), lastName: z.string().trim().min(1).max(60),
+  email: z.string().trim().toLowerCase().email().optional().or(z.literal("")), phone: z.string().trim().max(20).optional().or(z.literal("")),
+  emergencyContact: z.string().trim().max(200).optional().or(z.literal("")),
+  smsOptIn: z.boolean().optional(), emailOptIn: z.boolean().optional(),
+}).strict();
+export const SELF_SERVE_COLUMNS = ["first_name", "last_name", "email", "phone", "emergency_contact", "sms_opt_in", "email_opt_in", "updated_at"] as const;
+
+export async function updateMyProfile(ctx: Ctx, memberId: string, input: z.input<typeof selfProfileSchema>): Promise<Member> {
+  const a = selfProfileSchema.parse(input);
+  const m = await mustGet(ctx, "members", memberId);
+  if (a.email) {
+    const dup = await ctx.store.first("members", { where: { gym_id: ctx.gym.id, email: a.email } });
+    if (dup && dup.id !== m.id) throw new AppError("Another member already uses that email. Ask the front desk for help.");
+  }
+  const patch: Partial<Member> = {
+    first_name: a.firstName, last_name: a.lastName, email: a.email || null, phone: a.phone || null, emergency_contact: a.emergencyContact || null,
+    ...(a.smsOptIn === undefined ? {} : { sms_opt_in: a.smsOptIn }), ...(a.emailOptIn === undefined ? {} : { email_opt_in: a.emailOptIn }), updated_at: ctx.now().toISOString(),
+  };
+  for (const k of Object.keys(patch)) if (!(SELF_SERVE_COLUMNS as readonly string[]).includes(k)) throw new AppError("That field can't be changed here.", 403);
+  return ctx.store.update("members", m.id, patch);
+}
+
 /** Everything the member profile page shows, in one call. */
 export async function memberProfile(ctx: Ctx, memberId: string) {
   const member = await mustGet(ctx, "members", memberId);
@@ -79,7 +106,27 @@ export async function posSale(ctx: Ctx, input: z.input<typeof posSchema>) {
   return txn;
 }
 
+export async function restockItem(ctx: Ctx, itemId: string, qty: number) {
+  const item = await mustGet(ctx, "inventory_items", itemId);
+  const n = z.number().int().min(1).max(1000).parse(qty);
+  return ctx.store.update("inventory_items", item.id, { stock: item.stock + n });
+}
+
 // ---------------------------------------------------------------- coaches
+export const coachTermsSchema = z.object({
+  coachId: z.string().uuid(), splitPct: z.number().int().min(0).max(100),
+  rentModel: z.enum(["none", "flat_monthly", "per_hour", "per_session"]), rentCents: z.number().int().min(0).max(10_000_000),
+  employment: z.enum(["staff", "independent"]),
+});
+
+/** Owner/manager sets a coach's split and mat rent. Refuses coaches from other gyms. */
+export async function updateCoachTerms(ctx: Ctx, input: z.input<typeof coachTermsSchema>) {
+  const a = coachTermsSchema.parse(input);
+  const coach = await mustGet(ctx, "coaches", a.coachId);
+  const updated = await ctx.store.update("coaches", coach.id, { default_coach_split_bps: a.splitPct * 100, rent_model: a.rentModel, rent_amount_cents: a.rentCents, employment: a.employment });
+  await audit(ctx, "coach.terms_updated", "coaches", coach.id, { split_pct: a.splitPct, rent_model: a.rentModel });
+  return updated;
+}
 export async function coachDashboard(ctx: Ctx, coachId: string) {
   const coach = await mustGet(ctx, "coaches", coachId);
   const [privates, ents, splits, payouts, rent, lessonTypes, products, classes] = await Promise.all([

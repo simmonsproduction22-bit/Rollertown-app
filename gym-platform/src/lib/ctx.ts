@@ -45,6 +45,26 @@ export async function runAction(cap: Capability, back: string, fn: (ctx: Ctx, s:
   redirect(target);
 }
 
+/**
+ * Member self-service actions (book, cancel, buy, sign). Members only have
+ * read access in RLS, so the action must check ownership in `fn` (see
+ * `assertMine` in app/actions/member.ts) and the writes then run on the
+ * service store. Never pass ids from the form to a service without that check.
+ */
+export async function runMemberAction(back: string, fn: (ctx: Ctx, s: Session) => Promise<string | void>): Promise<never> {
+  let target: string;
+  try {
+    const s = await authorize("member.self");
+    const store = await serviceStore();
+    const ctx: Ctx = { store, gym: await loadGym(store, s.gymId), actor: { userId: s.userId, label: s.name, role: s.role }, payments: payments(), now: () => new Date() };
+    const msg = await fn(ctx, s);
+    target = withParam(back, "msg", msg ?? "Saved.");
+  } catch (e) {
+    target = withParam(back, "err", fail(e).error ?? "Something went wrong");
+  }
+  redirect(target);
+}
+
 export function withParam(url: string, key: string, value: string): string {
   const [path, q = ""] = url.split("?");
   const p = new URLSearchParams(q);

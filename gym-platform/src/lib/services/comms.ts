@@ -73,6 +73,11 @@ export async function runAutomationStep(ctx: Ctx, runId: string): Promise<void> 
   await ctx.store.update("automation_runs", run.id, next ? { step_index: nextIdx, next_run_at: new Date(new Date(run.created_at).getTime() + next.delay_hours * 3_600_000).toISOString() } : { status: "completed", next_run_at: null });
 }
 
+export async function setAutomationActive(ctx: Ctx, automationId: string, active: boolean) {
+  const a = await mustGet(ctx, "automations", automationId);
+  return ctx.store.update("automations", a.id, { is_active: active });
+}
+
 export async function runDueAutomations(ctx: Ctx): Promise<number> {
   const due = (await ctx.store.list("automation_runs", { where: { gym_id: ctx.gym.id, status: "running" } })).filter((r) => r.next_run_at && r.next_run_at <= ctx.now().toISOString());
   for (const r of due) await runAutomationStep(ctx, r.id);
