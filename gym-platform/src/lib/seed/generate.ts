@@ -1,5 +1,6 @@
 import type { Dataset } from "@/lib/data/memory-store";
 import { makeRng, SeedBuilder } from "./builder";
+import { seedBilling } from "./billing";
 import { seedComms } from "./comms";
 import { seedCommerce } from "./commerce";
 import { seedGym } from "./gym";
@@ -17,5 +18,6 @@ export function generateDemoDataset(now: Date = new Date(), seed = 42): Dataset 
   seedCommerce(b, gs, sch);
   seedMartialArts(b, gs);
   seedComms(b, gs, sch);
+  seedBilling(b);
   return b.data;
 }

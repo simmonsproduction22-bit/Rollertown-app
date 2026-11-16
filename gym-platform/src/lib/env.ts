@@ -18,7 +18,20 @@ export const env = {
   resendKey: process.env.RESEND_API_KEY ?? "",
   emailFrom: process.env.EMAIL_FROM ?? "no-reply@example.com",
   webhookSigningSecret: process.env.WEBHOOK_SIGNING_SECRET ?? "",
+  // Mindbody (server only). Blank = not connected. See docs/MINDBODY_SETUP.md.
+  mindbodyApiKey: process.env.MINDBODY_API_KEY ?? "",
+  mindbodySiteId: process.env.MINDBODY_SITE_ID ?? "",
+  mindbodyStaffUsername: process.env.MINDBODY_STAFF_USERNAME ?? "",
+  mindbodyStaffPassword: process.env.MINDBODY_STAFF_PASSWORD ?? "",
+  mindbodyBaseUrl: process.env.MINDBODY_BASE_URL ?? "https://api.mindbodyonline.com/public/v6",
+  // Payment-recovery outreach. Anything but "true" records messages without sending them.
+  outreachSendEnabled: process.env.OUTREACH_SEND_ENABLED === "true",
 };
+
+/** Mindbody credentials are present (says nothing about whether they work). */
+export function mindbodyConfigured(): boolean {
+  return Boolean(env.mindbodyApiKey && env.mindbodySiteId && env.mindbodyStaffUsername && env.mindbodyStaffPassword);
+}
 
 export function isDemoMode(): boolean {
   if (process.env.DEMO_MODE === "true") return true;

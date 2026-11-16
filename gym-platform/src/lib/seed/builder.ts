@@ -33,7 +33,7 @@ export const TABLE_ORDER: readonly TableName[] = [
   "inventory_items", "waiver_templates", "waiver_signatures", "rank_systems", "ranks", "member_ranks", "promotions",
   "techniques", "testing_events", "testing_registrations", "fighters", "fight_events", "fights", "weigh_ins",
   "fight_camps", "fighter_documents", "leads", "lead_forms", "message_threads", "messages", "automations",
-  "automation_runs", "notifications_outbox", "import_jobs", "api_keys", "webhook_endpoints", "webhook_deliveries", "stripe_events", "audit_log",
+  "automation_runs", "notifications_outbox", "import_jobs", "api_keys", "webhook_endpoints", "webhook_deliveries", "stripe_events", "integration_connections", "sync_runs", "message_templates", "billing_issues", "outreach_attempts", "audit_log",
 ];
 
 export function emptyDataset(): Dataset {

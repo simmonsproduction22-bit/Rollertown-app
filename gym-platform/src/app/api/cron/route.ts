@@ -8,6 +8,9 @@ import { retryFailedPayment } from "@/lib/services/dunning";
 import { sendSms } from "@/lib/messaging/sms";
 import { emailProvider } from "@/lib/messaging/email";
 import { materializeSessions } from "@/lib/services/onboarding";
+import { getMindbodyConnection, runBillingSync } from "@/lib/services/billing-sync";
+import { liveSyncAllowed } from "@/lib/integrations/mindbody/capabilities";
+import { log } from "@/lib/log";
 
 /**
  * Run every 15 minutes (Vercel Cron / Supabase pg_cron → HTTP). Protected by
@@ -34,6 +37,19 @@ export async function GET(req: NextRequest) {
     for (const t of (await store.list("transactions", { where: { gym_id: g.id, status: "failed" } })).filter((x) => x.next_retry_at && x.next_retry_at <= now.toISOString())) {
       await retryFailedPayment(ctx, t.id);
       summary.retries++;
+    }
+    // Billing issues: this app's own failed payments always; Mindbody only in live
+    // mode once its API checks are verified. Dry runs are manual only.
+    try {
+      await runBillingSync(ctx, { source: "internal", trigger: "cron" });
+      summary.billing_syncs = (summary.billing_syncs ?? 0) + 1;
+      const mb = await getMindbodyConnection(ctx);
+      if (mb?.sync_mode === "live" && liveSyncAllowed()) {
+        await runBillingSync(ctx, { source: "mindbody", trigger: "cron" });
+        summary.billing_syncs++;
+      }
+    } catch (e) {
+      log.warn("cron.billing_sync.skipped", { gym: g.id, error: e instanceof Error ? e.message : String(e) });
     }
   }
   return NextResponse.json({ success: true, data: summary });

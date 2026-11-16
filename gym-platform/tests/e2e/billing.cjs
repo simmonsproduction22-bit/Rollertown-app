@@ -1,0 +1,75 @@
+// Demo-mode browser checks for payment recovery: the Failed tab (failed vs
+// overdue, filters), the member contact page (send with sending OFF, so nothing
+// leaves the server), logging a call, follow-up, templates, integrations,
+// manual sync, and front-desk vs coach access.
+// Run: npm run build && npx next start (OUTREACH_SEND_ENABLED unset), then
+//      BASE_URL=http://localhost:3000 node tests/e2e/billing.cjs
+const { chromium } = require('playwright');
+const B = process.env.BASE_URL ?? 'http://localhost:3000';
+const flash = (p) => p.evaluate(() => document.querySelector('[role=status],[role=alert]')?.textContent ?? '');
+/** Click a button that submits a server action, wait for the redirect's new flash message, return it. */
+const act = async (p, sel) => {
+  const before = await flash(p);
+  const url = p.url();
+  await p.click(sel);
+  // Done when the URL has a new msg/err and its flash is on screen.
+  await p.waitForFunction(([b, u]) => { const t = document.querySelector('[role=status],[role=alert]')?.textContent ?? ''; return /[?&](msg|err)=/.test(location.search) && t !== '' && (t !== b || location.href !== u); }, [before, url], { timeout: 15000 });
+  await p.waitForLoadState('networkidle');
+  return flash(p);
+};
+(async () => {
+  const b = await chromium.launch();
+  const out = {};
+  const as = async (role) => { const ctx = await b.newContext(); await ctx.addCookies([{ name: 'gp_demo_role', value: role, url: B }]); return ctx.newPage(); };
+
+  const desk = await as('front_desk');
+  await desk.goto(B + '/app/payments?tab=failed');
+  out.failedTab = (await desk.locator('text=/failed payment/i').first().textContent())?.trim();
+  out.rows = await desk.locator('tbody tr').count();
+  await desk.selectOption('select[name=kind]', 'overdue_balance');
+  await desk.click('button:has-text("Filter")');
+  await desk.waitForLoadState('networkidle');
+  out.overdueFilterRows = await desk.locator('tbody tr:not(:has-text("No billing issues"))').count();
+  await desk.goto(B + '/app/payments?tab=failed');
+  await desk.locator('tbody a:has-text("Contact")').first().click();
+  await desk.waitForLoadState('networkidle');
+  out.sendingOffBanner = await desk.getByText('Sending is turned off on this server').first().isVisible();
+  const body = await desk.locator('textarea[name=body]').first().inputValue();
+  out.smsPrefilled = body && !/\{[a-z_]+\}/.test(body) ? 'filled, no raw placeholders' : `bad: ${body}`;
+  out.sendResult = await act(desk, 'button:has-text("Send text message")');
+  await desk.fill('textarea[name=note]', 'e2e: called, will pay Friday');
+  out.logResult = await act(desk, 'button:has-text("Log contact")');
+  out.historyRows = await desk.locator('text=Contact history').locator('..').locator('..').locator('tbody tr').count();
+  await desk.selectOption('select[name=followup]', 'promised_to_pay');
+  out.followup = await act(desk, 'button:has-text("Save follow-up")');
+  await desk.goto(B + '/app/settings?tab=integrations');
+  out.deskSettings = desk.url().includes('/forbidden') || (await desk.getByText(/not allowed|forbidden/i).count()) > 0 ? 'blocked' : `NOT blocked: ${desk.url()}`;
+
+  const coach = await as('coach');
+  await coach.goto(B + '/app/payments?tab=failed');
+  out.coachPayments = coach.url().includes('/forbidden') || (await coach.getByText(/not allowed|forbidden/i).count()) > 0 ? 'blocked' : `NOT blocked: ${coach.url()}`;
+
+  const owner = await as('owner');
+  await owner.goto(B + '/app/settings?tab=templates');
+  out.templates = await owner.locator('tbody tr').count();
+  await owner.goto(B + '/app/settings?tab=templates&tpl=new#tpl');
+  await owner.fill('input[name=name]', 'E2E typo');
+  await owner.fill('textarea[name=body]', 'Hi {firstname}');
+  out.badTemplate = await act(owner, 'button:has-text("Save template")');
+  await owner.goto(B + '/app/settings?tab=integrations');
+  out.liveOption = await owner.locator('option[value=live]').getAttribute('disabled') !== null ? 'live disabled (unverified)' : 'live enabled';
+  out.checksUnverified = await owner.getByText('not yet').count();
+  out.internalSync = await act(owner, 'button:has-text("Sync this app")');
+  await owner.selectOption('select[name=sync_mode]', 'dry_run');
+  out.saveConnection = await act(owner, 'button:has-text("Save")');
+  out.mindbodyDryRunWithoutCreds = await act(owner, 'button:has-text("Sync Mindbody")');
+  await owner.screenshot({ path: 'docs/screenshots/settings-integrations.png', fullPage: true });
+  await owner.goto(B + '/app/payments?tab=failed');
+  await owner.screenshot({ path: 'docs/screenshots/payments-failed.png', fullPage: true });
+  await owner.locator('tbody a:has-text("Contact")').first().click();
+  await owner.waitForLoadState('networkidle');
+  await owner.screenshot({ path: 'docs/screenshots/billing-issue.png', fullPage: true });
+
+  console.log(JSON.stringify(out, null, 2));
+  await b.close();
+})().catch((e) => { console.error(e); process.exit(1); });

@@ -38,6 +38,12 @@ export const CAPABILITIES = {
   "payouts.manage": MANAGER_ROLES,
   // Coaches may complete only their own lessons (checked in the action).
   "lessons.complete": [...MANAGER_ROLES, "head_coach", "coach", "independent_coach"],
+  // Payment recovery: front desk works the list and contacts members; managers
+  // edit templates, connect Mindbody and run syncs.
+  "billing.view": DESK_ROLES,
+  "billing.outreach": DESK_ROLES,
+  "billing.templates": MANAGER_ROLES,
+  "integrations.manage": MANAGER_ROLES,
   "member.self": ["member", "guardian"],
 } as const satisfies Record<string, readonly Role[]>;
 

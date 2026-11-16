@@ -4,7 +4,7 @@ All-in-one gym software for martial arts, MMA, BJJ, Muay Thai and boxing gyms an
 
 - **Repo:** `simmonsproduction22-bit/Rollertown-app`, branch `claude/gracious-tesla-4eyc6n`, folder `gym-platform/`. Not merged to main; no pull request open.
 - **Stack:** Next.js 15 (App Router), React 19, TypeScript, Tailwind 3, Supabase (Postgres, Auth, RLS, Storage), Stripe Connect and Stripe Billing (test mode only), Twilio-style SMS, Resend-style email, zod, vitest, Playwright.
-- **Status:** complete draft, round 2 done. Every screen works in demo mode on seeded data with no keys. Stripe test-mode code paths are written and unit-tested against a fake provider, but they haven't been run against a real Stripe test account yet. Start with `docs/STRIPE_RUNBOOK.md`.
+- **Status:** complete draft, round 2 done, plus payment recovery with an optional Mindbody source (built and tested on mocks; see `docs/MINDBODY_SETUP.md`). Every screen works in demo mode on seeded data with no keys. Stripe test-mode code paths are written and unit-tested against a fake provider, but they haven't been run against a real Stripe test account yet. Start with `docs/STRIPE_RUNBOOK.md`.
 
 Screenshots are in `docs/screenshots/`.
 
@@ -14,18 +14,18 @@ Screenshots are in `docs/screenshots/`.
 cd gym-platform
 npm install
 npm run dev          # http://localhost:3000, demo mode when Supabase keys are blank
-npm test             # 128 vitest tests
+npm test             # 176 vitest tests
 npm run typecheck
-DATABASE_URL=postgres://... scripts/verify-schema.sh   # migrations 0001–0014 + 42 RLS checks on an empty Postgres
+DATABASE_URL=postgres://... scripts/verify-schema.sh   # migrations 0001–0015 + 67 RLS checks on an empty Postgres
 ```
 
 Go to `/login` and pick a role. Key routes: `/app` (staff), `/m` (member phone app), `/kiosk`, `/g/demo-mma` (public page with Buy), `/onboarding`.
 
-Browser checks: `node tests/e2e/smoke.cjs` and `node tests/e2e/round2.cjs` (set `BASE_URL`, server running).
+Browser checks: `node tests/e2e/smoke.cjs`, `node tests/e2e/round2.cjs` and `node tests/e2e/billing.cjs` (set `BASE_URL`, server running).
 
 ## Done and verified
 
-Verified by: 128 vitest tests; 42 row-level-security checks on real Postgres 16 (67 tables, all with RLS forced); the full seed loading under every constraint; `next build` passing; and Playwright runs of trial booking, refunds, member booking, the Simple dashboard, the Alumni tab, Coach payouts, the plan editor, the card migration Start flow and public-page Buy (demo).
+Verified by: 176 vitest tests; 67 row-level-security checks on real Postgres 16 (72 tables, all with RLS forced); the full seed loading under every constraint; `next build` passing; and Playwright runs of trial booking, refunds, member booking, the Simple dashboard, the Alumni tab, Coach payouts, the plan editor, the card migration Start flow and public-page Buy (demo).
 
 - **Database:** migrations `0001`–`0014`, every table with RLS enabled and forced. Roles: owner, manager, front desk, head coach, staff coach, independent coach, member, guardian, anonymous storefront. Tests confirm gyms can't see each other's data.
 - **Security (round 2):** members can only change their own contact fields (`0010` trigger allowlist). They can no longer write bookings directly. Member self-service runs on the service store, but only after ownership and gym checks. Staff actions that took a bare ID now go through `mustGet`, which checks `gym_id`.
@@ -36,6 +36,8 @@ Verified by: 128 vitest tests; 42 row-level-security checks on real Postgres 16 
 - **Membership plans:** Settings → Memberships is the one place to create and edit plans, with a live preview. Fields: price, week/month/year, unlimited or capped classes, month-to-month or contract (manager override to cancel early, audited), signup fee (once per member per plan), freeze rules (allowed, max days per rolling year, fee) and family discount. Freezes follow the plan. Selling stays the one-tap Charge and `/m/pay`; CSV import creates the same `products` rows.
 - **Card-on-file migration:** Import → Card-on-file migration. "Start migration" for Mindbody, Zen Planner, Booksy, Gymdesk or other. You get a generated request letter (copy or download) and an honest list of manual steps. Status steps go not started → requested → export in progress → received → matching → completed, plus failed with a note. You upload Stripe's mapping CSV; files that contain card numbers are refused and nothing is stored. Matching goes by email, then by the old customer ID saved on import.
 - **Stripe, test mode only:** see the next section.
+- **Payment recovery (Payments → Failed):** one list of billing issues per member, with confirmed **failed payments** (a declined charge) kept separate from **overdue balances** (money owed, no decline on record). Columns: member, type, membership, amount owed, failed date, billing status, phone, email, last contact, follow-up. Filters by type, follow-up, source, open/resolved and search. "Retry now" stays for this app's own failed charges. Each member has a contact page: verified contact info, send a text or email from a template (editable before sending), log a call, follow-up status and staff notes, full contact history. No automatic sends. Opt-outs, the guardian rule for minors, a 24-hour per-channel cooldown (manager override, logged) and an idempotency key are enforced in `src/lib/services/outreach.ts`. **Sending is off unless `OUTREACH_SEND_ENABLED=true`**; otherwise attempts are recorded as "not sent". Templates live in Settings → Templates (managers).
+- **Billing sync (`src/lib/services/billing-sync.ts`):** a source-agnostic engine. The internal source (this app's failed transactions) syncs every cron run; a paid charge resolves its issue. The **Mindbody source** (`src/lib/integrations/mindbody/`) is read-only, server-only, with retries, backoff, paging caps and secret redaction. Sync never deletes, never touches notes or follow-ups, links members by Mindbody id then unambiguous email, only ever turns consent off, resolves only on a complete read, and allows one run at a time. Settings → Integrations has the connection, mode (off / dry run / live), Sync now, recent runs and the API checks table. **Live Mindbody sync is blocked in code** until the API assumptions in `capabilities.ts` are verified on a sandbox.
 - **Scheduling, waivers, check-in, martial arts, growth, reports, data in and out, onboarding:** unchanged from round 1. Recurring classes, waitlists, privates, versioned waivers, QR check-in, rank systems, belt testing, fight team, leads, automations, SMS inbox, CSV import and ZIP export, REST API, signed outgoing webhooks, and the onboarding wizard.
 - **Seed:** "Demo MMA Academy": 2 locations, 3 coaches (one independent), 40 members (2 alumni, 1 trial, 1 lead, plus frozen and past-due examples), 22 weekly classes, about 1,100 bookings, 176 transactions, a coach ledger with paid periods, and an in-progress card migration.
 
@@ -61,6 +63,8 @@ Verified by: 128 vitest tests; 42 row-level-security checks on real Postgres 16 
 
 ## Stubbed or partial
 
+- **Mindbody has never been called for real.** Endpoints, field names, paging, the declined-status values and the balance sign are assumptions (all listed in `capabilities.ts`, all mapped in `adapter.ts`). Tested only against mocked responses. Membership type isn't fetched for Mindbody members yet. Webhooks aren't used. Credentials are one set per deployment.
+
 - SMS and email run on console stubs until keys are set. Stripe uses the stub until a test key is set; the stub declines any payment method ID containing `decline`.
 - Public **private-lesson** booking still needs a saved card. In Stripe mode, a new visitor buys a lesson package with Buy first, then books with credits.
 - One `STRIPE_WEBHOOK_SECRET`. A deployed Connect setup needs a second endpoint secret for connected-account events (`account.updated`). `stripe listen` covers both locally.
@@ -72,15 +76,16 @@ Verified by: 128 vitest tests; 42 row-level-security checks on real Postgres 16 
 ## Needs work, in priority order
 
 1. **First real run** on a hosted Supabase project and a Stripe test account: follow `docs/STRIPE_RUNBOOK.md` end to end.
-2. **Enforce plan class caps** at booking. Add a second webhook secret for Connect account events.
-3. **Auth:** per-location staff scoping, a multi-gym switcher, changing or removing roles.
-4. **Shared rate limiting** (Redis or Upstash) and a CAPTCHA on public forms.
-5. **Kiosk and phone app:** camera QR, offline kiosk, service worker, push notifications.
-6. **Curriculum and testing:** video uploads; belt-testing payment in the app.
-7. **CI and lint:** vitest, typecheck, `verify-schema.sh` and Playwright on every pull request. ESLint isn't configured yet.
-8. **Accessibility:** axe audit and screen-reader pass; light theme.
-9. **Starter tier:** define what Starter includes, then gate with one helper (see above).
-10. **Pick a product name.** Everything still says `[ProductName]`.
+2. **Mindbody sandbox validation:** follow `docs/MINDBODY_SETUP.md` §3, mark checks verified, then try live on one gym.
+3. **Enforce plan class caps** at booking. Add a second webhook secret for Connect account events.
+4. **Auth:** per-location staff scoping, a multi-gym switcher, changing or removing roles.
+5. **Shared rate limiting** (Redis or Upstash) and a CAPTCHA on public forms.
+6. **Kiosk and phone app:** camera QR, offline kiosk, service worker, push notifications.
+7. **Curriculum and testing:** video uploads; belt-testing payment in the app.
+8. **CI and lint:** vitest, typecheck, `verify-schema.sh` and Playwright on every pull request. ESLint isn't configured yet.
+9. **Accessibility:** axe audit and screen-reader pass; light theme.
+10. **Starter tier:** define what Starter includes, then gate with one helper (see above).
+11. **Pick a product name.** Everything still says `[ProductName]`.
 
 ## Rules the code follows (keep these)
 
@@ -96,10 +101,10 @@ Verified by: 128 vitest tests; 42 row-level-security checks on real Postgres 16 
 
 ## Env names (fill in yourself; never commit)
 
-`NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `STRIPE_SECRET_KEY` (sk_test_), `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` (pk_test_), `STRIPE_WEBHOOK_SECRET` (whsec_), `CRON_SECRET`. Optional: `SMS_PROVIDER`, `TWILIO_*`, `EMAIL_PROVIDER`, `RESEND_API_KEY`, `EMAIL_FROM`, `WEBHOOK_SIGNING_SECRET`, `PLATFORM_FEE_BPS`, `DEMO_MODE`.
+`NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `STRIPE_SECRET_KEY` (sk_test_), `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` (pk_test_), `STRIPE_WEBHOOK_SECRET` (whsec_), `CRON_SECRET`. Optional: `MINDBODY_API_KEY`, `MINDBODY_SITE_ID`, `MINDBODY_STAFF_USERNAME`, `MINDBODY_STAFF_PASSWORD`, `MINDBODY_BASE_URL`, `OUTREACH_SEND_ENABLED`, `SMS_PROVIDER`, `TWILIO_*`, `EMAIL_PROVIDER`, `RESEND_API_KEY`, `EMAIL_FROM`, `WEBHOOK_SIGNING_SECRET`, `PLATFORM_FEE_BPS`, `DEMO_MODE`.
 
 ## Supabase setup notes
 
 - Run `supabase db reset` locally, or apply the migrations to a hosted project and run `npm run seed`.
 - Under Auth → URL configuration, add `<NEXT_PUBLIC_APP_URL>/auth/callback**` to the redirect URLs.
-- Schedule `GET /api/cron` every 15 minutes with `Authorization: Bearer $CRON_SECRET`. It sends reminders, runs automations, retries failed saved-card charges, finishes scheduled cancellations and creates upcoming sessions.
+- Schedule `GET /api/cron` every 15 minutes with `Authorization: Bearer $CRON_SECRET`. It sends reminders, runs automations, retries failed saved-card charges, finishes scheduled cancellations, creates upcoming sessions and syncs billing issues (Mindbody only in verified live mode).

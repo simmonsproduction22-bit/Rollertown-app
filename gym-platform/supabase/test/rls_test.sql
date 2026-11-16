@@ -17,7 +17,8 @@ insert into auth.users(id) values
   ('00000000-0000-0000-0000-0000000000a1'), -- owner gym A
   ('00000000-0000-0000-0000-0000000000a2'), -- member gym A
   ('00000000-0000-0000-0000-0000000000a3'), -- independent coach gym A
-  ('00000000-0000-0000-0000-0000000000b1'); -- owner gym B
+  ('00000000-0000-0000-0000-0000000000b1'), -- owner gym B
+  ('00000000-0000-0000-0000-0000000000a4'); -- front desk gym A
 insert into gyms(id, name, slug) values
   ('10000000-0000-0000-0000-00000000000a', 'Gym A', 'gym-a'),
   ('10000000-0000-0000-0000-00000000000b', 'Gym B', 'gym-b');
@@ -25,7 +26,8 @@ insert into gym_users(gym_id, user_id, role) values
   ('10000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-0000000000a1', 'owner'),
   ('10000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-0000000000b1', 'owner'),
   ('10000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-0000000000a2', 'member'),
-  ('10000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-0000000000a3', 'independent_coach');
+  ('10000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-0000000000a3', 'independent_coach'),
+  ('10000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-0000000000a4', 'front_desk');
 insert into members(id, gym_id, user_id, first_name, last_name, email) values
   ('20000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-0000000000a2', 'Mia', 'Member', 'mia@example.com'),
   ('20000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-00000000000a', null, 'Other', 'Person', 'other@example.com'),
@@ -55,6 +57,28 @@ insert into stripe_events(id, gym_id, type, status) values
   ('evt_test_none', null, 'customer.created', 'ignored');
 insert into gym_invites(gym_id, email, role, token_hash) values
   ('10000000-0000-0000-0000-00000000000a', 'desk@example.com', 'front_desk', repeat('a', 64));
+-- Billing issues, outreach, templates, integrations (0015)
+insert into integration_connections(gym_id, provider, external_site_id) values ('10000000-0000-0000-0000-00000000000a', 'mindbody', '-99'), ('10000000-0000-0000-0000-00000000000b', 'mindbody', '-98');
+insert into sync_runs(gym_id, source, mode) values ('10000000-0000-0000-0000-00000000000a', 'mindbody', 'dry_run'), ('10000000-0000-0000-0000-00000000000b', 'internal', 'live');
+insert into message_templates(id, gym_id, name, channel, body) values
+  ('80000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-00000000000a', 'A text', 'sms', 'Hi {first_name}'),
+  ('80000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-00000000000b', 'B text', 'sms', 'Hi {first_name}');
+insert into billing_issues(id, gym_id, member_id, source, external_key, kind, amount_cents) values
+  ('90000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-00000000000a', '20000000-0000-0000-0000-000000000001', 'internal', 'txn:1', 'failed_payment', 15000),
+  ('90000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-00000000000a', '20000000-0000-0000-0000-000000000002', 'mindbody', 'balance:2', 'overdue_balance', 4000),
+  ('90000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-00000000000b', '20000000-0000-0000-0000-000000000003', 'internal', 'txn:3', 'failed_payment', 5000);
+insert into outreach_attempts(gym_id, issue_id, member_id, channel, status, body) values
+  ('10000000-0000-0000-0000-00000000000a', '90000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 'sms', 'sent', 'original text'),
+  ('10000000-0000-0000-0000-00000000000b', '90000000-0000-0000-0000-000000000003', '20000000-0000-0000-0000-000000000003', 'sms', 'sent', 'gym b text');
+update members set mindbody_client_id = 'mb-100' where id = '20000000-0000-0000-0000-000000000001';
+do $$ begin
+  begin
+    update members set mindbody_client_id = 'mb-100' where id = '20000000-0000-0000-0000-000000000002';
+    raise exception 'FAIL: duplicate Mindbody client id in one gym';
+  exception when unique_violation then raise notice 'ok  one member per Mindbody client id per gym';
+  end;
+end $$;
+update members set mindbody_client_id = 'mb-100' where id = '20000000-0000-0000-0000-000000000003';
 
 create or replace function pg_temp.expect(label text, actual bigint, expected bigint) returns void language plpgsql as $$
 begin
@@ -73,6 +97,11 @@ select pg_temp.expect('owner A cannot see gym B member by id', (select count(*) 
 select pg_temp.expect('owner A sees gym A coach ledger only', (select count(*) from coach_ledger_entries), 2);
 select pg_temp.expect('owner A sees gym A payout periods', (select count(*) from coach_payout_periods), 1);
 select pg_temp.expect('owner A sees only gym A stripe events', (select count(*) from stripe_events), 1);
+select pg_temp.expect('owner A sees gym A billing issues only', (select count(*) from billing_issues), 2);
+select pg_temp.expect('owner A sees gym A outreach only', (select count(*) from outreach_attempts), 1);
+select pg_temp.expect('owner A sees gym A templates only', (select count(*) from message_templates), 1);
+select pg_temp.expect('owner A sees gym A integration only', (select count(*) from integration_connections), 1);
+select pg_temp.expect('owner A sees gym A sync runs only', (select count(*) from sync_runs), 1);
 do $$ begin
   begin
     insert into stripe_events(id, gym_id, type) values ('evt_forged', '10000000-0000-0000-0000-00000000000a', 'invoice.paid');
@@ -91,6 +120,10 @@ select pg_temp.expect('member cannot read api keys', (select count(*) from api_k
 select pg_temp.expect('member cannot read invites', (select count(*) from gym_invites), 0);
 select pg_temp.expect('member cannot read coach ledger', (select count(*) from coach_ledger_entries), 0);
 select pg_temp.expect('member cannot read stripe events', (select count(*) from stripe_events), 0);
+select pg_temp.expect('member cannot read billing issues', (select count(*) from billing_issues), 0);
+select pg_temp.expect('member cannot read outreach', (select count(*) from outreach_attempts), 0);
+select pg_temp.expect('member cannot read templates', (select count(*) from message_templates), 0);
+select pg_temp.expect('member cannot read integrations', (select count(*) from integration_connections), 0);
 update members set phone = '+15550001111' where id = '20000000-0000-0000-0000-000000000001';
 select pg_temp.expect('member can update own phone', (select count(*) from members where phone = '+15550001111'), 1);
 do $$ begin
@@ -127,12 +160,49 @@ end $$;
 update coach_ledger_entries set amount_cents = 1 where coach_id = '30000000-0000-0000-0000-000000000001';
 select pg_temp.expect('coach update of ledger changes nothing', (select coalesce(sum(amount_cents), 0) from coach_ledger_entries), 5000);
 
+select pg_temp.expect('coach cannot read billing issues', (select count(*) from billing_issues), 0);
+select pg_temp.expect('coach cannot read outreach', (select count(*) from outreach_attempts), 0);
+
+-- Front desk of gym A
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a4';
+select pg_temp.expect('desk sees gym A billing issues', (select count(*) from billing_issues), 2);
+select pg_temp.expect('desk sees gym A outreach', (select count(*) from outreach_attempts), 1);
+select pg_temp.expect('desk sees gym A templates', (select count(*) from message_templates), 1);
+select pg_temp.expect('desk cannot read integrations', (select count(*) from integration_connections), 0);
+select pg_temp.expect('desk cannot read sync runs', (select count(*) from sync_runs), 0);
+update billing_issues set followup_status = 'contacted' where id = '90000000-0000-0000-0000-000000000001';
+select pg_temp.expect('desk can set follow-up status', (select count(*) from billing_issues where followup_status = 'contacted'), 1);
+update billing_issues set followup_status = 'contacted' where id = '90000000-0000-0000-0000-000000000003';
+insert into outreach_attempts(gym_id, issue_id, member_id, channel, status) values ('10000000-0000-0000-0000-00000000000a', '90000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 'call', 'logged');
+select pg_temp.expect('desk can log outreach', (select count(*) from outreach_attempts), 2);
+update outreach_attempts set body = 'rewritten';
+delete from outreach_attempts;
+select pg_temp.expect('outreach history cannot be rewritten or deleted', (select count(*) from outreach_attempts where body = 'original text'), 1);
+update message_templates set body = 'changed';
+select pg_temp.expect('desk cannot edit templates', (select count(*) from message_templates where body = 'changed'), 0);
+do $$ begin
+  begin
+    insert into billing_issues(gym_id, member_id, source, external_key, kind) values ('10000000-0000-0000-0000-00000000000a', '20000000-0000-0000-0000-000000000001', 'internal', 'forged', 'failed_payment');
+    raise exception 'FAIL: desk created a billing issue';
+  exception when insufficient_privilege then raise notice 'ok  desk cannot create billing issues (sync only)';
+  end;
+end $$;
+do $$ begin
+  begin
+    insert into integration_connections(gym_id, provider) values ('10000000-0000-0000-0000-00000000000a', 'mindbody');
+    raise exception 'FAIL: desk changed integrations';
+  exception when insufficient_privilege then raise notice 'ok  desk cannot manage integrations';
+  end;
+end $$;
+
 -- Owner of gym B
 set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000b1';
 select pg_temp.expect('owner B sees only gym B members', (select count(*) from members), 1);
 select pg_temp.expect('owner B sees no gym A packages', (select count(*) from entitlements), 0);
 select pg_temp.expect('owner B sees no gym A audit', (select count(*) from audit_log), 0);
 select pg_temp.expect('owner B sees no gym A invites', (select count(*) from gym_invites), 0);
+select pg_temp.expect('owner B sees only gym B billing issues', (select count(*) from billing_issues), 1);
+select pg_temp.expect('gym A desk could not touch gym B issue', (select count(*) from billing_issues where followup_status = 'contacted'), 0);
 select pg_temp.expect('owner B sees no gym A coach ledger', (select count(*) from coach_ledger_entries where gym_id = '10000000-0000-0000-0000-00000000000a'), 0);
 
 -- Cross-tenant write must fail

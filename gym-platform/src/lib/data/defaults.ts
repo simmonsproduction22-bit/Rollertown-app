@@ -6,13 +6,23 @@ export function defaultsFor(table: TableName): Record<string, unknown> {
   const base: Record<string, unknown> = { created_at: now };
   switch (table) {
     case "members":
-      return { ...base, updated_at: now, status: "active", tags: [], sms_opt_in: true, email_opt_in: true, joined_on: now.slice(0, 10), user_id: null, family_id: null, home_location_id: null, email: null, phone: null, date_of_birth: null, emergency_contact: null, medical_notes: null, pickup_notes: null, notes: null, stripe_customer_id: null, external_ref: null, last_attended_at: null };
+      return { ...base, updated_at: now, status: "active", tags: [], sms_opt_in: true, email_opt_in: true, joined_on: now.slice(0, 10), user_id: null, family_id: null, home_location_id: null, email: null, phone: null, date_of_birth: null, emergency_contact: null, medical_notes: null, pickup_notes: null, notes: null, stripe_customer_id: null, external_ref: null, source: "internal", mindbody_client_id: null, last_attended_at: null };
     case "class_bookings":
       return { ...base, status: "booked", waitlist_position: null, is_trial: false, is_drop_in: false, entitlement_id: null, membership_id: null, source: "app", cancelled_at: null, fee_cents: 0 };
     case "check_ins":
       return { checked_in_at: now, session_id: null, location_id: null, checked_in_by: null };
     case "transactions":
       return { ...base, member_id: null, coach_id: null, product_id: null, membership_id: null, discount_cents: 0, platform_fee_cents: 0, refunded_cents: 0, status: "pending", payer_email: null, stripe_payment_intent_id: null, stripe_charge_id: null, transfer_group: null, failure_reason: null, attempt_count: 1, next_retry_at: null, receipt_number: null, stripe_invoice_id: null, dispute_status: null, disputed_cents: 0 };
+    case "integration_connections":
+      return { ...base, updated_at: now, external_site_id: null, status: "disconnected", sync_mode: "off", last_sync_at: null, last_error: null, update_url: null };
+    case "sync_runs":
+      return { ...base, trigger: "cron", status: "running", stats: {}, error: null, started_by: null, started_at: now, finished_at: null };
+    case "billing_issues":
+      return { ...base, transaction_id: null, amount_cents: 0, membership_name: null, occurred_on: null, billing_status: null, detail: null, status: "open", resolved_at: null, resolved_reason: null, followup_status: "not_contacted", last_contact_at: null, staff_notes: null, first_seen_at: now, last_seen_at: now };
+    case "message_templates":
+      return { ...base, updated_at: now, purpose: "billing", subject: null, is_active: true };
+    case "outreach_attempts":
+      return { ...base, template_id: null, to_address: null, subject: null, body: null, error: null, idempotency_key: null, sent_by: null, sent_by_label: null };
     case "stripe_events":
       return { ...base, gym_id: null, status: "processing", error: null, received_at: now, processed_at: null };
     case "splits":

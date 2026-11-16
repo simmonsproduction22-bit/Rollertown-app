@@ -43,7 +43,7 @@ export interface Member {
   id: UUID; gym_id: UUID; user_id: UUID | null; family_id: UUID | null; home_location_id: UUID | null; first_name: string; last_name: string;
   email: string | null; phone: string | null; date_of_birth: string | null; status: MemberStatus; emergency_contact: string | null;
   medical_notes: string | null; pickup_notes: string | null; notes: string | null; tags: string[]; stripe_customer_id: string | null;
-  external_ref: string | null; joined_on: string; last_attended_at: ISO | null; sms_opt_in: boolean; email_opt_in: boolean; created_at: ISO; updated_at: ISO;
+  external_ref: string | null; source: "internal" | "mindbody"; mindbody_client_id: string | null; joined_on: string; last_attended_at: ISO | null; sms_opt_in: boolean; email_opt_in: boolean; created_at: ISO; updated_at: ISO;
 }
 export interface Guardian { id: UUID; gym_id: UUID; child_member_id: UUID; guardian_member_id: UUID | null; guardian_user_id: UUID | null; full_name: string; relationship: string; email: string | null; phone: string | null; can_pickup: boolean; is_primary: boolean; created_at: ISO }
 export interface Coach {
@@ -78,6 +78,19 @@ export interface CreditLedger { id?: number; gym_id: UUID; entitlement_id: UUID;
 export interface PaymentMethod { id: UUID; gym_id: UUID; member_id: UUID; stripe_payment_method_id: string | null; brand: string | null; last4: string | null; exp_month: number | null; exp_year: number | null; is_default: boolean; source: "new" | "migrated" | "updater"; created_at: ISO }
 export interface Transaction { id: UUID; gym_id: UUID; member_id: UUID | null; coach_id: UUID | null; product_id: UUID | null; membership_id: UUID | null; description: string; subtotal_cents: number; discount_cents: number; platform_fee_cents: number; total_cents: number; refunded_cents: number; status: TxnStatus; payer_email: string | null; stripe_payment_intent_id: string | null; stripe_charge_id: string | null; transfer_group: string | null; failure_reason: string | null; attempt_count: number; next_retry_at: ISO | null; receipt_number: string | null; created_at: ISO;
   stripe_invoice_id: string | null; dispute_status: DisputeStatus | null; disputed_cents: number }
+export type BillingSourceName = "internal" | "mindbody";
+export type BillingIssueKind = "failed_payment" | "overdue_balance" | "other";
+export type FollowupStatus = "not_contacted" | "contacted" | "promised_to_pay" | "no_response" | "resolved";
+export interface IntegrationConnection { id: UUID; gym_id: UUID; provider: "mindbody"; external_site_id: string | null; status: "disconnected" | "pending_activation" | "active" | "error"; sync_mode: "off" | "dry_run" | "live"; last_sync_at: ISO | null; last_error: string | null; update_url: string | null; created_at: ISO; updated_at: ISO }
+export interface SyncRun { id: UUID; gym_id: UUID; source: BillingSourceName; mode: "dry_run" | "live"; trigger: "cron" | "manual"; status: "running" | "succeeded" | "failed"; stats: Record<string, unknown>; error: string | null; started_by: UUID | null; started_at: ISO; finished_at: ISO | null; created_at: ISO }
+export interface BillingIssue {
+  id: UUID; gym_id: UUID; member_id: UUID; source: BillingSourceName; external_key: string; kind: BillingIssueKind; transaction_id: UUID | null;
+  amount_cents: number; membership_name: string | null; occurred_on: string | null; billing_status: string | null; detail: string | null;
+  status: "open" | "resolved"; resolved_at: ISO | null; resolved_reason: "paid" | "cleared_at_source" | "staff" | null; followup_status: FollowupStatus;
+  last_contact_at: ISO | null; staff_notes: string | null; first_seen_at: ISO; last_seen_at: ISO; created_at: ISO;
+}
+export interface MessageTemplate { id: UUID; gym_id: UUID; purpose: "billing"; name: string; channel: "sms" | "email"; subject: string | null; body: string; is_active: boolean; created_at: ISO; updated_at: ISO }
+export interface OutreachAttempt { id: UUID; gym_id: UUID; issue_id: UUID; member_id: UUID; channel: "sms" | "email" | "call" | "in_person"; template_id: UUID | null; to_address: string | null; subject: string | null; body: string | null; status: "sent" | "failed" | "not_sent" | "logged"; error: string | null; idempotency_key: string | null; sent_by: UUID | null; sent_by_label: string | null; created_at: ISO }
 export type DisputeStatus = "needs_response" | "under_review" | "won" | "lost" | "warning_needs_response" | "warning_under_review" | "warning_closed" | "prevented";
 /** One row per Stripe webhook event id: makes reconciliation idempotent. */
 export interface StripeEvent { id: string; gym_id: UUID | null; type: string; status: "processing" | "processed" | "ignored" | "failed"; error: string | null; received_at: ISO; processed_at: ISO | null; created_at: ISO }
@@ -135,7 +148,7 @@ export interface Tables {
   products: Product; memberships: Membership; membership_holds: MembershipHold; entitlements: Entitlement; credit_ledger: CreditLedger;
   payment_methods: PaymentMethod; transactions: Transaction; transaction_items: TransactionItem; splits: Split; refunds: Refund;
   payouts: Payout; mat_rent_charges: MatRentCharge; coach_ledger_entries: CoachLedgerEntry; coach_payout_periods: CoachPayoutPeriod; dunning_attempts: DunningAttempt; card_migrations: CardMigration;
-  card_migration_records: CardMigrationRecord; stripe_events: StripeEvent; inventory_items: InventoryItem;
+  card_migration_records: CardMigrationRecord; stripe_events: StripeEvent; integration_connections: IntegrationConnection; sync_runs: SyncRun; billing_issues: BillingIssue; message_templates: MessageTemplate; outreach_attempts: OutreachAttempt; inventory_items: InventoryItem;
   waiver_templates: WaiverTemplate; waiver_signatures: WaiverSignature; rank_systems: RankSystem; ranks: Rank; member_ranks: MemberRank;
   promotions: Promotion; techniques: Technique; testing_events: TestingEvent; testing_registrations: TestingRegistration;
   fighters: Fighter; fight_events: FightEvent; fights: Fight; weigh_ins: WeighIn; fight_camps: FightCamp; fighter_documents: FighterDocument;

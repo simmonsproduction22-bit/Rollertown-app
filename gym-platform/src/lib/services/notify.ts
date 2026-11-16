@@ -28,7 +28,7 @@ export async function notifyMember(ctx: Ctx, member: Member, msg: { category: Ca
 }
 
 /** Minors are contacted through their primary guardian. */
-async function contactFor(ctx: Ctx, member: Member): Promise<{ phone: string | null; email: string | null }> {
+export async function contactFor(ctx: Ctx, member: Member): Promise<{ phone: string | null; email: string | null }> {
   if (member.phone || member.email) return { phone: member.phone, email: member.email };
   const g = await ctx.store.first("guardians", { where: { child_member_id: member.id, is_primary: true } });
   return { phone: g?.phone ?? null, email: g?.email ?? null };

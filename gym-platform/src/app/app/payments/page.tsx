@@ -4,13 +4,16 @@ import { Badge, Card, Flash, PageHeader, Stat, Table, Tabs } from "@/components/
 import { dateFmt, fullName, money } from "@/lib/format";
 import { retryPaymentAction } from "@/app/actions/staff";
 import { formatBps } from "@/lib/domain/money";
+import { FOLLOWUP_LABEL, KIND_LABEL } from "@/lib/domain/billing-issues";
+import { listIssues } from "@/lib/services/outreach";
+import { can } from "@/lib/auth/roles";
 
 export const metadata = { title: "Payments" };
 
 export default async function PaymentsPage({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
   const tab = one(sp.tab) ?? "transactions";
-  const { ctx } = await pageCtx("payments.view");
+  const { s, ctx } = await pageCtx("payments.view");
   const tz = ctx.gym.timezone;
   const [txns, splits, refunds, payouts, members, coaches, dunning, audit] = await Promise.all([
     ctx.store.list("transactions", { where: { gym_id: ctx.gym.id }, order: { column: "created_at", ascending: false } }),
@@ -25,7 +28,13 @@ export default async function PaymentsPage({ searchParams }: { searchParams: SP 
   const member = (id: string | null) => members.find((m) => m.id === id);
   const last30 = txns.filter((t) => t.status !== "failed" && Date.now() - new Date(t.created_at).getTime() < 30 * 86_400_000);
   const failed = txns.filter((t) => t.status === "failed");
-  const tabs = ["transactions", "failed", "refunds", "payouts", "audit"].map((k) => ({ key: k, label: k === "failed" ? `Failed (${failed.length})` : k[0].toUpperCase() + k.slice(1), href: `/app/payments?tab=${k}` }));
+  const f = { kind: one(sp.kind), followup: one(sp.followup), status: one(sp.status), source: one(sp.source), q: one(sp.q) };
+  const issues = tab === "failed" && can(s.role, "billing.view") ? await listIssues(ctx, f) : [];
+  const openIssues = await ctx.store.list("billing_issues", { where: { gym_id: ctx.gym.id, status: "open" } });
+  const nFailed = openIssues.filter((i) => i.kind === "failed_payment").length;
+  const nOverdue = openIssues.filter((i) => i.kind === "overdue_balance").length;
+  const failedTxn = new Set(failed.map((t) => t.id));
+  const tabs = ["transactions", "failed", "refunds", "payouts", "audit"].map((k) => ({ key: k, label: k === "failed" ? `Failed (${openIssues.length})` : k[0].toUpperCase() + k.slice(1), href: `/app/payments?tab=${k}` }));
   const here = `/app/payments?tab=${tab}`;
 
   return (
@@ -59,17 +68,41 @@ export default async function PaymentsPage({ searchParams }: { searchParams: SP 
           </Table>
         )}
         {tab === "failed" && (
-          <Table head={["Member", "Amount", "Reason", "Attempts", "Next retry", ""]} empty={failed.length ? undefined : "No failed payments."}>
-            {failed.map((t) => (
-              <tr key={t.id}>
-                <td className="td"><Link href={`/app/members/${t.member_id}`} className="hover:underline">{fullName(member(t.member_id))}</Link></td>
-                <td className="td">{money(t.total_cents)}</td><td className="td text-sm text-bad">{t.failure_reason}</td>
-                <td className="td text-sm">{t.attempt_count} · {dunning.filter((x) => x.transaction_id === t.id && x.channel !== "retry").length} reminders</td>
-                <td className="td text-sm">{t.next_retry_at ? dateFmt(t.next_retry_at, tz) : "final"}</td>
-                <td className="td"><form action={retryPaymentAction}><input type="hidden" name="transactionId" value={t.id} /><input type="hidden" name="back" value={here} /><button className="rounded bg-brand px-3 py-1.5 text-xs font-semibold text-brand-fg">Retry now</button></form></td>
-              </tr>
-            ))}
-          </Table>
+          <>
+            <p className="mb-3 text-sm text-muted">
+              <b className="text-bad">{nFailed} failed payment{nFailed === 1 ? "" : "s"}</b> (a charge was declined) · <b className="text-warn">{nOverdue} overdue balance{nOverdue === 1 ? "" : "s"}</b> (money owed, no declined charge on record). Nothing here messages members automatically.
+            </p>
+            <form className="mb-4 flex flex-wrap items-end gap-2 text-sm" action="/app/payments">
+              <input type="hidden" name="tab" value="failed" />
+              <label className="flex flex-col gap-1"><span className="text-xs text-muted">Search</span><input name="q" defaultValue={f.q} placeholder="Name, phone, email" className="input" /></label>
+              <label className="flex flex-col gap-1"><span className="text-xs text-muted">Type</span><select name="kind" defaultValue={f.kind ?? ""} className="input"><option value="">All</option><option value="failed_payment">Failed payments</option><option value="overdue_balance">Overdue balances</option></select></label>
+              <label className="flex flex-col gap-1"><span className="text-xs text-muted">Follow-up</span><select name="followup" defaultValue={f.followup ?? ""} className="input"><option value="">All</option>{Object.entries(FOLLOWUP_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
+              <label className="flex flex-col gap-1"><span className="text-xs text-muted">Source</span><select name="source" defaultValue={f.source ?? ""} className="input"><option value="">All</option><option value="internal">This app</option><option value="mindbody">Mindbody</option></select></label>
+              <label className="flex flex-col gap-1"><span className="text-xs text-muted">Status</span><select name="status" defaultValue={f.status ?? "open"} className="input"><option value="open">Open</option><option value="resolved">Resolved</option></select></label>
+              <button className="rounded bg-brand px-3 py-2 text-xs font-semibold text-brand-fg">Filter</button>
+            </form>
+            <Table head={["Member", "Type", "Membership", "Owed", "Failed on", "Billing status", "Contact", "Last contact", "Follow-up", ""]} empty={issues.length ? undefined : "No billing issues match."}>
+              {issues.map(({ issue: i, member: m, lastAttempt: la }) => (
+                <tr key={i.id}>
+                  <td className="td"><Link href={`/app/payments/issues/${i.id}`} className="font-medium hover:underline">{fullName(m)}</Link>{i.source === "mindbody" && <div><Badge>Mindbody</Badge></div>}</td>
+                  <td className="td"><Badge tone={i.kind === "failed_payment" ? "bad" : "warn"}>{KIND_LABEL[i.kind]}</Badge></td>
+                  <td className="td text-sm">{i.membership_name ?? <span className="text-muted">Unknown</span>}</td>
+                  <td className="td tabular-nums">{money(i.amount_cents)}</td>
+                  <td className="td text-sm whitespace-nowrap">{i.occurred_on ? dateFmt(`${i.occurred_on}T12:00:00Z`, tz) : "-"}</td>
+                  <td className="td text-sm">{i.billing_status}{i.detail && <div className="text-xs text-muted">{i.detail}</div>}</td>
+                  <td className="td text-xs">{m?.phone ?? <span className="text-muted">no phone</span>}<div>{m?.email ?? <span className="text-muted">no email</span>}</div></td>
+                  <td className="td text-xs whitespace-nowrap">{la ? <>{dateFmt(la.created_at, tz)} · {la.channel.replace("_", " ")}<div className="text-muted">{la.status.replace("_", " ")}</div></> : <span className="text-muted">never</span>}</td>
+                  <td className="td"><Badge tone={i.followup_status === "promised_to_pay" ? "ok" : i.followup_status === "not_contacted" ? "warn" : "neutral"}>{FOLLOWUP_LABEL[i.followup_status]}</Badge></td>
+                  <td className="td whitespace-nowrap">
+                    <Link href={`/app/payments/issues/${i.id}`} className="mr-2 rounded border border-line px-3 py-1.5 text-xs font-semibold">Contact</Link>
+                    {i.source === "internal" && i.transaction_id && failedTxn.has(i.transaction_id) && can(s.role, "payments.sell") && (
+                      <form action={retryPaymentAction} className="inline"><input type="hidden" name="transactionId" value={i.transaction_id} /><input type="hidden" name="back" value={here} /><button className="rounded bg-brand px-3 py-1.5 text-xs font-semibold text-brand-fg">Retry now</button></form>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </Table>
+          </>
         )}
         {tab === "refunds" && (
           <Table head={["Date", "Payment", "Amount", "Reason", "Credits", "Policy"]} empty={refunds.length ? undefined : "No refunds yet."}>

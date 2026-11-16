@@ -8,6 +8,10 @@ import { pendingInvites } from "@/lib/services/onboarding";
 import { dateFmt } from "@/lib/format";
 import { ROLE_LABELS } from "@/lib/auth/roles";
 import { DEMO_USERS } from "@/lib/seed/constants";
+import { addDefaultTemplatesAction, saveMindbodyConnectionAction, saveTemplateAction, syncNowAction } from "@/app/actions/billing";
+import { TEMPLATE_VARS } from "@/lib/domain/billing-issues";
+import { MINDBODY_CAPABILITIES, liveSyncAllowed } from "@/lib/integrations/mindbody/capabilities";
+import { env, mindbodyConfigured } from "@/lib/env";
 
 export const metadata = { title: "Settings" };
 
@@ -17,12 +21,18 @@ export default async function SettingsPage({ searchParams }: { searchParams: SP 
   const { ctx } = await pageCtx("settings.manage");
   const g = ctx.gym;
   const st = g.settings;
-  const tabs = ["policies", "memberships", "coaches", "waivers", "roles", "branding"].map((k) => ({ key: k, label: k[0].toUpperCase() + k.slice(1), href: `/app/settings?tab=${k}` }));
+  const tabs = ["policies", "memberships", "coaches", "waivers", "roles", "branding", "templates", "integrations"].map((k) => ({ key: k, label: k[0].toUpperCase() + k.slice(1), href: `/app/settings?tab=${k}` }));
   const [coaches, waivers, gymUsers, invites, plans, memberships] = await Promise.all([
     ctx.store.list("coaches", { where: { gym_id: g.id } }), ctx.store.list("waiver_templates", { where: { gym_id: g.id, is_current: true } }), ctx.store.list("gym_users", { where: { gym_id: g.id } }), tab === "roles" ? pendingInvites(ctx) : Promise.resolve([]),
     tab === "memberships" ? ctx.store.list("products", { where: { gym_id: g.id, kind: "membership" }, order: { column: "price_cents", ascending: false } }) : Promise.resolve([]),
     tab === "memberships" ? ctx.store.list("memberships", { where: { gym_id: g.id, status: { in: ["active", "frozen", "past_due"] } } }) : Promise.resolve([]),
   ]);
+  const [templates, conn, runs] = await Promise.all([
+    tab === "templates" ? ctx.store.list("message_templates", { where: { gym_id: g.id, purpose: "billing" }, order: { column: "created_at", ascending: true } }) : Promise.resolve([]),
+    tab === "integrations" ? ctx.store.first("integration_connections", { where: { gym_id: g.id, provider: "mindbody" } }) : Promise.resolve(null),
+    tab === "integrations" ? ctx.store.list("sync_runs", { where: { gym_id: g.id }, order: { column: "started_at", ascending: false }, limit: 10 }) : Promise.resolve([]),
+  ]);
+  const editTpl = templates.find((t) => t.id === one(sp.tpl)) ?? null;
   const editing = plans.find((x) => x.id === one(sp.plan)) ?? null;
   const Check = ({ name, label, on }: { name: string; label: string; on: boolean }) => <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" name={name} defaultChecked={on} className="h-5 w-5" />{label}</label>;
   return (
@@ -150,6 +160,102 @@ export default async function SettingsPage({ searchParams }: { searchParams: SP 
                   <td className="td">{ROLE_LABELS[i.role]}</td>
                   <td className="td text-muted">{dateFmt(i.expires_at, g.timezone)}</td>
                   <td className="td"><form action={revokeInviteAction}><input type="hidden" name="inviteId" value={i.id} /><button className="text-sm text-bad underline">Revoke</button></form></td>
+                </tr>
+              ))}
+            </Table>
+          </Card>
+        </div>
+      )}
+      {tab === "templates" && (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Card title="Payment-recovery templates" action={templates.length ? <a className="text-sm underline" href="/app/settings?tab=templates&tpl=new#tpl">New template</a> : undefined}>
+            {templates.length ? (
+              <Table head={["Name", "Channel", "Message", ""]}>
+                {templates.map((t) => (
+                  <tr key={t.id}>
+                    <td className="td">{t.name}{!t.is_active && <div><Badge>off</Badge></div>}</td>
+                    <td className="td">{t.channel === "sms" ? "Text" : "Email"}</td>
+                    <td className="td max-w-xs truncate text-xs text-muted">{t.body}</td>
+                    <td className="td"><a className="text-sm underline" href={`/app/settings?tab=templates&tpl=${t.id}#tpl`}>Edit</a></td>
+                  </tr>
+                ))}
+              </Table>
+            ) : (
+              <form action={addDefaultTemplatesAction}><p className="mb-3 text-sm text-muted">No templates yet.</p><button className="min-h-11 rounded-lg bg-brand px-5 font-semibold text-brand-fg">Add the default templates</button></form>
+            )}
+            <p className="mt-3 text-xs text-muted">Staff pick one of these on a member&apos;s billing page and can edit the text before sending. Nothing is ever sent automatically.</p>
+          </Card>
+          {(editTpl || one(sp.tpl) === "new") && (
+            <Card title={editTpl ? `Edit: ${editTpl.name}` : "New template"}>
+              <form id="tpl" action={saveTemplateAction} className="space-y-3">
+                {editTpl && <input type="hidden" name="id" value={editTpl.id} />}
+                <input type="hidden" name="back" value="/app/settings?tab=templates" />
+                <Field label="Name" name="name" defaultValue={editTpl?.name ?? ""} required />
+                <Select label="Channel" name="channel" defaultValue={editTpl?.channel ?? "sms"}><option value="sms">Text message</option><option value="email">Email</option></Select>
+                <Field label="Email subject (email only)" name="subject" defaultValue={editTpl?.subject ?? ""} />
+                <label className="block text-sm"><span className="mb-1 block font-medium">Message</span><textarea name="body" rows={6} required maxLength={2000} defaultValue={editTpl?.body ?? ""} className="input py-2" /></label>
+                <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="is_active" defaultChecked={editTpl?.is_active ?? true} className="h-5 w-5" />Active</label>
+                <p className="text-xs text-muted">Placeholders: {TEMPLATE_VARS.map((v) => `{${v}}`).join(" ")}. Unknown placeholders are refused. Texts should end with &quot;Reply STOP to opt out.&quot;</p>
+                <button className="min-h-11 rounded-lg bg-brand px-5 font-semibold text-brand-fg">Save template</button>
+              </form>
+            </Card>
+          )}
+        </div>
+      )}
+      {tab === "integrations" && (
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Card title="Mindbody (billing and contact source)">
+            <p className="mb-3 text-sm text-muted">Optional. When connected, Mindbody clients, failed payments and balances feed the Failed payments list. This app only reads from Mindbody; it never changes anything there.</p>
+            <dl className="mb-4 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+              <dt className="text-muted">Server credentials</dt><dd>{mindbodyConfigured() ? <Badge tone="ok">set</Badge> : <Badge tone="warn">not set</Badge>} <span className="text-xs text-muted">(environment variables; never shown here)</span></dd>
+              <dt className="text-muted">Connection</dt><dd><Badge tone={conn?.status === "active" ? "ok" : conn?.status === "error" ? "bad" : "neutral"}>{(conn?.status ?? "disconnected").replace("_", " ")}</Badge></dd>
+              <dt className="text-muted">Last sync</dt><dd>{conn?.last_sync_at ? dateFmt(conn.last_sync_at, g.timezone, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "never"}</dd>
+              {conn?.last_error && <><dt className="text-muted">Last problem</dt><dd className="text-xs text-bad">{conn.last_error}</dd></>}
+            </dl>
+            <form action={saveMindbodyConnectionAction} className="space-y-3">
+              <Field label="Mindbody site ID" name="site_id" defaultValue={conn?.external_site_id ?? env.mindbodySiteId} hint="Use the sandbox site for testing." />
+              <Select label="Sync mode" name="sync_mode" defaultValue={conn?.sync_mode ?? "off"}>
+                <option value="off">Off</option>
+                <option value="dry_run">Dry run (read Mindbody, change nothing here)</option>
+                <option value="live" disabled={!liveSyncAllowed()}>Live{liveSyncAllowed() ? "" : " (blocked until verified)"}</option>
+              </Select>
+              <Field label="Card-update link for Mindbody members" name="update_url" defaultValue={conn?.update_url ?? ""} placeholder="https://..." hint="Used for {update_link} in messages, e.g. your Mindbody client portal page." />
+              <button className="min-h-11 rounded-lg bg-brand px-5 font-semibold text-brand-fg">Save</button>
+            </form>
+          </Card>
+          <Card title="Sync now">
+            <div className="flex flex-wrap gap-2">
+              <form action={syncNowAction}><input type="hidden" name="source" value="internal" /><button className="min-h-11 rounded-lg border border-line px-4 text-sm font-semibold">Sync this app&apos;s payments</button></form>
+              <form action={syncNowAction}><input type="hidden" name="source" value="mindbody" /><button className="min-h-11 rounded-lg border border-line px-4 text-sm font-semibold" disabled={!conn || conn.sync_mode === "off"}>Sync Mindbody ({conn?.sync_mode === "live" ? "live" : "dry run"})</button></form>
+            </div>
+            <p className="mt-2 text-xs text-muted">The scheduled job syncs this app&apos;s payments every 15 minutes, and Mindbody only when its mode is Live. Syncs never delete members, notes, follow-ups or contact history.</p>
+            <div className="mt-4">
+              <Table head={["Started", "Source", "Mode", "Result", "Changes"]} empty={runs.length ? undefined : "No syncs yet."}>
+                {runs.map((r) => {
+                  const st = r.stats as Record<string, unknown>;
+                  return (
+                    <tr key={r.id}>
+                      <td className="td whitespace-nowrap text-xs">{dateFmt(r.started_at, g.timezone, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}<div className="text-muted">{r.trigger}</div></td>
+                      <td className="td text-xs">{r.source === "mindbody" ? "Mindbody" : "This app"}</td>
+                      <td className="td text-xs">{r.mode === "dry_run" ? "dry run" : "live"}</td>
+                      <td className="td"><Badge tone={r.status === "succeeded" ? "ok" : r.status === "failed" ? "bad" : "warn"}>{r.status}</Badge>{r.error && <div className="max-w-xs text-xs text-bad">{r.error}</div>}{st.complete === false && <div className="text-xs text-warn">partial read</div>}</td>
+                      <td className="td text-xs text-muted">{r.status === "succeeded" ? `${st.issues_created ?? 0} new · ${st.issues_resolved ?? 0} resolved · ${st.members_created ?? 0} new members · ${st.members_updated ?? 0} updated` : "-"}</td>
+                    </tr>
+                  );
+                })}
+              </Table>
+            </div>
+          </Card>
+          <Card title="Mindbody API checks" className="lg:col-span-2">
+            <p className="mb-3 text-sm text-muted">What this integration expects from Mindbody. None of it has been confirmed against a real Mindbody site yet. Live sync stays blocked until every required item is checked on a sandbox and marked verified (docs/MINDBODY_SETUP.md).</p>
+            <Table head={["Check", "Endpoint (assumed)", "Used for", "Required", "Verified"]}>
+              {MINDBODY_CAPABILITIES.map((c) => (
+                <tr key={c.id}>
+                  <td className="td text-sm">{c.label}<div className="text-xs text-muted">{c.note}</div></td>
+                  <td className="td font-mono text-xs">{c.endpoint}</td>
+                  <td className="td text-xs">{c.usedFor}</td>
+                  <td className="td text-xs">{c.required ? "yes" : "optional"}</td>
+                  <td className="td">{c.verified ? <Badge tone="ok">verified</Badge> : <Badge tone="warn">not yet</Badge>}</td>
                 </tr>
               ))}
             </Table>

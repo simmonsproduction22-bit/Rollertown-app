@@ -166,7 +166,7 @@ Example: Marcus's $400 boxing pack has an 85% coach split. The platform gets $12
 | `GET /api/certificates/[id]` | Belt certificate PDF |
 | `POST /api/webhooks/stripe` | Stripe test-mode reconciliation: signature verified, idempotent per event id |
 | `POST /api/webhooks/sms?gym=slug` | Twilio inbound SMS → two-way inbox (signature verified) |
-| `GET /api/cron` | Sends due reminders, automation steps and payment retries, and creates upcoming class sessions (`Bearer $CRON_SECRET`) |
+| `GET /api/cron` | Sends due reminders, automation steps and payment retries, creates upcoming class sessions, and syncs billing issues (`Bearer $CRON_SECRET`) |
 | `GET /invite/[token]` | Accept a staff or coach invite (magic-link sign-in with the invited email) |
 
 ## Verification done
