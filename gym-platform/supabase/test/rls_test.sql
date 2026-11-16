@@ -79,6 +79,16 @@ do $$ begin
   end;
 end $$;
 update members set mindbody_client_id = 'mb-100' where id = '20000000-0000-0000-0000-000000000003';
+update members set zenplanner_person_id = 'ZP-1', source = 'zenplanner' where id = '20000000-0000-0000-0000-000000000001';
+do $$ begin
+  begin
+    update members set zenplanner_person_id = 'ZP-1' where id = '20000000-0000-0000-0000-000000000002';
+    raise exception 'FAIL: duplicate Zen Planner person id in one gym';
+  exception when unique_violation then raise notice 'ok  one member per Zen Planner person id per gym';
+  end;
+end $$;
+insert into billing_issues(gym_id, member_id, source, external_key, kind, amount_cents, status) values
+  ('10000000-0000-0000-0000-00000000000a', '20000000-0000-0000-0000-000000000001', 'zenplanner', 'zp:x', 'overdue_balance', 100, 'resolved');
 
 create or replace function pg_temp.expect(label text, actual bigint, expected bigint) returns void language plpgsql as $$
 begin
@@ -97,7 +107,7 @@ select pg_temp.expect('owner A cannot see gym B member by id', (select count(*) 
 select pg_temp.expect('owner A sees gym A coach ledger only', (select count(*) from coach_ledger_entries), 2);
 select pg_temp.expect('owner A sees gym A payout periods', (select count(*) from coach_payout_periods), 1);
 select pg_temp.expect('owner A sees only gym A stripe events', (select count(*) from stripe_events), 1);
-select pg_temp.expect('owner A sees gym A billing issues only', (select count(*) from billing_issues), 2);
+select pg_temp.expect('owner A sees gym A billing issues only', (select count(*) from billing_issues), 3);
 select pg_temp.expect('owner A sees gym A outreach only', (select count(*) from outreach_attempts), 1);
 select pg_temp.expect('owner A sees gym A templates only', (select count(*) from message_templates), 1);
 select pg_temp.expect('owner A sees gym A integration only', (select count(*) from integration_connections), 1);
@@ -165,7 +175,7 @@ select pg_temp.expect('coach cannot read outreach', (select count(*) from outrea
 
 -- Front desk of gym A
 set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a4';
-select pg_temp.expect('desk sees gym A billing issues', (select count(*) from billing_issues), 2);
+select pg_temp.expect('desk sees gym A billing issues', (select count(*) from billing_issues), 3);
 select pg_temp.expect('desk sees gym A outreach', (select count(*) from outreach_attempts), 1);
 select pg_temp.expect('desk sees gym A templates', (select count(*) from message_templates), 1);
 select pg_temp.expect('desk cannot read integrations', (select count(*) from integration_connections), 0);

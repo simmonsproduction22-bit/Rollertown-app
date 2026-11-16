@@ -110,6 +110,11 @@ export function looksLikePan(v: string): boolean {
   return sum % 10 === 0;
 }
 
+/** True when a CSV looks like it holds card numbers or security codes (by header or by Luhn-valid values). */
+export function containsCardData(headers: readonly string[], raw: readonly Record<string, string>[]): boolean {
+  return headers.some((h) => PAN_HEADER.test(norm(h))) || raw.some((r) => Object.values(r).some((v) => typeof v === "string" && looksLikePan(v)));
+}
+
 export interface MappingRow { row: number; source_customer_id: string; stripe_customer_id: string | null; stripe_payment_method_id: string | null; email: string | null }
 export interface MappingResult { rows: MappingRow[]; errors: { row: number; message: string }[]; containsCardData: boolean }
 

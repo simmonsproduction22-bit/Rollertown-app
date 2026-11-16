@@ -76,12 +76,14 @@ export async function elevate(ctx: Ctx): Promise<Ctx> {
 }
 
 export function withParam(url: string, key: string, value: string): string {
-  const [path, q = ""] = url.split("?");
+  const hashAt = url.indexOf("#");
+  const hash = hashAt >= 0 ? url.slice(hashAt) : "";
+  const [path, q = ""] = (hashAt >= 0 ? url.slice(0, hashAt) : url).split("?");
   const p = new URLSearchParams(q);
   p.delete("msg");
   p.delete("err");
   p.set(key, value);
-  return `${path}?${p.toString()}`;
+  return `${path}?${p.toString()}${hash}`;
 }
 
 export type SP = Promise<Record<string, string | string[] | undefined>>;

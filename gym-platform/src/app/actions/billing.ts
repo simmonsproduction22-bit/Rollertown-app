@@ -2,7 +2,8 @@
 import { elevate, runAction } from "@/lib/ctx";
 import type { FollowupStatus } from "@/lib/data/types";
 import { AppError } from "@/lib/result";
-import { getMindbodyConnection, runBillingSync } from "@/lib/services/billing-sync";
+import { getConnection, getMindbodyConnection, runBillingSync } from "@/lib/services/billing-sync";
+import { importZenPlannerFile } from "@/lib/services/zenplanner-import";
 import { audit } from "@/lib/services/context";
 import { ensureDefaultTemplates, logContact, saveTemplate, sendOutreach, setFollowup } from "@/lib/services/outreach";
 
@@ -78,5 +79,38 @@ export async function syncNowAction(f: FormData) {
     if (run.status === "failed") throw new AppError(`Sync failed: ${run.error}`, 502, "SYNC_FAILED");
     const st = run.stats as Record<string, number>;
     return `${run.mode === "dry_run" ? "Dry run done (nothing changed)" : "Sync done"}: ${st.issues_created ?? 0} new issues, ${st.issues_resolved ?? 0} resolved, ${st.members_created ?? 0} new members.`;
+  });
+}
+
+// ---------------------------------------------------------------- Zen Planner (CSV export)
+export async function zenPlannerImportAction(f: FormData) {
+  await runAction("integrations.manage", back(f, "/app/settings?tab=integrations#zenplanner"), async (ctx) => {
+    const file = f.get("file");
+    const text = file instanceof File ? await file.text() : "";
+    const kind = s(f, "kind") === "balances" ? "balances" : "declined";
+    const mapping: Record<string, string> = {};
+    for (const [k, v] of f.entries()) if (k.startsWith("map_") && typeof v === "string") mapping[k.slice(4)] = v;
+    const mode = s(f, "mode") === "import" ? "live" : "dry_run";
+    const { run, parsed } = await importZenPlannerFile(await elevate(ctx), {
+      text, fileName: file instanceof File ? file.name : "upload.csv", kind, mapping: Object.keys(mapping).length ? mapping : undefined,
+      complete: f.get("complete") === "on", mode,
+    });
+    if (parsed.problems.length) throw new AppError(parsed.problems.join(" "), 400, "BAD_FILE");
+    if (run.status === "failed") throw new AppError(`Import failed: ${run.error}`, 500, "IMPORT_FAILED");
+    const st = run.stats as Record<string, number>;
+    const summary = `${st.issues_created ?? 0} new issues, ${st.issues_resolved ?? 0} resolved, ${st.members_created ?? 0} new members, ${st.members_updated ?? 0} members updated, ${parsed.skipped.length} rows skipped`;
+    return mode === "live" ? `Imported: ${summary}.` : `Preview only, nothing changed: ${summary}. Check the details below, then choose the same file again and click Import.`;
+  });
+}
+
+export async function saveZenPlannerConnectionAction(f: FormData) {
+  await runAction("integrations.manage", back(f, "/app/settings?tab=integrations#zenplanner"), async (ctx) => {
+    const url = s(f, "update_url");
+    if (url && !/^https:\/\/\S+$/.test(url)) throw new AppError("The card-update link must start with https://", 400, "BAD_REQUEST");
+    const now = ctx.now().toISOString();
+    const existing = await getConnection(ctx, "zenplanner");
+    if (existing) await ctx.store.update("integration_connections", existing.id, { update_url: url || null, updated_at: now });
+    else await ctx.store.insert("integration_connections", { gym_id: ctx.gym.id, provider: "zenplanner", status: "pending_activation", sync_mode: "off", update_url: url || null, created_at: now, updated_at: now });
+    return "Saved.";
   });
 }

@@ -8,7 +8,8 @@ import { pendingInvites } from "@/lib/services/onboarding";
 import { dateFmt } from "@/lib/format";
 import { ROLE_LABELS } from "@/lib/auth/roles";
 import { DEMO_USERS } from "@/lib/seed/constants";
-import { addDefaultTemplatesAction, saveMindbodyConnectionAction, saveTemplateAction, syncNowAction } from "@/app/actions/billing";
+import { addDefaultTemplatesAction, saveMindbodyConnectionAction, saveTemplateAction, saveZenPlannerConnectionAction, syncNowAction, zenPlannerImportAction } from "@/app/actions/billing";
+import { ZP_FIELDS } from "@/lib/integrations/zenplanner/csv-source";
 import { TEMPLATE_VARS } from "@/lib/domain/billing-issues";
 import { MINDBODY_CAPABILITIES, liveSyncAllowed } from "@/lib/integrations/mindbody/capabilities";
 import { env, mindbodyConfigured } from "@/lib/env";
@@ -27,11 +28,14 @@ export default async function SettingsPage({ searchParams }: { searchParams: SP 
     tab === "memberships" ? ctx.store.list("products", { where: { gym_id: g.id, kind: "membership" }, order: { column: "price_cents", ascending: false } }) : Promise.resolve([]),
     tab === "memberships" ? ctx.store.list("memberships", { where: { gym_id: g.id, status: { in: ["active", "frozen", "past_due"] } } }) : Promise.resolve([]),
   ]);
-  const [templates, conn, runs] = await Promise.all([
+  const [templates, conn, runs, zpConn, zpRun] = await Promise.all([
     tab === "templates" ? ctx.store.list("message_templates", { where: { gym_id: g.id, purpose: "billing" }, order: { column: "created_at", ascending: true } }) : Promise.resolve([]),
     tab === "integrations" ? ctx.store.first("integration_connections", { where: { gym_id: g.id, provider: "mindbody" } }) : Promise.resolve(null),
     tab === "integrations" ? ctx.store.list("sync_runs", { where: { gym_id: g.id }, order: { column: "started_at", ascending: false }, limit: 10 }) : Promise.resolve([]),
+    tab === "integrations" ? ctx.store.first("integration_connections", { where: { gym_id: g.id, provider: "zenplanner" } }) : Promise.resolve(null),
+    tab === "integrations" ? ctx.store.first("sync_runs", { where: { gym_id: g.id, source: "zenplanner" }, order: { column: "started_at", ascending: false } }) : Promise.resolve(null),
   ]);
+  const zp = (zpRun?.stats ?? {}) as { file?: string; file_kind?: string; headers?: string[]; mapping?: Record<string, string>; rows?: number; rows_used?: number; skipped_rows?: { row: number; reason: string }[]; skipped_count?: number; problems?: string[]; complete_file?: boolean; members_created?: number; members_updated?: number; members_linked_by_email?: number; issues_created?: number; issues_refreshed?: number; issues_resolved?: number; issues_reopened?: number; failed_payments?: number; overdue_balances?: number; skipped?: number; skipped_detail?: { reason: string; ref: string }[] };
   const editTpl = templates.find((t) => t.id === one(sp.tpl)) ?? null;
   const editing = plans.find((x) => x.id === one(sp.plan)) ?? null;
   const Check = ({ name, label, on }: { name: string; label: string; on: boolean }) => <label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" name={name} defaultChecked={on} className="h-5 w-5" />{label}</label>;
@@ -236,7 +240,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: SP 
                   return (
                     <tr key={r.id}>
                       <td className="td whitespace-nowrap text-xs">{dateFmt(r.started_at, g.timezone, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}<div className="text-muted">{r.trigger}</div></td>
-                      <td className="td text-xs">{r.source === "mindbody" ? "Mindbody" : "This app"}</td>
+                      <td className="td text-xs">{r.source === "mindbody" ? "Mindbody" : r.source === "zenplanner" ? "Zen Planner file" : "This app"}</td>
                       <td className="td text-xs">{r.mode === "dry_run" ? "dry run" : "live"}</td>
                       <td className="td"><Badge tone={r.status === "succeeded" ? "ok" : r.status === "failed" ? "bad" : "warn"}>{r.status}</Badge>{r.error && <div className="max-w-xs text-xs text-bad">{r.error}</div>}{st.complete === false && <div className="text-xs text-warn">partial read</div>}</td>
                       <td className="td text-xs text-muted">{r.status === "succeeded" ? `${st.issues_created ?? 0} new · ${st.issues_resolved ?? 0} resolved · ${st.members_created ?? 0} new members · ${st.members_updated ?? 0} updated` : "-"}</td>
@@ -246,6 +250,81 @@ export default async function SettingsPage({ searchParams }: { searchParams: SP 
               </Table>
             </div>
           </Card>
+          <div id="zenplanner" className="lg:col-span-2 scroll-mt-4">
+            <Card title="Zen Planner (from an exported report)">
+              <div className="grid gap-6 lg:grid-cols-2">
+                <div className="space-y-3">
+                  <p className="text-sm text-muted">Import a report exported from Zen Planner as CSV. Failed payments and past-due balances go into Payments → Failed, people are matched to members by Zen Planner person ID, then email, and nothing in Zen Planner is changed. Upload one kind of report at a time.</p>
+                  <ol className="list-decimal space-y-1 pl-5 text-sm text-muted">
+                    <li>In Zen Planner, run a report of declined payments, or one of past-due balances, and export it as CSV. Leave card details out.</li>
+                    <li>Choose the file below and click <b>Preview</b>. Nothing changes. Check the columns and the results.</li>
+                    <li>Choose the same file again and click <b>Import</b>.</li>
+                  </ol>
+                  <form action={zenPlannerImportAction} encType="multipart/form-data" className="space-y-3">
+                    <label className="block text-sm"><span className="mb-1 block font-medium">CSV export</span><input type="file" name="file" accept=".csv,text/csv" required className="input py-2" /></label>
+                    <Select label="What's in the file" name="kind" defaultValue={zp.file_kind === "balances" ? "balances" : "declined"}>
+                      <option value="declined">Declined / failed payments</option>
+                      <option value="balances">Past-due balances (amount owed)</option>
+                    </Select>
+                    <label className="flex items-start gap-2 text-sm"><input type="checkbox" name="complete" defaultChecked={zp.complete_file ?? false} className="mt-1 h-5 w-5" /><span>This file lists <b>everything</b> currently outstanding of this kind. Open Zen Planner issues of this kind that aren&apos;t in it will be marked resolved. Leave unticked for a partial or date-limited export.</span></label>
+                    {zp.headers?.length ? (
+                      <details open={Boolean(zp.problems?.length)} className="rounded-lg border border-line p-3">
+                        <summary className="cursor-pointer text-sm font-medium">Columns (from {zp.file ?? "the last file"})</summary>
+                        <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                          {ZP_FIELDS.map((fl) => (
+                            <label key={fl.key} className="text-xs"><span className="mb-1 block text-muted">{fl.label}</span>
+                              <select name={`map_${fl.key}`} defaultValue={zp.mapping?.[fl.key] ?? ""} className="input text-sm">
+                                <option value="">(none)</option>
+                                {zp.headers!.map((h) => <option key={h} value={h}>{h}</option>)}
+                              </select>
+                            </label>
+                          ))}
+                        </div>
+                        <p className="mt-2 text-xs text-muted">Guessed from the column names. Change any that are wrong; they&apos;re used for the next Preview and Import.</p>
+                      </details>
+                    ) : null}
+                    <div className="flex flex-wrap gap-2">
+                      <button name="mode" value="preview" className="min-h-11 rounded-lg border border-line px-5 text-sm font-semibold">Preview</button>
+                      <button name="mode" value="import" className="min-h-11 rounded-lg bg-brand px-5 text-sm font-semibold text-brand-fg">Import</button>
+                    </div>
+                    <p className="text-xs text-muted">Import only works for a file you just previewed with the same columns and options. Files with card numbers are refused. Up to 5 MB.</p>
+                  </form>
+                  <form action={saveZenPlannerConnectionAction} className="flex flex-wrap items-end gap-2 border-t border-line pt-3">
+                    <div className="min-w-0 flex-1"><Field label="Card-update link for Zen Planner members" name="update_url" defaultValue={zpConn?.update_url ?? ""} placeholder="https://..." hint="Used for {update_link} in messages, e.g. your Zen Planner member portal." /></div>
+                    <button className="min-h-11 rounded-lg border border-line px-4 text-sm font-semibold">Save link</button>
+                  </form>
+                </div>
+                <div className="min-w-0 space-y-3">
+                  <h3 className="text-sm font-semibold">Last {zpRun?.mode === "live" ? "import" : "preview"}</h3>
+                  {!zpRun ? <p className="text-sm text-muted">No file yet.</p> : (
+                    <>
+                      <p className="text-sm">{zp.file} · {zp.file_kind === "balances" ? "past-due balances" : "declined payments"} · {dateFmt(zpRun.started_at, g.timezone, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })} {zpRun.status === "succeeded" ? <Badge tone={zpRun.mode === "live" ? "ok" : "neutral"}>{zpRun.mode === "live" ? "imported" : "preview, nothing changed"}</Badge> : <Badge tone="bad">not usable</Badge>}</p>
+                      {zp.problems?.length ? <ul className="list-disc pl-5 text-sm text-bad">{zp.problems.map((p) => <li key={p}>{p}</li>)}</ul> : null}
+                      {zpRun.status === "succeeded" && (
+                        <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-sm tabular-nums">
+                          <dt className="text-muted">Rows read / used</dt><dd>{zp.rows} / {zp.rows_used}</dd>
+                          <dt className="text-muted">Failed payments / overdue</dt><dd>{zp.failed_payments ?? 0} / {zp.overdue_balances ?? 0}</dd>
+                          <dt className="text-muted">New billing issues</dt><dd>{zp.issues_created ?? 0}</dd>
+                          <dt className="text-muted">Existing issues refreshed</dt><dd>{zp.issues_refreshed ?? 0}{zp.issues_reopened ? ` (${zp.issues_reopened} reopened)` : ""}</dd>
+                          <dt className="text-muted">Issues resolved</dt><dd>{zp.issues_resolved ?? 0}{!zp.complete_file ? " (partial file: none)" : ""}</dd>
+                          <dt className="text-muted">New members</dt><dd>{zp.members_created ?? 0}</dd>
+                          <dt className="text-muted">Members updated</dt><dd>{zp.members_updated ?? 0} ({zp.members_linked_by_email ?? 0} linked by email)</dd>
+                        </dl>
+                      )}
+                      {(zp.skipped_rows?.length || zp.skipped_detail?.length) ? (
+                        <details className="text-xs"><summary className="cursor-pointer text-sm">Skipped ({(zp.skipped_count ?? 0) + (zp.skipped ?? 0)})</summary>
+                          <ul className="mt-2 max-h-56 space-y-1 overflow-auto">
+                            {zp.skipped_rows?.map((r) => <li key={`r${r.row}`}>Row {r.row}: {r.reason}</li>)}
+                            {zp.skipped_detail?.map((r, i) => <li key={`p${i}`}>{r.ref}: {r.reason}</li>)}
+                          </ul>
+                        </details>
+                      ) : null}
+                    </>
+                  )}
+                </div>
+              </div>
+            </Card>
+          </div>
           <Card title="Mindbody API checks" className="lg:col-span-2">
             <p className="mb-3 text-sm text-muted">What this integration expects from Mindbody. None of it has been confirmed against a real Mindbody site yet. Live sync stays blocked until every required item is checked on a sandbox and marked verified (docs/MINDBODY_SETUP.md).</p>
             <Table head={["Check", "Endpoint (assumed)", "Used for", "Required", "Verified"]}>

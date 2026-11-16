@@ -54,7 +54,7 @@ export default async function IssuePage({ params, searchParams }: { params: Prom
             <dt className="text-muted">{issue.kind === "failed_payment" ? "Failed on" : "Seen since"}</dt><dd>{issue.occurred_on ? dateFmt(`${issue.occurred_on}T12:00:00Z`, tz, { month: "short", day: "numeric", year: "numeric" }) : dateFmt(issue.first_seen_at, tz)}</dd>
             <dt className="text-muted">Billing status</dt><dd>{issue.billing_status ?? "-"}</dd>
             {issue.detail && <><dt className="text-muted">Detail</dt><dd className="text-xs">{issue.detail}</dd></>}
-            <dt className="text-muted">Source</dt><dd>{issue.source === "mindbody" ? "Mindbody" : "This app"} · checked {dateFmt(issue.last_seen_at, tz, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</dd>
+            <dt className="text-muted">Source</dt><dd>{issue.source === "mindbody" ? "Mindbody" : issue.source === "zenplanner" ? "Zen Planner (imported file)" : "This app"} · checked {dateFmt(issue.last_seen_at, tz, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</dd>
             <dt className="text-muted">Status</dt><dd>{issue.status === "open" ? <Badge tone="warn">Open</Badge> : <Badge tone="ok">Resolved{issue.resolved_reason ? ` (${issue.resolved_reason.replace(/_/g, " ")})` : ""}</Badge>}</dd>
           </dl>
         </Card>
@@ -104,7 +104,7 @@ export default async function IssuePage({ params, searchParams }: { params: Prom
                       <p className="text-xs text-muted">To: {c.to}</p>
                       {c.channel === "email" && <input name="subject" defaultValue={renderTemplate(chosen.subject ?? `${ctx.gym.name}: your account`, vars)} className="input" aria-label="Subject" />}
                       <textarea name="body" rows={c.channel === "sms" ? 4 : 8} maxLength={c.channel === "sms" ? SMS_MAX : 2000} defaultValue={renderTemplate(chosen.body, vars)} className="input py-2" aria-label="Message" />
-                      {!vars.update_link && /\{\s*update_link\s*\}/.test(chosen.body) && <p className="text-xs text-bad">No card-update link is set for Mindbody members (Settings → Integrations).</p>}
+                      {!vars.update_link && /\{\s*update_link\s*\}/.test(chosen.body) && <p className="text-xs text-bad">No card-update link is set for members billed outside this app (Settings → Integrations).</p>}
                       {cd.blocked && <p className="text-xs text-warn">Already sent on this channel {dateFmt(c.last!, tz, { hour: "numeric", minute: "2-digit" })}. Next send allowed {dateFmt(cd.until!, tz, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}.</p>}
                       {cd.blocked && isManager && <label className="flex items-center gap-2 text-xs"><input type="checkbox" name="override" /> Send anyway (manager override, logged)</label>}
                       <button className="rounded bg-brand px-3 py-2 text-xs font-semibold text-brand-fg" disabled={cd.blocked && !isManager}>Send {c.label.toLowerCase()}</button>

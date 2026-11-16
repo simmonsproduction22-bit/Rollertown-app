@@ -77,14 +77,14 @@ export default async function PaymentsPage({ searchParams }: { searchParams: SP 
               <label className="flex flex-col gap-1"><span className="text-xs text-muted">Search</span><input name="q" defaultValue={f.q} placeholder="Name, phone, email" className="input" /></label>
               <label className="flex flex-col gap-1"><span className="text-xs text-muted">Type</span><select name="kind" defaultValue={f.kind ?? ""} className="input"><option value="">All</option><option value="failed_payment">Failed payments</option><option value="overdue_balance">Overdue balances</option></select></label>
               <label className="flex flex-col gap-1"><span className="text-xs text-muted">Follow-up</span><select name="followup" defaultValue={f.followup ?? ""} className="input"><option value="">All</option>{Object.entries(FOLLOWUP_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-              <label className="flex flex-col gap-1"><span className="text-xs text-muted">Source</span><select name="source" defaultValue={f.source ?? ""} className="input"><option value="">All</option><option value="internal">This app</option><option value="mindbody">Mindbody</option></select></label>
+              <label className="flex flex-col gap-1"><span className="text-xs text-muted">Source</span><select name="source" defaultValue={f.source ?? ""} className="input"><option value="">All</option><option value="internal">This app</option><option value="mindbody">Mindbody</option><option value="zenplanner">Zen Planner</option></select></label>
               <label className="flex flex-col gap-1"><span className="text-xs text-muted">Status</span><select name="status" defaultValue={f.status ?? "open"} className="input"><option value="open">Open</option><option value="resolved">Resolved</option></select></label>
               <button className="rounded bg-brand px-3 py-2 text-xs font-semibold text-brand-fg">Filter</button>
             </form>
             <Table head={["Member", "Type", "Membership", "Owed", "Failed on", "Billing status", "Contact", "Last contact", "Follow-up", ""]} empty={issues.length ? undefined : "No billing issues match."}>
               {issues.map(({ issue: i, member: m, lastAttempt: la }) => (
                 <tr key={i.id}>
-                  <td className="td"><Link href={`/app/payments/issues/${i.id}`} className="font-medium hover:underline">{fullName(m)}</Link>{i.source === "mindbody" && <div><Badge>Mindbody</Badge></div>}</td>
+                  <td className="td"><Link href={`/app/payments/issues/${i.id}`} className="font-medium hover:underline">{fullName(m)}</Link>{i.source !== "internal" && <div><Badge>{i.source === "mindbody" ? "Mindbody" : "Zen Planner"}</Badge></div>}</td>
                   <td className="td"><Badge tone={i.kind === "failed_payment" ? "bad" : "warn"}>{KIND_LABEL[i.kind]}</Badge></td>
                   <td className="td text-sm">{i.membership_name ?? <span className="text-muted">Unknown</span>}</td>
                   <td className="td tabular-nums">{money(i.amount_cents)}</td>

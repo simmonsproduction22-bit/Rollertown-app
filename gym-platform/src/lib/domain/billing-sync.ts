@@ -17,7 +17,7 @@ import type { BillingIssue, BillingSourceName, Member } from "@/lib/data/types";
 import { classify, type BillingFacts } from "./billing-issues";
 
 export interface SourceClient {
-  /** Stable id in the source system. */
+  /** Stable id in the source system. Empty when the source (e.g. a CSV export without an id column) has none; matching then uses email only. */
   externalId: string;
   firstName: string; lastName: string;
   email: string | null; phone: string | null;
@@ -44,11 +44,13 @@ export interface SourceSnapshot {
   warnings: string[];
 }
 
-type MemberLite = Pick<Member, "id" | "first_name" | "last_name" | "email" | "phone" | "mindbody_client_id" | "sms_opt_in" | "email_opt_in" | "status">;
-type IssueLite = Pick<BillingIssue, "id" | "member_id" | "external_key" | "status" | "amount_cents" | "billing_status" | "occurred_on" | "membership_name" | "detail" | "followup_status" | "transaction_id">;
+type MemberLite = Pick<Member, "id" | "first_name" | "last_name" | "email" | "phone" | "mindbody_client_id" | "sms_opt_in" | "email_opt_in" | "status"> & Partial<Pick<Member, "zenplanner_person_id">>;
+export type ExternalIdField = "mindbody_client_id" | "zenplanner_person_id";
+const ID_FIELD: Record<BillingSourceName, ExternalIdField | null> = { internal: null, mindbody: "mindbody_client_id", zenplanner: "zenplanner_person_id" };
+type IssueLite = Pick<BillingIssue, "id" | "member_id" | "external_key" | "kind" | "status" | "amount_cents" | "billing_status" | "occurred_on" | "membership_name" | "detail" | "followup_status" | "transaction_id">;
 
 export interface PlannedMemberCreate { ref: string; client: SourceClient }
-export interface PlannedMemberUpdate { memberId: string; patch: Partial<Pick<Member, "first_name" | "last_name" | "email" | "phone" | "mindbody_client_id" | "sms_opt_in" | "email_opt_in">> }
+export interface PlannedMemberUpdate { memberId: string; patch: Partial<Pick<Member, "first_name" | "last_name" | "email" | "phone" | "mindbody_client_id" | "zenplanner_person_id" | "sms_opt_in" | "email_opt_in">> }
 export interface PlannedIssue {
   /** Local member id, or "new:<ref>" for a member created in this run. */
   member: string;
@@ -74,10 +76,14 @@ export function planSync(args: {
   snapshot: SourceSnapshot;
   /** Internal source: which failed transactions have since been paid. */
   paidTransactionIds?: ReadonlySet<string>;
+  /** Only resolve open issues of these kinds (e.g. a file that lists declined payments says nothing about balances). Default: all. */
+  resolveKinds?: readonly BillingIssue["kind"][];
 }): SyncPlan {
   const { source, members, issues, snapshot } = args;
+  const idf = ID_FIELD[source] ?? "mindbody_client_id";
+  const extOf = (m: MemberLite) => (m[idf] as string | null | undefined) ?? null;
   const plan: SyncPlan = { memberCreates: [], memberUpdates: [], issueCreates: [], issueUpdates: [], issueResolves: [], skipped: [], stats: {} };
-  const byExt = new Map(members.filter((m) => m.mindbody_client_id).map((m) => [m.mindbody_client_id!, m]));
+  const byExt = new Map(members.filter((m) => extOf(m)).map((m) => [extOf(m)!, m]));
   const byEmail = new Map<string, MemberLite[]>();
   for (const m of members) { const e = norm(m.email); if (e) byEmail.set(e, [...(byEmail.get(e) ?? []), m]); }
   const byId = new Map(members.map((m) => [m.id, m]));
@@ -91,25 +97,30 @@ export function planSync(args: {
     let memberRef: string | null = null;
     if (rec.client) {
       const c = rec.client;
-      if (!c.externalId) { plan.skipped.push({ reason: "client without an id", ref: `${c.firstName} ${c.lastName}` }); continue; }
-      if (seenClients.has(c.externalId)) { plan.skipped.push({ reason: "client listed twice", ref: c.externalId }); continue; }
-      seenClients.add(c.externalId);
-      let local = byExt.get(c.externalId) ?? null;
+      const key = c.externalId || (norm(c.email) ? `email:${norm(c.email)}` : "");
+      if (!key) { plan.skipped.push({ reason: "no id and no email, so it can't be matched safely", ref: `${c.firstName} ${c.lastName}`.trim() || "?" }); continue; }
+      if (seenClients.has(key)) { plan.skipped.push({ reason: "client listed twice", ref: key }); continue; }
+      seenClients.add(key);
+      let local = c.externalId ? byExt.get(c.externalId) ?? null : null;
       if (local) matchedById++;
       else {
-        const cands = (byEmail.get(norm(c.email) ?? "") ?? []).filter((m) => !m.mindbody_client_id && !claimed.has(m.id));
+        // Without an id, a member already linked to another person in the source can still match by email.
+        const cands = (byEmail.get(norm(c.email) ?? "") ?? []).filter((m) => (c.externalId ? !extOf(m) : true) && !claimed.has(m.id));
         if (cands.length === 1) { local = cands[0]; linked++; }
-        else if (cands.length > 1) { plan.skipped.push({ reason: "email matches more than one member; link by hand", ref: c.externalId }); continue; }
+        else if (cands.length > 1) { plan.skipped.push({ reason: "email matches more than one member; link by hand", ref: key }); continue; }
       }
       if (local) {
         claimed.add(local.id);
-        const patch = contactPatch(local, c);
+        const patch = contactPatch(local, c, idf, extOf(local));
         if (Object.keys(patch).length) plan.memberUpdates.push({ memberId: local.id, patch });
         else unchanged++;
         memberRef = local.id;
+      } else if (!c.firstName && !c.lastName) {
+        plan.skipped.push({ reason: "new person without a name", ref: key });
+        continue;
       } else {
-        plan.memberCreates.push({ ref: c.externalId, client: c });
-        memberRef = `new:${c.externalId}`;
+        plan.memberCreates.push({ ref: key, client: c });
+        memberRef = `new:${key}`;
       }
     } else if (rec.localMemberId && byId.has(rec.localMemberId)) {
       memberRef = rec.localMemberId;
@@ -118,7 +129,8 @@ export function planSync(args: {
       continue;
     }
 
-    for (const ci of classify(rec.client?.externalId ?? memberRef, rec.facts)) {
+    const memberKey = rec.client ? rec.client.externalId || `email:${norm(rec.client.email)}` : memberRef;
+    for (const ci of classify(memberKey, rec.facts)) {
       seenKeys.add(ci.externalKey);
       const failedId = ci.externalKey.startsWith("failed:") ? ci.externalKey.slice(7) : null;
       const planned: PlannedIssue = {
@@ -142,6 +154,7 @@ export function planSync(args: {
   if (snapshot.complete) {
     for (const i of issues) {
       if (i.status !== "open" || seenKeys.has(i.external_key)) continue;
+      if (args.resolveKinds && !args.resolveKinds.includes(i.kind)) continue;
       const paid = source === "internal" && i.transaction_id && args.paidTransactionIds?.has(i.transaction_id);
       plan.issueResolves.push({ issueId: i.id, reason: paid ? "paid" : "cleared_at_source" });
     }
@@ -160,9 +173,9 @@ export function planSync(args: {
   return plan;
 }
 
-function contactPatch(m: MemberLite, c: SourceClient): PlannedMemberUpdate["patch"] {
+function contactPatch(m: MemberLite, c: SourceClient, idf: ExternalIdField, current: string | null): PlannedMemberUpdate["patch"] {
   const p: PlannedMemberUpdate["patch"] = {};
-  if (!m.mindbody_client_id) p.mindbody_client_id = c.externalId;
+  if (c.externalId && !current) p[idf] = c.externalId;
   if (c.firstName && c.firstName !== m.first_name) p.first_name = c.firstName;
   if (c.lastName && c.lastName !== m.last_name) p.last_name = c.lastName;
   // A blank value in the source never wipes contact info we already have.

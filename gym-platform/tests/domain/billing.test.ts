@@ -49,7 +49,7 @@ describe("duplicate-send protection", () => {
 // ------------------------------------------------------------------ sync planner
 const client = (id: string, over: Partial<SourceClient> = {}): SourceClient => ({ externalId: id, firstName: "Ana", lastName: "Lopez", email: `${id}@example.com`, phone: "+15550000001", active: true, emailOptOut: false, smsOptOut: false, ...over });
 const member = (id: string, over: Record<string, unknown> = {}) => ({ id, first_name: "Ana", last_name: "Lopez", email: `${id}@example.com`, phone: "+15550000001", mindbody_client_id: null as string | null, sms_opt_in: true, email_opt_in: true, status: "active" as const, ...over });
-const issue = (id: string, key: string, over: Record<string, unknown> = {}) => ({ id, member_id: "m1", external_key: key, status: "open" as const, amount_cents: 15000, billing_status: "Declined", occurred_on: "2026-11-01", membership_name: null, detail: null, followup_status: "contacted" as const, transaction_id: null, ...over });
+const issue = (id: string, key: string, over: Record<string, unknown> = {}) => ({ id, member_id: "m1", external_key: key, kind: "failed_payment" as const, status: "open" as const, amount_cents: 15000, billing_status: "Declined", occurred_on: "2026-11-01", membership_name: null, detail: null, followup_status: "contacted" as const, transaction_id: null, ...over });
 const snap = (records: SourceSnapshot["records"], complete = true): SourceSnapshot => ({ complete, records, warnings: [] });
 const rec = (c: SourceClient, failed: ReturnType<typeof fp>[] = [], bal: number | null = null) => ({ client: c, localMemberId: null, membershipName: null, facts: { failedPayments: failed, balanceOwedCents: bal } });
 

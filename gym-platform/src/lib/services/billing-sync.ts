@@ -8,7 +8,7 @@
  * - One run at a time per gym and source.
  * - A failed read (outage, bad credentials) fails the run and changes no data.
  */
-import type { BillingSourceName, SyncRun } from "@/lib/data/types";
+import type { BillingIssueKind, BillingSourceName, ExternalProvider, SyncRun } from "@/lib/data/types";
 import { planSync, type SyncPlan } from "@/lib/domain/billing-sync";
 import { env, mindbodyConfigured } from "@/lib/env";
 import type { BillingSource } from "@/lib/integrations/billing-source";
@@ -32,14 +32,19 @@ export interface SyncOptions {
   sourceImpl?: BillingSource;
   /** Tests can flip the capability gate. */
   liveAllowed?: boolean;
+  /** Only resolve open issues of these kinds when they're missing from the source. */
+  resolveKinds?: readonly BillingIssueKind[];
+  /** Extra facts to keep on the run (e.g. file name, column mapping). */
+  extraStats?: Record<string, unknown>;
 }
 
-export async function getMindbodyConnection(ctx: Ctx) {
-  return ctx.store.first("integration_connections", { where: { gym_id: ctx.gym.id, provider: "mindbody" } });
+export async function getConnection(ctx: Ctx, provider: ExternalProvider) {
+  return ctx.store.first("integration_connections", { where: { gym_id: ctx.gym.id, provider } });
 }
+export const getMindbodyConnection = (ctx: Ctx) => getConnection(ctx, "mindbody");
 
 export async function runBillingSync(ctx: Ctx, opts: SyncOptions): Promise<SyncRun> {
-  const conn = opts.source === "mindbody" ? await getMindbodyConnection(ctx) : null;
+  const conn = opts.source === "internal" ? null : await getConnection(ctx, opts.source);
   let mode: "dry_run" | "live" = opts.mode ?? "live";
   if (opts.source === "mindbody") {
     if (!conn || conn.sync_mode === "off") throw new AppError("Mindbody sync is off for this gym. Turn on a dry run in Settings → Integrations first.", 409, "SYNC_OFF");
@@ -50,6 +55,7 @@ export async function runBillingSync(ctx: Ctx, opts: SyncOptions): Promise<SyncR
     if (!opts.sourceImpl && !mindbodyConfigured()) throw new AppError("Mindbody credentials aren't set on the server (see docs/MINDBODY_SETUP.md).", 409, "NOT_CONFIGURED");
   }
 
+  if (opts.source === "zenplanner" && !opts.sourceImpl) throw new AppError("Zen Planner data comes from an uploaded export. Upload a file in Settings → Integrations.", 400, "NO_FILE");
   const running = await ctx.store.first("sync_runs", { where: { gym_id: ctx.gym.id, source: opts.source, status: "running" }, order: { column: "started_at", ascending: false } });
   if (running && ctx.now().getTime() - Date.parse(running.started_at) < STALE_RUN_MS) throw new AppError("A sync is already running. Try again in a few minutes.", 409, "SYNC_RUNNING");
   if (running) await ctx.store.update("sync_runs", running.id, { status: "failed", error: "Abandoned (no finish recorded)", finished_at: ctx.now().toISOString() });
@@ -63,11 +69,11 @@ export async function runBillingSync(ctx: Ctx, opts: SyncOptions): Promise<SyncR
     const issues = await ctx.store.list("billing_issues", { where: { gym_id: ctx.gym.id, source: opts.source } });
     const txnIds = issues.filter((i) => i.status === "open" && i.transaction_id).map((i) => i.transaction_id!);
     const paid = intSrc ? await intSrc.paidTransactionIds(txnIds) : new Set<string>();
-    const plan = planSync({ source: opts.source, members, issues, snapshot, paidTransactionIds: paid });
+    const plan = planSync({ source: opts.source, members, issues, snapshot, paidTransactionIds: paid, resolveKinds: opts.resolveKinds });
     if (mode === "live") await applyPlan(ctx, opts.source, plan);
-    const stats = { ...plan.stats, complete: snapshot.complete, warnings: snapshot.warnings, skipped_detail: plan.skipped.slice(0, 20), applied: mode === "live" };
+    const stats = { ...plan.stats, ...(opts.extraStats ?? {}), complete: snapshot.complete, warnings: snapshot.warnings, skipped_detail: plan.skipped.slice(0, 20), applied: mode === "live" };
     const done = await ctx.store.update("sync_runs", run.id, { status: "succeeded", stats, finished_at: ctx.now().toISOString() });
-    if (conn) await ctx.store.update("integration_connections", conn.id, { last_sync_at: ctx.now().toISOString(), last_error: snapshot.warnings[0] ?? null, status: conn.status === "disconnected" ? "pending_activation" : conn.status, updated_at: ctx.now().toISOString() });
+    if (conn) await ctx.store.update("integration_connections", conn.id, { last_sync_at: ctx.now().toISOString(), last_error: snapshot.warnings[0] ?? null, status: opts.source === "zenplanner" && mode === "live" ? "active" : conn.status === "disconnected" || conn.status === "error" ? "pending_activation" : conn.status, updated_at: ctx.now().toISOString() });
     if (opts.trigger === "manual") await audit(ctx, `billing.sync.${mode}`, "sync_runs", run.id, { source: opts.source, ...plan.stats });
     return done;
   } catch (e) {
@@ -86,8 +92,10 @@ async function applyPlan(ctx: Ctx, source: BillingSourceName, plan: SyncPlan): P
   for (const c of plan.memberCreates) {
     const m = await ctx.store.insert("members", {
       gym_id: ctx.gym.id, first_name: c.client.firstName || "(no first name)", last_name: c.client.lastName || "(no last name)",
-      email: c.client.email, phone: c.client.phone, source: "mindbody", mindbody_client_id: c.client.externalId,
+      email: c.client.email, phone: c.client.phone, source: source === "zenplanner" ? "zenplanner" : "mindbody",
+      ...(source === "zenplanner" ? { zenplanner_person_id: c.client.externalId || null } : { mindbody_client_id: c.client.externalId }),
       status: c.client.active === false ? "cancelled" : "active",
+      tags: [],
       // New members start opted in only where the source didn't say they opted out.
       email_opt_in: c.client.emailOptOut !== true, sms_opt_in: c.client.smsOptOut !== true,
       joined_on: today, created_at: now, updated_at: now,

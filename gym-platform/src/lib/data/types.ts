@@ -43,7 +43,7 @@ export interface Member {
   id: UUID; gym_id: UUID; user_id: UUID | null; family_id: UUID | null; home_location_id: UUID | null; first_name: string; last_name: string;
   email: string | null; phone: string | null; date_of_birth: string | null; status: MemberStatus; emergency_contact: string | null;
   medical_notes: string | null; pickup_notes: string | null; notes: string | null; tags: string[]; stripe_customer_id: string | null;
-  external_ref: string | null; source: "internal" | "mindbody"; mindbody_client_id: string | null; joined_on: string; last_attended_at: ISO | null; sms_opt_in: boolean; email_opt_in: boolean; created_at: ISO; updated_at: ISO;
+  external_ref: string | null; source: "internal" | "mindbody" | "zenplanner"; mindbody_client_id: string | null; zenplanner_person_id: string | null; joined_on: string; last_attended_at: ISO | null; sms_opt_in: boolean; email_opt_in: boolean; created_at: ISO; updated_at: ISO;
 }
 export interface Guardian { id: UUID; gym_id: UUID; child_member_id: UUID; guardian_member_id: UUID | null; guardian_user_id: UUID | null; full_name: string; relationship: string; email: string | null; phone: string | null; can_pickup: boolean; is_primary: boolean; created_at: ISO }
 export interface Coach {
@@ -78,10 +78,11 @@ export interface CreditLedger { id?: number; gym_id: UUID; entitlement_id: UUID;
 export interface PaymentMethod { id: UUID; gym_id: UUID; member_id: UUID; stripe_payment_method_id: string | null; brand: string | null; last4: string | null; exp_month: number | null; exp_year: number | null; is_default: boolean; source: "new" | "migrated" | "updater"; created_at: ISO }
 export interface Transaction { id: UUID; gym_id: UUID; member_id: UUID | null; coach_id: UUID | null; product_id: UUID | null; membership_id: UUID | null; description: string; subtotal_cents: number; discount_cents: number; platform_fee_cents: number; total_cents: number; refunded_cents: number; status: TxnStatus; payer_email: string | null; stripe_payment_intent_id: string | null; stripe_charge_id: string | null; transfer_group: string | null; failure_reason: string | null; attempt_count: number; next_retry_at: ISO | null; receipt_number: string | null; created_at: ISO;
   stripe_invoice_id: string | null; dispute_status: DisputeStatus | null; disputed_cents: number }
-export type BillingSourceName = "internal" | "mindbody";
+export type BillingSourceName = "internal" | "mindbody" | "zenplanner";
+export type ExternalProvider = Exclude<BillingSourceName, "internal">;
 export type BillingIssueKind = "failed_payment" | "overdue_balance" | "other";
 export type FollowupStatus = "not_contacted" | "contacted" | "promised_to_pay" | "no_response" | "resolved";
-export interface IntegrationConnection { id: UUID; gym_id: UUID; provider: "mindbody"; external_site_id: string | null; status: "disconnected" | "pending_activation" | "active" | "error"; sync_mode: "off" | "dry_run" | "live"; last_sync_at: ISO | null; last_error: string | null; update_url: string | null; created_at: ISO; updated_at: ISO }
+export interface IntegrationConnection { id: UUID; gym_id: UUID; provider: ExternalProvider; external_site_id: string | null; status: "disconnected" | "pending_activation" | "active" | "error"; sync_mode: "off" | "dry_run" | "live"; last_sync_at: ISO | null; last_error: string | null; update_url: string | null; created_at: ISO; updated_at: ISO }
 export interface SyncRun { id: UUID; gym_id: UUID; source: BillingSourceName; mode: "dry_run" | "live"; trigger: "cron" | "manual"; status: "running" | "succeeded" | "failed"; stats: Record<string, unknown>; error: string | null; started_by: UUID | null; started_at: ISO; finished_at: ISO | null; created_at: ISO }
 export interface BillingIssue {
   id: UUID; gym_id: UUID; member_id: UUID; source: BillingSourceName; external_key: string; kind: BillingIssueKind; transaction_id: UUID | null;

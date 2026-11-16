@@ -70,7 +70,7 @@ export function seedGym(b: SeedBuilder): GymSeed {
       id: b.id(), gym_id: g, user_id: null, family_id: null, home_location_id: DEMO_LOCATION_ID, first_name: first, last_name: last,
       email: `${slug(first)}.${slug(last)}@demo-mma.test`, phone: `+1555555${String(b.rng.int(1000, 9999))}`,
       date_of_birth: `${b.rng.int(1978, 2004)}-0${b.rng.int(1, 9)}-1${b.rng.int(0, 9)}`, status: "active",
-      emergency_contact: null, medical_notes: null, pickup_notes: null, notes: null, tags: [], stripe_customer_id: null, source: "internal", mindbody_client_id: null,
+      emergency_contact: null, medical_notes: null, pickup_notes: null, notes: null, tags: [], stripe_customer_id: null, source: "internal", mindbody_client_id: null, zenplanner_person_id: null,
       external_ref: b.rng.chance(0.7) ? `MB-${b.rng.int(10000, 99999)}` : null, joined_on: b.date(joinedDaysAgo),
       last_attended_at: null, sms_opt_in: true, email_opt_in: true, created_at: b.iso(joinedDaysAgo), updated_at: b.iso(joinedDaysAgo), ...opts,
     });

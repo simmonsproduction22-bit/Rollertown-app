@@ -6,7 +6,7 @@ export function defaultsFor(table: TableName): Record<string, unknown> {
   const base: Record<string, unknown> = { created_at: now };
   switch (table) {
     case "members":
-      return { ...base, updated_at: now, status: "active", tags: [], sms_opt_in: true, email_opt_in: true, joined_on: now.slice(0, 10), user_id: null, family_id: null, home_location_id: null, email: null, phone: null, date_of_birth: null, emergency_contact: null, medical_notes: null, pickup_notes: null, notes: null, stripe_customer_id: null, external_ref: null, source: "internal", mindbody_client_id: null, last_attended_at: null };
+      return { ...base, updated_at: now, status: "active", tags: [], sms_opt_in: true, email_opt_in: true, joined_on: now.slice(0, 10), user_id: null, family_id: null, home_location_id: null, email: null, phone: null, date_of_birth: null, emergency_contact: null, medical_notes: null, pickup_notes: null, notes: null, stripe_customer_id: null, external_ref: null, source: "internal", mindbody_client_id: null, zenplanner_person_id: null, last_attended_at: null };
     case "class_bookings":
       return { ...base, status: "booked", waitlist_position: null, is_trial: false, is_drop_in: false, entitlement_id: null, membership_id: null, source: "app", cancelled_at: null, fee_cents: 0 };
     case "check_ins":

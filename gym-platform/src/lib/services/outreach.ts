@@ -44,8 +44,8 @@ export async function reachability(ctx: Ctx, member: Member): Promise<Reachabili
 
 export async function templateVars(ctx: Ctx, issue: BillingIssue, member: Member): Promise<Record<TemplateVar, string>> {
   let link = `${env.appUrl}/m/pay`;
-  if (issue.source === "mindbody") {
-    const conn = await ctx.store.first("integration_connections", { where: { gym_id: ctx.gym.id, provider: "mindbody" } });
+  if (issue.source !== "internal") {
+    const conn = await ctx.store.first("integration_connections", { where: { gym_id: ctx.gym.id, provider: issue.source } });
     link = conn?.update_url ?? "";
   }
   return {
@@ -94,7 +94,7 @@ export async function sendOutreach(ctx: Ctx, input: {
   const rawSubject = input.channel === "email" ? (input.subject?.trim() || tpl.subject || `${ctx.gym.name}: your account`) : null;
   const bad = unknownVars(rawBody + " " + (rawSubject ?? ""));
   if (bad.length) throw new AppError(`Unknown placeholder: {${bad.join("}, {")}}`, 400, "BAD_TEMPLATE");
-  if (/\{\s*update_link\s*\}/i.test(rawBody) && !vars.update_link) throw new AppError("This message uses {update_link}, but no card-update link is set for Mindbody members. Add it in Settings → Integrations.", 400, "NO_LINK");
+  if (/\{\s*update_link\s*\}/i.test(rawBody) && !vars.update_link) throw new AppError("This message uses {update_link}, but no card-update link is set for members billed outside this app. Add it in Settings → Integrations.", 400, "NO_LINK");
   const body = renderTemplate(rawBody, vars);
   const subject = rawSubject ? renderTemplate(rawSubject, vars) : null;
   if (input.channel === "sms" && body.length > SMS_MAX) throw new AppError(`Text is ${body.length} characters; keep it under ${SMS_MAX}.`, 400, "TOO_LONG");
@@ -166,7 +166,7 @@ export interface IssueFilters { kind?: string; followup?: string; status?: strin
 export async function listIssues(ctx: Ctx, f: IssueFilters): Promise<IssueRow[]> {
   const where: Record<string, unknown> = { gym_id: ctx.gym.id, status: f.status === "resolved" ? "resolved" : "open" };
   if (f.kind === "failed_payment" || f.kind === "overdue_balance") where.kind = f.kind;
-  if (f.source === "internal" || f.source === "mindbody") where.source = f.source;
+  if (f.source === "internal" || f.source === "mindbody" || f.source === "zenplanner") where.source = f.source;
   if (f.followup && ["not_contacted", "contacted", "promised_to_pay", "no_response", "resolved"].includes(f.followup)) where.followup_status = f.followup;
   const issues = await ctx.store.list("billing_issues", { where: where as never, order: { column: "occurred_on", ascending: false } });
   const memberIds = [...new Set(issues.map((i) => i.member_id))];
