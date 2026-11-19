@@ -55,6 +55,24 @@ export async function followUpQueue(ctx: Ctx, opts: { who?: "mine" | "unassigned
   return items.sort((a, b) => rank[a.reason] - rank[b.reason] || a.since.localeCompare(b.since));
 }
 
+/**
+ * What the pipeline shows: everything matching a search (name, email, phone
+ * digits), otherwise all open leads plus those joined or lost in the last
+ * 30 days (`all` shows every closed one too).
+ */
+export function pipelineLeads(leads: Lead[], o: { q?: string; all?: boolean; now: Date }): { shown: Lead[]; hiddenClosed: number } {
+  const q = (o.q ?? "").trim().toLowerCase();
+  if (q) {
+    const digits = q.replace(/\D/g, "");
+    const hit = (l: Lead) => `${l.first_name} ${l.last_name ?? ""}`.toLowerCase().includes(q) || (l.email ?? "").toLowerCase().includes(q) || (digits.length >= 3 && (l.phone ?? "").replace(/\D/g, "").includes(digits));
+    return { shown: leads.filter(hit), hiddenClosed: 0 };
+  }
+  if (o.all) return { shown: leads, hiddenClosed: 0 };
+  const since = new Date(o.now.getTime() - 30 * 86_400_000).toISOString();
+  const shown = leads.filter((l) => isOpenLead(l) || l.stage_changed_at >= since);
+  return { shown, hiddenClosed: leads.length - shown.length };
+}
+
 export interface StaffOption { userId: string; name: string }
 
 /**

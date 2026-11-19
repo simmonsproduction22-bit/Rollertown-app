@@ -25,6 +25,9 @@ webhook requests in demo mode.
   check-in (likely a no-show: reschedule them), brand new and never
   contacted, then follow-ups due. A lead leaves the list once someone logs
   contact.
+- **Lead pipeline:** open leads by stage, plus those joined or lost in the
+  last 30 days ("Show all" for older ones). Search by name, email or part of
+  the phone number.
 - **Lead page** (`/app/leads/<id>`): contact details, stage (lost needs a
   reason), next follow-up date, log a call or note, send a text, and the full
   history of calls, texts and notes.

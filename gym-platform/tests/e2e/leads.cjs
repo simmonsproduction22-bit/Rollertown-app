@@ -148,6 +148,14 @@ const post = async (path, form) => { const r = await fetch(B + path, { method: '
   out.replyKept = await owner.inputValue('input[name=reply_3_body]');
   await owner.fill('input[name=reply_3_body]', 'Hi {first_name}, park around back.');
   out.replySaved = await act(owner, '#saved-replies button');
+  // Pipeline search.
+  await owner.goto(B + '/app/messages?tab=leads');
+  out.pipelineOlderNote = await owner.locator('text=Joined and lost show the last 30 days').count();
+  await owner.fill('input[name=q]', '555-6100');
+  await owner.click('button:has-text("Search")');
+  await owner.waitForSelector('[data-search-count]');
+  out.pipelineSearch = await owner.locator('[data-search-count]').textContent();
+  out.pipelineHit = await owner.locator('section li:has-text("Jamie")').count();
   console.log(JSON.stringify(out, null, 2));
   await b.close();
 })().catch((e) => { console.error(e); process.exit(1); });

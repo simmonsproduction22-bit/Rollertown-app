@@ -285,3 +285,22 @@ describe("lead assignment", () => {
     expect((await base.store.get("leads", lead.id))?.assigned_user_id).toBe(DEMO_USERS.front_desk.id);
   });
 });
+
+describe("pipeline", () => {
+  it("search finds by name, email or phone digits; closed leads older than 30 days are tucked away", async () => {
+    const { pipelineLeads } = await import("@/lib/services/leads");
+    const ctx = await makeCtx();
+    const a = await createLead(ctx, { firstName: "Mara", lastName: "Oyelaran", email: "mara@example.com", phone: "(555) 404-1212", source: "manual" }, { trigger: null });
+    const old = await ctx.store.update("leads", (await createLead(ctx, { firstName: "Olde", email: "olde@example.com", source: "manual" }, { trigger: null })).id, { stage: "lost", lost_reason: "Price", stage_changed_at: new Date(NOW.getTime() - 60 * 86_400_000).toISOString() });
+    const leads = await ctx.store.list("leads", { where: { gym_id: ctx.gym.id } });
+    const ids = (r: { shown: { id: string }[] }) => r.shown.map((l) => l.id);
+    for (const q of ["oyel", "MARA@", "404-12", "4041212"]) expect(ids(pipelineLeads(leads, { q, now: NOW }))).toEqual([a.id]);
+    expect(ids(pipelineLeads(leads, { q: "55", now: NOW }))).not.toContain(a.id); // too few digits to mean a phone
+    const def = pipelineLeads(leads, { now: NOW });
+    expect(ids(def)).toContain(a.id);
+    expect(ids(def)).not.toContain(old.id);
+    expect(def.hiddenClosed).toBeGreaterThanOrEqual(1);
+    expect(ids(pipelineLeads(leads, { all: true, now: NOW }))).toContain(old.id);
+    expect(ids(pipelineLeads(leads, { q: "olde", now: NOW }))).toEqual([old.id]);
+  });
+});

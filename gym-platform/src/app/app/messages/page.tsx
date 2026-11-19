@@ -15,7 +15,7 @@ import { KeepInputForm } from "@/components/keep-input-form";
 import { env } from "@/lib/env";
 import { CALL_OUTCOME_LABEL, openMissedCalls, voicemailLength } from "@/lib/services/calls";
 import { textBlockedReason } from "@/lib/services/comms";
-import { followUpQueue, leadReport, STAGE_LABEL, type FollowUpReason } from "@/lib/services/leads";
+import { followUpQueue, leadReport, pipelineLeads, STAGE_LABEL, type FollowUpReason } from "@/lib/services/leads";
 import type { Ctx } from "@/lib/services/context";
 
 export const metadata = { title: "Messages & leads" };
@@ -52,7 +52,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: SP 
       {tab === "inbox" && <Inbox ctx={ctx} role={s.role} coachId={s.coachId ?? null} threadId={one(sp.thread)} />}
       {tab === "followup" && desk && <FollowUp ctx={ctx} queue={shown ?? queue} who={who} />}
       {tab === "calls" && desk && <Calls ctx={ctx} open={openCalls} canSettings={can(s.role, "settings.manage")} />}
-      {tab === "leads" && !coachOnly && <Leads ctx={ctx} desk={desk} />}
+      {tab === "leads" && !coachOnly && <Leads ctx={ctx} desk={desk} q={one(sp.q)} all={one(sp.all) === "1"} />}
       {tab === "results" && desk && <Results ctx={ctx} days={[30, 90, 365].includes(Number(one(sp.days))) ? Number(one(sp.days)) : 30} />}
       {tab === "automations" && !coachOnly && <Automations ctx={ctx} edit={one(sp.edit)} canEdit={can(s.role, "settings.manage")} />}
     </>
@@ -258,12 +258,21 @@ async function Calls({ ctx, open, canSettings }: { ctx: Ctx; open: CallEvent[]; 
   );
 }
 
-async function Leads({ ctx, desk }: { ctx: Ctx; desk: boolean }) {
+async function Leads({ ctx, desk, q, all }: { ctx: Ctx; desk: boolean; q?: string; all: boolean }) {
   const tz = ctx.gym.timezone;
-  const leads = await ctx.store.list("leads", { where: { gym_id: ctx.gym.id }, order: { column: "created_at", ascending: false } });
+  const everyone = await ctx.store.list("leads", { where: { gym_id: ctx.gym.id }, order: { column: "created_at", ascending: false } });
+  const { shown: leads, hiddenClosed } = pipelineLeads(everyone, { q, all, now: ctx.now() });
   const now = ctx.now().toISOString();
   return (
     <>
+      <form className="mb-4 flex flex-wrap items-end gap-2" role="search">
+        <input type="hidden" name="tab" value="leads" />
+        <label className="block min-w-0 flex-1 sm:max-w-sm"><span className="label">Find a lead</span><input name="q" defaultValue={q ?? ""} placeholder="Name, email or phone" className="input" /></label>
+        <button className="min-h-11 rounded-lg border border-line px-4 text-sm font-semibold">Search</button>
+        {q && <Link href="/app/messages?tab=leads" className="py-2 text-sm underline">Clear</Link>}
+      </form>
+      {q && <p className="mb-3 text-sm text-muted" data-search-count>{leads.length} lead{leads.length === 1 ? "" : "s"} match &ldquo;{q}&rdquo;.</p>}
+      {!q && hiddenClosed > 0 && <p className="mb-3 text-sm text-muted">Joined and lost show the last 30 days. <Link href="/app/messages?tab=leads&all=1" className="underline">Show all {hiddenClosed} older</Link></p>}
       <div className="grid gap-3 overflow-x-auto md:grid-cols-3 xl:grid-cols-6">
         {STAGES.map((st) => (
           <section key={st} aria-label={STAGE_LABEL[st]} className="min-w-52 rounded-xl border border-line bg-surface p-3">
