@@ -44,6 +44,32 @@ export async function addLeadActivity(ctx: Ctx, leadId: string, kind: LeadActivi
  * Families share a phone and email (a parent signing up two kids), so when
  * both first names are known and differ it's a different person.
  */
+/** Lost reason for spam / wrong-number callers: they never come back as leads. */
+export const SPAM_REASON = "Wrong number / spam";
+
+/** A lost lead worth bringing back when they get in touch: not spam, not merged into another lead. */
+export const canReopen = (l: Lead) => l.stage === "lost" && l.lost_reason !== SPAM_REASON && !l.merged_into_id;
+
+/**
+ * Someone marked lost called or texted again: reopen their lead (as
+ * "contacted", since we've talked before) so it's back on the To do list with
+ * its history, instead of starting a new one. No sequence restarts.
+ */
+export async function reopenLostLead(ctx: Ctx, lead: Lead, why: string): Promise<Lead> {
+  if (!canReopen(lead)) return lead;
+  const now = ctx.now().toISOString();
+  const updated = await ctx.store.update("leads", lead.id, { stage: "contacted", lost_reason: null, stage_changed_at: now, next_follow_up_at: now });
+  await addLeadActivity(ctx, lead.id, "stage", { outcome: "contacted", body: `Reopened: ${why} (was lost${lead.lost_reason ? `: ${lead.lost_reason}` : ""}).` });
+  return updated;
+}
+
+/** The most recent lost lead with this phone that can be reopened. */
+export async function findLostLead(ctx: Ctx, phone: string): Promise<Lead | null> {
+  return (await ctx.store.list("leads", { where: { gym_id: ctx.gym.id, stage: "lost" } }))
+    .filter((l) => canReopen(l) && samePhone(l.phone, phone))
+    .sort((a, b) => b.stage_changed_at.localeCompare(a.stage_changed_at))[0] ?? null;
+}
+
 export async function findOpenLead(ctx: Ctx, who: { phone?: string | null; email?: string | null; firstName?: string | null }): Promise<Lead | null> {
   const email = who.email?.trim().toLowerCase() || null;
   if (!who.phone && !email) return null;
@@ -270,8 +296,10 @@ export async function receiveSms(ctx: Ctx, fromRaw: string, rawBody: string, met
   let thread = allThreads.filter((t) => samePhone(t.contact_phone, from)).sort((a, b) => (a.last_message_at < b.last_message_at ? 1 : -1))[0];
   if (!thread) {
     const openLead = myLeads.filter(isOpenLead).sort((a, b) => (a.created_at < b.created_at ? 1 : -1))[0];
+    const lostLead = !openLead && !myMembers[0] ? await findLostLead(ctx, from) : null;
     if (myMembers[0]) thread = await threadFor(ctx, { memberId: myMembers[0].id });
     else if (openLead) thread = await threadFor(ctx, { leadId: openLead.id });
+    else if (lostLead) thread = await threadFor(ctx, { leadId: lostLead.id });
     else {
       // Someone new texted the gym: a lead. No automated sequence; a person replies.
       const lead = await createLead(ctx, { firstName: "Unknown", phone: from, source: "sms" }, { trigger: null, optedOut: stop });
@@ -290,7 +318,8 @@ export async function receiveSms(ctx: Ctx, fromRaw: string, rawBody: string, met
   } else if (thread.lead_id) {
     const n = await stopLeadAutomations(ctx, thread.lead_id, "Replied; a person takes over");
     const lead = await ctx.store.get("leads", thread.lead_id);
-    if (lead && isOpenLead(lead)) await ctx.store.update("leads", lead.id, { next_follow_up_at: ctx.now().toISOString() });
+    if (lead && canReopen(lead)) await reopenLostLead(ctx, lead, "they texted the gym");
+    else if (lead && isOpenLead(lead)) await ctx.store.update("leads", lead.id, { next_follow_up_at: ctx.now().toISOString() });
     await addLeadActivity(ctx, thread.lead_id, "reply", { body: body.slice(0, 500), outcome: n ? "sequence stopped" : null });
   }
 

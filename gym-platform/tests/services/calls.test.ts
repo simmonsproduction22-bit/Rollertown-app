@@ -16,7 +16,7 @@ import { onDialFinished, onIncomingCall, onVoicemail } from "@/lib/integrations/
 import { twimlSayAndHangUp } from "@/lib/integrations/twilio/twiml";
 import { twilioSignature, verifyTwilioRequest } from "@/lib/integrations/twilio/webhook";
 import { logCallback, logMissedCall, openMissedCalls, recordCall } from "@/lib/services/calls";
-import { receiveSms } from "@/lib/services/comms";
+import { createLead, receiveSms } from "@/lib/services/comms";
 import type { Ctx } from "@/lib/services/context";
 import { makeCtx, NOW } from "./helpers";
 
@@ -243,6 +243,39 @@ describe("voicemail", () => {
     const plain = await gymCtx();
     await recordCall(at(plain, 13), { provider: "twilio", callSid: "CAnight2", from: "+15553330203", outcome: "missed" });
     expect(sent.sms[2].body).toContain("Sorry we missed your call");
+  });
+});
+
+describe("lost leads getting back in touch", () => {
+  it("a lost lead who calls or texts again is reopened, not duplicated; spam stays closed", async () => {
+    envState.send = true;
+    const ctx = await gymCtx();
+    const lead = await createLead(ctx, { firstName: "Lou", lastName: "Grant", phone: "(555) 300-6001", source: "web_form" }, { trigger: null });
+    await ctx.store.update("leads", lead.id, { stage: "lost", lost_reason: "Too expensive", next_follow_up_at: null });
+    await recordCall(at(ctx, 48), { provider: "twilio", callSid: "CAlost1", from: "+15553006001", outcome: "missed" });
+    expect(await ctx.store.list("leads", { where: { phone: "+15553006001" } })).toHaveLength(1);
+    expect(await ctx.store.get("leads", lead.id)).toMatchObject({ stage: "contacted", lost_reason: null });
+    expect((await ctx.store.list("lead_activities", { where: { lead_id: lead.id, kind: "stage" } })).some((a) => /Reopened: they called again \(was lost: Too expensive\)/.test(a.body ?? ""))).toBe(true);
+    // The text-back uses their name.
+    expect(sent.sms.at(-1)?.body).toBeTruthy();
+
+    // Lost again; then they text the gym.
+    await ctx.store.update("leads", lead.id, { stage: "lost", lost_reason: "No reply" });
+    await receiveSms(at(ctx, 96), "+15553006001", "Hey is the kids class still on Saturdays?");
+    expect(await ctx.store.list("leads", { where: { phone: "+15553006001" } })).toHaveLength(1);
+    expect((await ctx.store.get("leads", lead.id))?.stage).toBe("contacted");
+
+    // STOP from a lost lead doesn't reopen it.
+    await ctx.store.update("leads", lead.id, { stage: "lost", lost_reason: "No reply" });
+    await receiveSms(at(ctx, 100), "+15553006001", "STOP");
+    expect((await ctx.store.get("leads", lead.id))?.stage).toBe("lost");
+
+    // Spam-marked numbers stay closed.
+    const spam = await createLead(ctx, { firstName: "Unknown", phone: "(555) 300-6002", source: "missed_call" }, { trigger: null });
+    await ctx.store.update("leads", spam.id, { stage: "lost", lost_reason: "Wrong number / spam" });
+    await recordCall(at(ctx, 5), { provider: "twilio", callSid: "CAspam9", from: "+15553006002", outcome: "missed" });
+    expect((await ctx.store.get("leads", spam.id))?.stage).toBe("lost");
+    expect(await ctx.store.list("leads", { where: { phone: "+15553006002" } })).toHaveLength(1);
   });
 });
 

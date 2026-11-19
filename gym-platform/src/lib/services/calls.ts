@@ -18,7 +18,7 @@ import { env } from "@/lib/env";
 import { sendSms } from "@/lib/messaging/sms";
 import { gymSmsFrom, smsStatusCallback } from "./sms-from";
 import { AppError } from "@/lib/result";
-import { addLeadActivity, createLead, findOpenLead, isOpenLead, moveLead, recordLeadContact, startAutomations, textBlockedReason, threadFor } from "./comms";
+import { SPAM_REASON, addLeadActivity, createLead, findLostLead, findOpenLead, isOpenLead, reopenLostLead, moveLead, recordLeadContact, startAutomations, textBlockedReason, threadFor } from "./comms";
 import { audit, mustGet, type Ctx } from "./context";
 import { alertStaff } from "./staff-alerts";
 
@@ -60,6 +60,11 @@ export async function recordCall(ctx: Ctx, input: RecordCallInput): Promise<Call
 
   if (knownSpam) {
     return ctx.store.insert("call_events", { ...base, lead_id: null, thread_id: null, text_back_status: "skipped", text_back_note: "This number was marked as spam.", followup_status: "not_needed", callback_attempts: 0, last_outcome: "spam", handled_by: null, handled_by_label: null, handled_at: null });
+  }
+  // Someone we'd marked lost is calling again: bring their lead back rather than start a new one.
+  if (!member && !lead && from) {
+    const lost = await findLostLead(ctx, from);
+    if (lost) lead = await reopenLostLead(ctx, lost, "they called again");
   }
   // A missed call from someone we don't know is a lead (no welcome sequence: the text-back is the first touch).
   let createdLead = false;
@@ -135,7 +140,7 @@ async function textBack(ctx: Ctx, a: { from: string | null; threadId: string | n
 
 // --- Call-backs ---------------------------------------------------------------
 /** Matches the lost reason in the pipeline. */
-export const SPAM_REASON = "Wrong number / spam";
+export { SPAM_REASON } from "./comms";
 export const CALL_OUTCOME_LABEL: Record<CallOutcome, string> = {
   reached: "Reached them", no_answer: "No answer", voicemail: "Left a voicemail", texted: "Texted them", not_needed: "No call-back needed", spam: "Spam / wrong number",
 };

@@ -18,6 +18,10 @@ webhook requests in demo mode.
   texted, no call-back needed, or spam / wrong number. "No answer" and
   "voicemail" keep it on the list. "Spam" closes the lead it created, and later
   calls from that number are recorded but get no lead, text or alert.
+- **Lost leads who get back in touch:** a lead marked lost (not spam, not a
+  merged duplicate) who calls or texts again is reopened as Contacted, with
+  a note in its history, and is back on the To do list. No new lead is made
+  and no sequence restarts. STOP doesn't reopen anything.
 - **No phone integration?** Use "Log a missed call" to enter calls seen on the
   desk phone. Everything else works the same.
 - **To do list:** open leads that need a person now, most urgent first: they
