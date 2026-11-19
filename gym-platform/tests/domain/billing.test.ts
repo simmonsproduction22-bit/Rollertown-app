@@ -100,6 +100,10 @@ describe("sync planning", () => {
     expect(p.issueUpdates[0].reopen).toBe(true);
     expect(p.stats.issues_reopened).toBe(1);
   });
+  it("Mindbody stays the truth: an issue staff marked paid here reopens if Mindbody still shows it owed", () => {
+    const p = planSync({ source: "mindbody", members: [member("m1", { mindbody_client_id: "c1" })], issues: [issue("i1", "failed:t1", { status: "resolved", resolved_reason: "paid", resolved_by: "u1" })], snapshot: snap([rec(client("c1"), [fp("t1", 15000)])]) });
+    expect(p.issueUpdates[0]).toMatchObject({ issueId: "i1", reopen: true });
+  });
   it("internal source: a failed charge that was later paid resolves as paid", () => {
     const p = planSync({ source: "internal", members: [member("m1")], issues: [issue("i1", "failed:t1", { transaction_id: "t1" })], snapshot: snap([]), paidTransactionIds: new Set(["t1"]) });
     expect(p.issueResolves).toEqual([{ issueId: "i1", reason: "paid" }]);

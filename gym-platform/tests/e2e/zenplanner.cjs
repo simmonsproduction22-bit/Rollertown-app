@@ -34,6 +34,24 @@ const act = async (p, sel) => {
   await p.goto(B + '/app/payments?tab=failed&source=zenplanner');
   out.zpRowsAfterImport = await p.locator('tbody tr:has-text("Zen Planner")').count();
   out.names = await p.locator('tbody tr td:first-child a').allTextContents();
+
+  // Recording a payment here doesn't change Zen Planner: the page says so, and a re-import keeps Zen Planner's amount.
+  await p.locator('tbody tr:has-text("Zen Planner") a:has-text("Contact")').first().click();
+  await p.waitForLoadState('networkidle');
+  const issueUrl = p.url().split('?')[0];
+  out.owedBefore = await p.locator('dt:has-text("Owed") + dd').textContent();
+  out.mismatchBefore = await p.locator('[data-source-mismatch]').count();
+  await p.fill('[data-record-payment] input[name=amount]', '10');
+  await p.selectOption('[data-record-payment] select[name=via]', 'cash');
+  out.partPayment = await act(p, '[data-record-payment] button');
+  out.mismatchAfterPayment = await p.locator('[data-source-mismatch]').count();
+  await p.goto(B + '/app/settings?tab=integrations#zenplanner');
+  await p.setInputFiles('#zenplanner input[name=file]', FILE);
+  out.reimport = await act(p, '#zenplanner button[value=import]');
+  await p.goto(issueUrl);
+  out.owedAfterReimport = await p.locator('dt:has-text("Owed") + dd').textContent();
+  out.mismatchAfterReimport = await p.locator('[data-source-mismatch]').count();
+  await p.screenshot({ path: 'docs/screenshots/billing-issue-zenplanner-paid.png', fullPage: true });
   console.log(JSON.stringify(out, null, 2));
   await b.close();
 })().catch((e) => { console.error(e); process.exit(1); });

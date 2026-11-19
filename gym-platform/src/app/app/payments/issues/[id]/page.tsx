@@ -51,6 +51,16 @@ export default async function IssuePage({ params, searchParams }: { params: Prom
       {!env.outreachSendEnabled && (
         <div className="mb-4 rounded-lg border border-warn/40 bg-warn/10 p-3 text-sm">Sending is turned off on this server. Messages are recorded as <b>not sent</b> and nobody is contacted. An admin turns it on with <code>OUTREACH_SEND_ENABLED=true</code>.</div>
       )}
+      {external && issue.status === "open" && recovered.netCents > 0 && (
+        <div className="mb-4 rounded-lg border border-warn/40 bg-warn/10 p-3 text-sm" data-source-mismatch>
+          You recorded <b>{money(recovered.netCents)}</b> from this member here. {sourceName} is what bills them, and each {issue.source === "zenplanner" ? "import" : "sync"} sets the amount owed to what {sourceName} shows (last checked {dateFmt(issue.last_seen_at, tz, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}). If they paid here, record it in {sourceName} too. Check {sourceName} before collecting again.
+        </div>
+      )}
+      {external && issue.status === "resolved" && issue.resolved_reason === "paid" && issue.resolved_by && (
+        <div className="mb-4 rounded-lg border border-line p-3 text-sm text-muted" data-record-at-source>
+          Paid here. Make sure the payment is also recorded in {sourceName}; if it isn&apos;t, the next sync will open this again.
+        </div>
+      )}
       <div className="grid gap-4 lg:grid-cols-3">
         <Card title="Billing">
           <dl className="grid grid-cols-2 gap-y-2 text-sm">
