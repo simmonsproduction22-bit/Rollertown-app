@@ -156,4 +156,22 @@ describe("call-backs", () => {
     const answered = await recordCall(ctx, { provider: "twilio", callSid: "CAans", from: "+15553330030", outcome: "answered" });
     await expect(logCallback(ctx, { callId: answered.id, outcome: "reached" })).rejects.toThrow(/Only missed calls/);
   });
+
+  it("spam closes the lead the call created, and later calls from that number are quiet", async () => {
+    envState.send = true;
+    const ctx = await gymCtx();
+    await onIncomingCall(ctx, call("+15553330040"));
+    const [first] = await ctx.store.list("call_events", { where: { from_phone: "+15553330040" } });
+    expect(sent.sms).toHaveLength(1);
+    await logCallback(ctx, { callId: first.id, outcome: "spam" });
+    const lead = (await ctx.store.get("leads", first.lead_id!))!;
+    expect(lead).toMatchObject({ stage: "lost", lost_reason: "Wrong number / spam" });
+    expect((await openMissedCalls(ctx)).some((c) => c.id === first.id)).toBe(false);
+    // Calls again two days later: recorded, but no new lead, no text, nothing to return.
+    await onIncomingCall(at(ctx, 48), call("+15553330040"));
+    const again = (await ctx.store.list("call_events", { where: { from_phone: "+15553330040" } })).find((c) => c.id !== first.id)!;
+    expect(again).toMatchObject({ lead_id: null, text_back_status: "skipped", followup_status: "not_needed" });
+    expect(sent.sms).toHaveLength(1);
+    expect(await ctx.store.count("leads", { where: { phone: "+15553330040" } })).toBe(1);
+  });
 });

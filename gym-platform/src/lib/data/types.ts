@@ -183,7 +183,7 @@ export interface Tables {
 export type TableName = keyof Tables;
 
 export type CallFollowup = "open" | "attempted" | "done" | "not_needed";
-export type CallOutcome = "reached" | "no_answer" | "voicemail" | "texted" | "not_needed";
+export type CallOutcome = "reached" | "no_answer" | "voicemail" | "texted" | "not_needed" | "spam";
 export interface CallEvent {
   id: UUID; gym_id: UUID; provider: "twilio" | "manual"; provider_call_sid: string | null; from_phone: string | null; to_phone: string | null;
   outcome: "missed" | "answered"; dial_status: string | null; lead_id: UUID | null; member_id: UUID | null; thread_id: UUID | null;

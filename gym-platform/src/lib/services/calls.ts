@@ -17,7 +17,7 @@ import { missedCallSettings } from "@/lib/domain/settings";
 import { env } from "@/lib/env";
 import { sendSms } from "@/lib/messaging/sms";
 import { AppError } from "@/lib/result";
-import { addLeadActivity, createLead, findOpenLead, recordLeadContact, startAutomations, textBlockedReason, threadFor } from "./comms";
+import { addLeadActivity, createLead, findOpenLead, isOpenLead, moveLead, recordLeadContact, startAutomations, textBlockedReason, threadFor } from "./comms";
 import { audit, mustGet, type Ctx } from "./context";
 import { alertStaff } from "./staff-alerts";
 
@@ -47,6 +47,7 @@ export async function recordCall(ctx: Ctx, input: RecordCallInput): Promise<Call
   const [members] = await Promise.all([ctx.store.list("members", { where: { gym_id: ctx.gym.id } })]);
   const member = from ? members.find((m) => samePhone(m.phone, from)) ?? null : null;
   let lead: Lead | null = !member && from ? await findOpenLead(ctx, { phone: from }) : null;
+  const knownSpam = !member && !lead && from ? (await ctx.store.list("leads", { where: { gym_id: ctx.gym.id, phone: from } })).some((l) => l.stage === "lost" && l.lost_reason === SPAM_REASON) : false;
 
   const base = {
     gym_id: ctx.gym.id, provider: input.provider, provider_call_sid: sid, from_phone: from, to_phone: normalizePhone(input.to) ?? input.to ?? null,
@@ -56,6 +57,9 @@ export async function recordCall(ctx: Ctx, input: RecordCallInput): Promise<Call
     return ctx.store.insert("call_events", { ...base, lead_id: lead?.id ?? null, thread_id: null, text_back_status: "none", text_back_note: null, followup_status: "not_needed", callback_attempts: 0, last_outcome: null, handled_by: null, handled_by_label: null, handled_at: null });
   }
 
+  if (knownSpam) {
+    return ctx.store.insert("call_events", { ...base, lead_id: null, thread_id: null, text_back_status: "skipped", text_back_note: "This number was marked as spam.", followup_status: "not_needed", callback_attempts: 0, last_outcome: "spam", handled_by: null, handled_by_label: null, handled_at: null });
+  }
   // A missed call from someone we don't know is a lead (no welcome sequence: the text-back is the first touch).
   let createdLead = false;
   if (!member && !lead && from) {
@@ -105,13 +109,15 @@ async function textBack(ctx: Ctx, a: { from: string | null; threadId: string | n
 }
 
 // --- Call-backs ---------------------------------------------------------------
+/** Matches the lost reason in the pipeline. */
+export const SPAM_REASON = "Wrong number / spam";
 export const CALL_OUTCOME_LABEL: Record<CallOutcome, string> = {
-  reached: "Reached them", no_answer: "No answer", voicemail: "Left a voicemail", texted: "Texted them", not_needed: "No call-back needed",
+  reached: "Reached them", no_answer: "No answer", voicemail: "Left a voicemail", texted: "Texted them", not_needed: "No call-back needed", spam: "Spam / wrong number",
 };
 
 const callbackSchema = z.object({
   callId: z.string().uuid(),
-  outcome: z.enum(["reached", "no_answer", "voicemail", "texted", "not_needed"]),
+  outcome: z.enum(["reached", "no_answer", "voicemail", "texted", "not_needed", "spam"]),
   notes: z.string().trim().max(1000).optional(),
 });
 
@@ -120,13 +126,18 @@ export async function logCallback(ctx: Ctx, input: z.input<typeof callbackSchema
   const a = callbackSchema.parse(input);
   const call = await mustGet(ctx, "call_events", a.callId);
   if (call.outcome !== "missed") throw new AppError("Only missed calls need a call-back.", 400, "NOT_MISSED");
-  const followup = a.outcome === "reached" ? "done" : a.outcome === "not_needed" ? "not_needed" : "attempted";
+  const followup = a.outcome === "reached" ? "done" : a.outcome === "not_needed" || a.outcome === "spam" ? "not_needed" : "attempted";
   const notes = a.notes ? [call.notes, a.notes].filter(Boolean).join("\n") : call.notes;
   const updated = await ctx.store.update("call_events", call.id, {
-    followup_status: followup, last_outcome: a.outcome, callback_attempts: call.callback_attempts + (a.outcome === "not_needed" ? 0 : 1),
+    followup_status: followup, last_outcome: a.outcome, callback_attempts: call.callback_attempts + (a.outcome === "not_needed" || a.outcome === "spam" ? 0 : 1),
     handled_by: ctx.actor.userId, handled_by_label: ctx.actor.label, handled_at: ctx.now().toISOString(), notes,
   });
-  if (call.lead_id && a.outcome !== "not_needed") {
+  if (call.lead_id && a.outcome === "spam") {
+    // A lead that only exists because of this call is closed as spam, so it leaves the to-do list and pipeline.
+    // Calls from that number afterwards are recorded but not texted back or alerted.
+    const lead = await ctx.store.get("leads", call.lead_id);
+    if (lead && isOpenLead(lead) && lead.source === "missed_call") await moveLead(ctx, { leadId: lead.id, stage: "lost", lostReason: SPAM_REASON });
+  } else if (call.lead_id && a.outcome !== "not_needed") {
     const lead = await ctx.store.get("leads", call.lead_id);
     if (lead) await recordLeadContact(ctx, lead.id, a.outcome === "texted" ? "text" : "call", { outcome: a.outcome, body: a.notes ?? null, nextFollowUpAt: followup === "done" ? null : undefined });
   }

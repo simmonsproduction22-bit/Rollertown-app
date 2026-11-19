@@ -39,7 +39,7 @@ create table public.call_events (
   text_back_note   text,
   followup_status  text not null default 'open' check (followup_status in ('open','attempted','done','not_needed')),
   callback_attempts int not null default 0 check (callback_attempts >= 0),
-  last_outcome     text check (last_outcome is null or last_outcome in ('reached','no_answer','voicemail','texted','not_needed')),
+  last_outcome     text check (last_outcome is null or last_outcome in ('reached','no_answer','voicemail','texted','not_needed','spam')),
   handled_by       uuid,
   handled_by_label text,
   handled_at       timestamptz,
