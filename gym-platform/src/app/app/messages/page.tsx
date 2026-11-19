@@ -103,8 +103,9 @@ async function Inbox({ ctx, role, coachId, threadId }: { ctx: Ctx; role: string;
   );
 }
 
-function contactLine(l: Lead) {
-  return [formatPhone(l.phone), l.email].filter(Boolean).join(" · ") || "No contact info";
+/** Tap to call from a phone. */
+function Tel({ phone, className }: { phone: string | null; className?: string }) {
+  return phone ? <a href={`tel:${phone}`} className={cx("underline decoration-dotted", className)}>{formatPhone(phone)}</a> : null;
 }
 
 async function FollowUp({ ctx, queue }: { ctx: Ctx; queue: Awaited<ReturnType<typeof followUpQueue>> }) {
@@ -114,11 +115,11 @@ async function FollowUp({ ctx, queue }: { ctx: Ctx; queue: Awaited<ReturnType<ty
       <Table head={["Lead", "Why", "Waiting", "Stage", "Contact", "Tries"]} empty={queue.length ? undefined : "Nothing waiting. Nice."}>
         {queue.map(({ lead, reason, since }) => (
           <tr key={lead.id}>
-            <td className="td"><Link className="font-medium underline" href={`/app/leads/${lead.id}`}>{leadDisplayName(lead)}</Link><div className="text-xs text-muted">{lead.interest ?? lead.source.replace(/_/g, " ")}</div></td>
+            <td className="td"><Link className="font-medium underline" href={`/app/leads/${lead.id}`}>{leadDisplayName(lead)}</Link>{lead.phone && lead.first_name !== "Unknown" && <div className="text-sm"><Tel phone={lead.phone} /></div>}<div className="text-xs text-muted">{lead.interest ?? lead.source.replace(/_/g, " ")}</div></td>
             <td className="td"><Badge tone={REASON[reason].tone}>{REASON[reason].label}</Badge></td>
             <td className="td whitespace-nowrap text-sm">{ago(since, ctx.now())}</td>
             <td className="td text-sm">{STAGE_LABEL[lead.stage]}</td>
-            <td className="td text-xs">{contactLine(lead)}{lead.sms_opt_out && <div><Badge tone="bad">no texts (STOP)</Badge></div>}</td>
+            <td className="td text-xs">{lead.email ?? (lead.phone ? "" : "No contact info")}{lead.sms_opt_out && <div><Badge tone="bad">no texts (STOP)</Badge></div>}</td>
             <td className="td text-sm tabular-nums">{lead.contact_attempts}</td>
           </tr>
         ))}
@@ -152,7 +153,7 @@ async function Calls({ ctx, open, canSettings }: { ctx: Ctx; open: CallEvent[]; 
         <Table head={["Caller", "Called", "Text-back", "Call-backs", "Log what happened"]} empty={open.length ? undefined : "Every missed call has been handled."}>
           {open.map((c) => (
             <tr key={c.id}>
-              <td className="td">{who(c)}<div className="text-xs text-muted">{formatPhone(c.from_phone)}</div>{c.notes && <div className="mt-1 whitespace-pre-line text-xs">{c.notes}</div>}</td>
+              <td className="td">{who(c)}<div className="text-sm"><Tel phone={c.from_phone} /></div>{c.notes && <div className="mt-1 whitespace-pre-line text-xs">{c.notes}</div>}</td>
               <td className="td whitespace-nowrap text-sm">{when(c.created_at)}<div className="text-xs text-muted">{ago(c.created_at, ctx.now())}{c.provider === "manual" ? " · logged by hand" : ""}</div></td>
               <td className="td"><Badge tone={TB[c.text_back_status].tone}>{TB[c.text_back_status].label}</Badge>{c.text_back_note && <div className="mt-1 max-w-56 text-xs text-muted">{c.text_back_note}</div>}{c.thread_id && <div><Link className="text-xs underline" href={`/app/messages?thread=${c.thread_id}`}>Conversation</Link></div>}</td>
               <td className="td text-sm">{c.callback_attempts ? <>{c.callback_attempts} · {CALL_OUTCOME_LABEL[c.last_outcome!]}<div className="text-xs text-muted">{c.handled_by_label} {c.handled_at ? ago(c.handled_at, ctx.now()) : ""}</div></> : <span className="text-muted">none yet</span>}</td>
@@ -252,7 +253,7 @@ async function Leads({ ctx, desk }: { ctx: Ctx; desk: boolean }) {
                   {l.next_follow_up_at && l.next_follow_up_at <= now && ["new", "contacted", "trial_booked", "trial_done"].includes(l.stage) && <Badge tone="warn">due</Badge>}
                 </div>
                 <div className="text-xs text-muted">{l.interest ?? "-"} · {l.source.replace(/_/g, " ")} · {dateFmt(l.created_at, tz)}</div>
-                <div className="mt-1 break-all text-xs">{contactLine(l)}</div>
+                <div className="mt-1 break-all text-xs">{l.phone && <Tel phone={l.phone} />}{l.phone && l.email ? " · " : ""}{l.email}{!l.phone && !l.email && "No contact info"}</div>
                 {l.sms_opt_out && <div className="mt-1"><Badge tone="bad">no texts (STOP)</Badge></div>}
                 {l.stage === "lost" && l.lost_reason && <div className="mt-1 text-xs text-muted">Lost: {l.lost_reason}</div>}
                 {desk && l.stage !== "lost" && l.stage !== "joined" && (
