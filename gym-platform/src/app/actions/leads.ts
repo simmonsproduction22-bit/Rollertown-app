@@ -1,7 +1,7 @@
 "use server";
 import { redirect } from "next/navigation";
 import { authorize } from "@/lib/auth/session";
-import { ctxFor, runAction, withParam } from "@/lib/ctx";
+import { ctxFor, runAction, runFormAction, withParam, type FormState } from "@/lib/ctx";
 import type { CallOutcome, LeadStage } from "@/lib/data/types";
 import { normalizePhone } from "@/lib/domain/contact-rules";
 import { missedCallSettings, settingsSchema } from "@/lib/domain/settings";
@@ -33,8 +33,8 @@ export async function callbackAction(f: FormData) {
 }
 
 const PLACEHOLDERS = ["gym_name", "first_name"];
-export async function missedCallSettingsAction(f: FormData) {
-  await runAction("settings.manage", back(f, "/app/messages?tab=calls"), async (ctx) => {
+export async function missedCallSettingsAction(_prev: FormState, f: FormData): Promise<FormState> {
+  return runFormAction("settings.manage", back(f, "/app/messages?tab=calls"), async (ctx) => {
     const text = s(f, "text_back");
     const unknown = [...text.matchAll(/\{\s*([a-z_]+)\s*\}/gi)].map((m) => m[1]).filter((v) => !PLACEHOLDERS.includes(v.toLowerCase()));
     if (unknown.length) throw new AppError(`Unknown placeholder: {${unknown.join("}, {")}}. Use {gym_name} or {first_name}.`, 400, "BAD_TEMPLATE");
@@ -145,8 +145,8 @@ export async function addStarterAutomationsAction() {
 }
 
 // ---------------------------------------------------------------- staff alerts
-export async function staffAlertsAction(f: FormData) {
-  await runAction("settings.manage", back(f, "/app/messages?tab=calls"), async (ctx) => {
+export async function staffAlertsAction(_prev: FormState, f: FormData): Promise<FormState> {
+  return runFormAction("settings.manage", back(f, "/app/messages?tab=calls"), async (ctx) => {
     const email = s(f, "alert_email").toLowerCase() || null;
     if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new AppError("Enter a full email address.", 400, "BAD_EMAIL");
     const phoneRaw = s(f, "alert_phone");
@@ -161,8 +161,8 @@ export async function staffAlertsAction(f: FormData) {
 }
 
 // ---------------------------------------------------------------- saved replies
-export async function savedRepliesAction(f: FormData) {
-  await runAction("settings.manage", "/app/messages?tab=automations", async (ctx) => {
+export async function savedRepliesAction(_prev: FormState, f: FormData): Promise<FormState> {
+  return runFormAction("settings.manage", "/app/messages?tab=automations", async (ctx) => {
     const replies: { name: string; body: string }[] = [];
     for (let i = 0; i < 8; i++) {
       const name = s(f, `reply_${i}_name`), body = s(f, `reply_${i}_body`);

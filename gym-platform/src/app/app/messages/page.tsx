@@ -11,6 +11,7 @@ import { isWiredTrigger, TRIGGERS, type Trigger } from "@/lib/services/automatio
 import { formatPhone, leadDisplayName } from "@/lib/domain/contact-rules";
 import { filledReplies, leadReplies, missedCallSettings, quietHours, staffAlerts } from "@/lib/domain/settings";
 import { QuickReplies } from "@/components/quick-replies";
+import { KeepInputForm } from "@/components/keep-input-form";
 import { env } from "@/lib/env";
 import { CALL_OUTCOME_LABEL, openMissedCalls, voicemailLength } from "@/lib/services/calls";
 import { textBlockedReason } from "@/lib/services/comms";
@@ -205,7 +206,7 @@ async function Calls({ ctx, open, canSettings }: { ctx: Ctx; open: CallEvent[]; 
         {canSettings ? (
           <>
           <Card title="Missed-call settings">
-            <form action={missedCallSettingsAction} className="space-y-3 text-sm">
+            <KeepInputForm action={missedCallSettingsAction} className="space-y-3 text-sm">
               <label className="flex items-start gap-2"><input type="checkbox" name="text_back_enabled" defaultChecked={mc.text_back_enabled} className="mt-1" /><span><b>Text missed callers back automatically</b><span className="block text-xs text-muted">Once per number every 12 hours. Never to someone who replied STOP.</span></span></label>
               <label className="flex items-start gap-2"><input type="checkbox" name="voicemail_enabled" defaultChecked={mc.voicemail_enabled} className="mt-1" /><span><b>Let missed callers leave a voicemail</b><span className="block text-xs text-muted">Up to 2 minutes, recorded by Twilio and played here on the Missed calls list. Twilio phone numbers only.</span></span></label>
               <label className="block"><span className="label">Text-back message</span><textarea name="text_back" rows={3} maxLength={320} defaultValue={mc.text_back} className="input py-2" /><span className="mt-1 block text-xs text-muted">You can use {"{gym_name}"} and {"{first_name}"}. Keep the opt-out line.</span></label>
@@ -219,7 +220,7 @@ async function Calls({ ctx, open, canSettings }: { ctx: Ctx; open: CallEvent[]; 
               </div>
               <p className="text-xs text-muted">Quiet hours apply to automated sequences (gym time zone, {ctx.gym.timezone}). A text-back answers a call the person just made, so it goes out right away.</p>
               <button className="min-h-11 rounded-lg bg-brand px-4 font-semibold text-brand-fg">Save</button>
-            </form>
+            </KeepInputForm>
             <details className="mt-4 text-sm">
               <summary className="cursor-pointer font-medium">Connecting your Twilio number</summary>
               <ol className="mt-2 list-decimal space-y-1 pl-5 text-xs text-muted">
@@ -347,7 +348,7 @@ function SavedReplies({ ctx }: { ctx: Ctx }) {
   return (
     <div className="mt-4">
       <Card title="Saved replies">
-        <form action={savedRepliesAction} className="space-y-2 text-sm" id="saved-replies">
+        <KeepInputForm action={savedRepliesAction} className="space-y-2 text-sm" id="saved-replies">
           <p className="text-xs text-muted">Buttons above the text box on a lead&apos;s page and in the inbox. Staff can edit the text before sending. Use {"{first_name}"}, {"{gym_name}"} and {"{link}"} (your public page). Leave a row empty to remove it.</p>
           {Array.from({ length: 6 }, (_, i) => replies[i] ?? { name: "", body: "" }).map((r, i) => (
             <div key={i} className="grid gap-2 sm:grid-cols-[12rem_1fr]">
@@ -356,7 +357,7 @@ function SavedReplies({ ctx }: { ctx: Ctx }) {
             </div>
           ))}
           <button className="min-h-11 rounded-lg bg-brand px-4 font-semibold text-brand-fg">Save replies</button>
-        </form>
+        </KeepInputForm>
       </Card>
     </div>
   );
@@ -367,7 +368,7 @@ const waitLabel = (h: number) => (h === 0 ? "right away" : h % 24 === 0 ? `day $
 function StaffAlertsForm({ ctx }: { ctx: Ctx }) {
   const a = staffAlerts(ctx.gym.settings);
   return (
-    <form action={staffAlertsAction} className="space-y-3 text-sm" id="staff-alerts">
+    <KeepInputForm action={staffAlertsAction} className="space-y-3 text-sm" id="staff-alerts">
       <p className="text-xs text-muted">Get a text or email the moment someone is waiting on you. Leads and calls staff enter themselves don&apos;t send alerts.</p>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Email alerts to" name="alert_email" type="email" defaultValue={a.email ?? ""} placeholder="frontdesk@yourgym.com" />
@@ -380,7 +381,7 @@ function StaffAlertsForm({ ctx }: { ctx: Ctx }) {
       </fieldset>
       {!env.outreachSendEnabled && <p className="text-xs text-warn">Sending is off on this server (OUTREACH_SEND_ENABLED), so alerts are recorded but not sent.</p>}
       <button className="min-h-11 rounded-lg bg-brand px-4 font-semibold text-brand-fg">Save alerts</button>
-    </form>
+    </KeepInputForm>
   );
 }
 

@@ -189,5 +189,3 @@ to send, only that person's sequence stops and the error is shown on the card.
 - **Email replies aren't read by the app.** Unsubscribing works through the
   link only.
 - **US/Canada formatting assumed** for numbers typed without a country code.
-- **A failed save of staff-alert or missed-call settings loses what was typed**
-  (the page reloads with the error). The automation editor keeps it.

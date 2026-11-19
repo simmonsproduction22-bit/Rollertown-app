@@ -45,6 +45,22 @@ export async function runAction(cap: Capability, back: string, fn: (ctx: Ctx, s:
   redirect(target);
 }
 
+export type FormState = { error?: string };
+/**
+ * Like runAction, for forms using KeepInputForm (useActionState): an error
+ * comes back to the form, which keeps what was typed; success redirects.
+ */
+export async function runFormAction(cap: Capability, back: string, fn: (ctx: Ctx, s: Session) => Promise<string | void>): Promise<FormState> {
+  let target: string;
+  try {
+    const s = await authorize(cap);
+    target = withParam(back, "msg", (await fn(await ctxFor(s), s)) ?? "Saved.");
+  } catch (e) {
+    return { error: fail(e).error ?? "Something went wrong" };
+  }
+  redirect(target);
+}
+
 /**
  * Member self-service actions (book, cancel, buy, sign). Members only have
  * read access in RLS, so the action must check ownership in `fn` (see

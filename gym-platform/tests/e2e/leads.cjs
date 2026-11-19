@@ -11,6 +11,8 @@ const act = async (p, sel) => {
   await p.waitForLoadState('networkidle');
   return flash(p);
 };
+// A save that fails shows its error in the form and keeps what was typed.
+const formErr = async (p, sel) => { await p.click(sel); await p.waitForSelector('[data-form-error]', { timeout: 15000 }); await p.waitForTimeout(200); return p.locator('[data-form-error]').first().textContent(); };
 const post = async (path, form) => { const r = await fetch(B + path, { method: 'POST', body: new URLSearchParams(form) }); return { status: r.status, body: await r.text() }; };
 (async () => {
   const b = await chromium.launch();
@@ -98,7 +100,9 @@ const post = async (path, form) => { const r = await fetch(B + path, { method: '
   const owner = await as('owner');
   await owner.goto(B + '/app/messages?tab=calls');
   await owner.fill('textarea[name=text_back]', 'Hi from {gym_name}! Sorry we missed you.');
-  out.settingsNoStop = await act(owner, 'button:has-text("Save"):below(textarea[name=text_back])');
+  await owner.fill('input[name=forward_to]', '(555) 555-0177');
+  out.settingsNoStop = await formErr(owner, 'button:has-text("Save"):below(textarea[name=text_back])');
+  out.settingsKept = [await owner.inputValue('textarea[name=text_back]'), await owner.inputValue('input[name=forward_to]')];
   await owner.fill('textarea[name=text_back]', 'Hi from {gym_name}! Sorry we missed you. Reply STOP to opt out.');
   await owner.check('input[name=voicemail_enabled]');
   out.settingsSaved = await act(owner, 'button:has-text("Save"):below(textarea[name=text_back])');
@@ -106,8 +110,10 @@ const post = async (path, form) => { const r = await fetch(B + path, { method: '
   // Staff alerts: a bad phone is refused, then saved.
   await owner.fill('#staff-alerts input[name=alert_email]', 'desk@example.com');
   await owner.fill('#staff-alerts input[name=alert_phone]', '555-0199');
-  out.alertsBadPhone = await act(owner, '#staff-alerts button');
-  await owner.fill('#staff-alerts input[name=alert_email]', 'desk@example.com');
+  await owner.uncheck('#staff-alerts input[name=reply]');
+  out.alertsBadPhone = await formErr(owner, '#staff-alerts button');
+  out.alertsKept = [await owner.inputValue('#staff-alerts input[name=alert_email]'), await owner.inputValue('#staff-alerts input[name=alert_phone]'), await owner.isChecked('#staff-alerts input[name=reply]')];
+  await owner.check('#staff-alerts input[name=reply]');
   await owner.fill('#staff-alerts input[name=alert_phone]', '(555) 555-0199');
   out.alertsSaved = await act(owner, '#staff-alerts button');
   out.alertsPhoneShown = await owner.locator('#staff-alerts input[name=alert_phone]').inputValue();
@@ -132,8 +138,8 @@ const post = async (path, form) => { const r = await fetch(B + path, { method: '
   await owner.goto(B + '/app/messages?tab=automations');
   await owner.fill('input[name=reply_3_name]', 'Parking');
   await owner.fill('input[name=reply_3_body]', 'Hi {firstname}, park around back.');
-  out.replyBad = await act(owner, '#saved-replies button');
-  await owner.fill('input[name=reply_3_name]', 'Parking');
+  out.replyBad = await formErr(owner, '#saved-replies button');
+  out.replyKept = await owner.inputValue('input[name=reply_3_body]');
   await owner.fill('input[name=reply_3_body]', 'Hi {first_name}, park around back.');
   out.replySaved = await act(owner, '#saved-replies button');
   console.log(JSON.stringify(out, null, 2));
