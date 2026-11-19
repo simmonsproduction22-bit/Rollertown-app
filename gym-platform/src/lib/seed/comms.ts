@@ -99,10 +99,11 @@ export function seedComms(b: SeedBuilder, gs: GymSeed, sch: ScheduleSeed): void 
   act(caller, "missed_call", "Missed call (no answer).", 40 / 60);
   const call = (o: Record<string, unknown>) => b.add("call_events", { id: b.id(), gym_id: g, provider: "twilio", provider_call_sid: `CA${b.id().replace(/-/g, "")}`, to_phone: "+15555550100", dial_status: "no-answer", lead_id: null, member_id: null, thread_id: null, text_back_status: "none", text_back_note: null, followup_status: "open", callback_attempts: 0, last_outcome: null, handled_by: null, handled_by_label: null, handled_at: null, notes: null, outcome: "missed", from_phone: null, created_at: ago(60), ...o } as never);
   call({ from_phone: caller.phone, lead_id: caller.id, thread_id: callerThread.id, text_back_status: "not_sent", text_back_note: "Sending is turned off on this server (OUTREACH_SEND_ENABLED).", created_at: ago(40) });
-  call({ from_phone: A[3].phone, member_id: A[3].id, dial_status: "busy", text_back_status: "skipped", text_back_note: "Already texted this number in the last 12 hours.", followup_status: "attempted", callback_attempts: 1, last_outcome: "no_answer", handled_by: DEMO_USERS.front_desk.id, handled_by_label: DEMO_USERS.front_desk.name, handled_at: ago(120), created_at: ago(180) });
+  call({ from_phone: A[3].phone, member_id: A[3].id, dial_status: "busy", text_back_status: "not_sent", text_back_note: "Sending is turned off on this server (OUTREACH_SEND_ENABLED).", followup_status: "attempted", callback_attempts: 1, last_outcome: "no_answer", handled_by: DEMO_USERS.front_desk.id, handled_by_label: DEMO_USERS.front_desk.name, handled_at: ago(120), created_at: ago(180) });
   call({ from_phone: leadRows[1].phone, lead_id: leadRows[1].id, text_back_status: "not_sent", text_back_note: "Sending is turned off on this server (OUTREACH_SEND_ENABLED).", followup_status: "done", callback_attempts: 1, last_outcome: "reached", handled_by: DEMO_USERS.front_desk.id, handled_by_label: DEMO_USERS.front_desk.name, handled_at: ago(60 * 20), notes: "Booked a Muay Thai trial for Saturday.", created_at: ago(60 * 22) });
   act(leadRows[1], "missed_call", "Missed call (no answer).", 22);
   act(leadRows[1], "call", "Booked a Muay Thai trial for Saturday.", 20, "reached");
+  leadRows[1].last_contact_at = ago(60 * 20);
   call({ from_phone: A[6].phone, member_id: A[6].id, outcome: "answered", dial_status: "completed", followup_status: "not_needed", created_at: ago(60 * 5) });
 
   for (const s of future.slice(0, 2)) {

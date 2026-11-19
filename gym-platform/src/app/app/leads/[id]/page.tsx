@@ -1,0 +1,143 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { one, pageCtx, type SP } from "@/lib/ctx";
+import { Badge, Card, Field, Flash, PageHeader } from "@/components/ui";
+import { ago, dateFmt, localDate } from "@/lib/format";
+import { leadContactAction, leadDetailsAction, leadFollowUpAction, leadStageAction, leadTextAction } from "@/app/actions/leads";
+import type { LeadStage } from "@/lib/data/types";
+import { formatPhone, leadDisplayName } from "@/lib/domain/contact-rules";
+import { CALL_OUTCOME_LABEL } from "@/lib/services/calls";
+import { textBlockedReason } from "@/lib/services/comms";
+import { LOST_REASONS, STAGE_LABEL } from "@/lib/services/leads";
+
+export const metadata = { title: "Lead" };
+const STAGES: LeadStage[] = ["new", "contacted", "trial_booked", "trial_done", "joined", "lost"];
+const KIND_LABEL: Record<string, string> = { note: "Note", call: "Call", text: "Text", email: "Email", stage: "Stage", missed_call: "Missed call", reply: "They replied", opt_out: "Opted out", opt_in: "Opted back in", merged: "Got in touch again", follow_up: "Follow-up" };
+const OUTCOME: Record<string, string> = { reached: "reached", no_answer: "no answer", voicemail: "left voicemail", sent: "sent", texted: "texted" };
+
+export default async function LeadPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SP }) {
+  const { id } = await params;
+  const sp = await searchParams;
+  const { ctx } = await pageCtx("leads.manage");
+  const tz = ctx.gym.timezone;
+  const lead = await ctx.store.get("leads", id);
+  if (!lead || lead.gym_id !== ctx.gym.id) notFound();
+  const [acts, threads, calls] = await Promise.all([
+    ctx.store.list("lead_activities", { where: { lead_id: lead.id }, order: { column: "created_at", ascending: false } }),
+    ctx.store.list("message_threads", { where: { gym_id: ctx.gym.id, lead_id: lead.id } }),
+    ctx.store.list("call_events", { where: { gym_id: ctx.gym.id, lead_id: lead.id }, order: { column: "created_at", ascending: false } }),
+  ]);
+  const thread = threads.find((t) => !t.coach_id) ?? threads[0] ?? null;
+  const msgs = thread ? await ctx.store.list("messages", { where: { thread_id: thread.id }, order: { column: "created_at", ascending: false } }) : [];
+  const blocked = thread ? await textBlockedReason(ctx, thread) : !lead.phone ? "No phone number for this lead." : lead.sms_opt_out ? "This lead has opted out of texts (replied STOP)." : null;
+  const here = `/app/leads/${lead.id}`;
+  const open = ["new", "contacted", "trial_booked", "trial_done"].includes(lead.stage);
+  const now = ctx.now();
+  const due = lead.next_follow_up_at && lead.next_follow_up_at <= now.toISOString();
+  const when = (iso: string) => dateFmt(iso, tz, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+
+  // One history: logged activity plus the texts in their conversation.
+  const timeline = [
+    ...acts.filter((a) => a.kind !== "text" && a.kind !== "reply").map((a) => ({ at: a.created_at, key: a.id, label: KIND_LABEL[a.kind] ?? a.kind, outcome: a.outcome ? OUTCOME[a.outcome] ?? a.outcome.replace(/_/g, " ") : null, body: a.body, by: a.created_by_label === "public" ? null : a.created_by_label })),
+    ...msgs.map((m) => ({ at: m.created_at, key: m.id, label: m.direction === "inbound" ? "They texted" : m.automation_id ? "Automated text" : m.sent_by_user ? "Text" : "Automatic text-back", outcome: m.status === "not_sent" ? "NOT SENT (sending is off)" : m.status === "failed" ? "failed" : null, body: m.body, by: null as string | null })),
+  ].sort((a, b) => b.at.localeCompare(a.at));
+
+  return (
+    <>
+      <PageHeader
+        title={leadDisplayName(lead)}
+        subtitle={<><Link href="/app/messages?tab=followup" className="underline">To do</Link> · <Link href="/app/messages?tab=leads" className="underline">Pipeline</Link> · {lead.source.replace(/_/g, " ")} · added {ago(lead.created_at, now)}</>}
+      />
+      <Flash msg={one(sp.msg)} err={one(sp.err)} />
+      <div className="mb-4 flex flex-wrap gap-2">
+        <Badge tone={lead.stage === "lost" ? "neutral" : lead.stage === "joined" ? "ok" : "brand"}>{STAGE_LABEL[lead.stage]}</Badge>
+        {lead.sms_opt_out && <Badge tone="bad">Opted out of texts (STOP)</Badge>}
+        {open && due && <Badge tone="warn">Follow-up due</Badge>}
+        {calls.some((c) => c.followup_status === "open" || c.followup_status === "attempted") && <Link href="/app/messages?tab=calls"><Badge tone="bad">Missed call to return</Badge></Link>}
+        {lead.member_id && <Link href={`/app/members/${lead.member_id}`} className="text-sm underline">Member profile</Link>}
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Card title="Contact">
+          <form action={leadDetailsAction} className="space-y-2">
+            <input type="hidden" name="leadId" value={lead.id} /><input type="hidden" name="back" value={here} />
+            <div className="grid grid-cols-2 gap-2"><Field label="First name" name="firstName" defaultValue={lead.first_name === "Unknown" ? "" : lead.first_name} placeholder="Unknown" /><Field label="Last name" name="lastName" defaultValue={lead.last_name ?? ""} /></div>
+            <Field label="Phone" name="phone" type="tel" defaultValue={formatPhone(lead.phone)} />
+            <Field label="Email" name="email" type="email" defaultValue={lead.email ?? ""} />
+            <Field label="Interested in" name="interest" defaultValue={lead.interest ?? ""} />
+            <label className="block"><span className="label">Notes</span><textarea name="notes" rows={3} defaultValue={lead.notes ?? ""} className="input py-2" /></label>
+            <button className="rounded bg-brand px-3 py-2 text-xs font-semibold text-brand-fg">Save</button>
+          </form>
+        </Card>
+
+        <div className="space-y-4">
+          <Card title="Stage">
+            <form action={leadStageAction} className="space-y-2 text-sm">
+              <input type="hidden" name="leadId" value={lead.id} /><input type="hidden" name="back" value={here} />
+              <select name="stage" defaultValue={lead.stage} className="input" aria-label="Stage">{STAGES.map((x) => <option key={x} value={x}>{STAGE_LABEL[x]}</option>)}</select>
+              <label className="block"><span className="label">If lost, why?</span>
+                <select name="lost_reason" defaultValue={lead.stage === "lost" && LOST_REASONS.includes(lead.lost_reason as (typeof LOST_REASONS)[number]) ? lead.lost_reason! : ""} className="input"><option value="">Pick a reason</option>{LOST_REASONS.map((r) => <option key={r} value={r}>{r}</option>)}</select>
+              </label>
+              <input name="lost_other" placeholder="Other reason" className="input" aria-label="Other reason" />
+              <button className="rounded bg-brand px-3 py-2 text-xs font-semibold text-brand-fg">Update stage</button>
+              {lead.stage === "lost" && <p className="text-xs text-muted">Lost: {lead.lost_reason}</p>}
+              <p className="text-xs text-muted">Joined creates a member profile. Joined or lost ends any automated sequence.</p>
+            </form>
+          </Card>
+          <Card title="Next follow-up">
+            <form action={leadFollowUpAction} className="flex flex-wrap items-end gap-2 text-sm">
+              <input type="hidden" name="leadId" value={lead.id} /><input type="hidden" name="back" value={here} />
+              <label className="block"><span className="label">Date</span><input type="date" name="followUpOn" defaultValue={lead.next_follow_up_at ? localDate(new Date(lead.next_follow_up_at), tz) : ""} className="input" /></label>
+              <button className="rounded border border-line px-3 py-2 text-xs font-semibold">Set</button>
+            </form>
+            <dl className="mt-3 grid grid-cols-2 gap-y-1 text-sm">
+              <dt className="text-muted">Last contact</dt><dd>{lead.last_contact_at ? ago(lead.last_contact_at, now) : "never"}</dd>
+              <dt className="text-muted">Attempts</dt><dd className="tabular-nums">{lead.contact_attempts}</dd>
+            </dl>
+          </Card>
+        </div>
+
+        <div className="space-y-4">
+          <Card title="Log a call or note">
+            <form action={leadContactAction} className="space-y-2 text-sm">
+              <input type="hidden" name="leadId" value={lead.id} /><input type="hidden" name="back" value={here} />
+              <div className="grid grid-cols-2 gap-2">
+                <select name="kind" className="input" aria-label="What"><option value="call">Phone call</option><option value="text">Text (outside the app)</option><option value="email">Email</option><option value="note">Note only</option></select>
+                <select name="outcome" className="input" aria-label="Outcome"><option value="reached">Reached them</option><option value="no_answer">No answer</option><option value="voicemail">Left voicemail</option><option value="sent">Sent</option><option value="">-</option></select>
+              </div>
+              <textarea name="body" rows={2} placeholder="What was said" className="input py-2" />
+              <label className="block"><span className="label">Follow up again on (optional)</span><input type="date" name="followUpOn" className="input" /></label>
+              <button className="rounded bg-brand px-3 py-2 text-xs font-semibold text-brand-fg">Log it</button>
+              <p className="text-xs text-muted">Logging contact with a new lead moves them to Contacted.</p>
+            </form>
+          </Card>
+          <Card title="Text them" action={thread ? <Link className="text-sm underline" href={`/app/messages?thread=${thread.id}`}>Open in inbox</Link> : undefined}>
+            {blocked ? <p className="text-sm text-muted">{blocked}</p> : (
+              <form action={leadTextAction} className="space-y-2">
+                <input type="hidden" name="leadId" value={lead.id} /><input type="hidden" name="back" value={here} />
+                <textarea name="body" rows={3} required maxLength={1600} className="input py-2" aria-label="Message" placeholder={`Hi ${lead.first_name === "Unknown" ? "there" : lead.first_name}, this is ${ctx.gym.name}…`} />
+                <button className="rounded bg-brand px-3 py-2 text-xs font-semibold text-brand-fg">Send text</button>
+              </form>
+            )}
+          </Card>
+        </div>
+      </div>
+
+      <div className="mt-4">
+        <Card title="History">
+          {timeline.length === 0 ? <p className="text-sm text-muted">Nothing yet.</p> : (
+            <ol className="space-y-3">
+              {timeline.map((t) => (
+                <li key={t.key} className="border-l-2 border-line pl-3 text-sm">
+                  <div className="text-xs text-muted">{when(t.at)} · <b className="text-fg">{t.label}</b>{t.outcome ? ` · ${t.outcome}` : ""}{t.by ? ` · ${t.by}` : ""}</div>
+                  {t.body && <p className="whitespace-pre-line">{t.body}</p>}
+                </li>
+              ))}
+            </ol>
+          )}
+          {calls.length > 0 && <p className="mt-4 text-xs text-muted">Calls: {calls.map((c) => `${when(c.created_at)} ${c.outcome}${c.last_outcome ? ` (${CALL_OUTCOME_LABEL[c.last_outcome].toLowerCase()})` : ""}`).join(" · ")}</p>}
+        </Card>
+      </div>
+    </>
+  );
+}

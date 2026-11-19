@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { openMissedCalls } from "@/lib/services/calls";
+import { followUpQueue } from "@/lib/services/leads";
 import { pageCtx } from "@/lib/ctx";
 import { buildReports } from "@/lib/services/reports";
 import { retentionAlerts } from "@/lib/services/comms";
@@ -28,6 +30,8 @@ export default async function Dashboard() {
   const members = await ctx.store.list("members", { where: { gym_id: ctx.gym.id } });
   const thisMonth = r.revenue[r.revenue.length - 1];
   const showMoney = can(s.role, "reports.view");
+  const desk = can(s.role, "leads.manage");
+  const [openCalls, todo] = desk ? await Promise.all([openMissedCalls(ctx).then((x) => x.length), followUpQueue(ctx).then((x) => x.length)]) : [0, 0];
   const expiring = docs.filter((d) => d.expires_on && d.expires_on <= new Date(now.getTime() + 30 * 86_400_000).toISOString().slice(0, 10));
 
   const fullView = (
@@ -77,6 +81,12 @@ export default async function Dashboard() {
           <dl className="grid grid-cols-3 gap-3 text-center">
             {(["new", "contacted", "trial_booked", "trial_done", "joined", "lost"] as const).map((st) => <div key={st} className="rounded-lg bg-raised p-2"><dt className="text-[11px] uppercase text-muted">{st.replace("_", " ")}</dt><dd className="text-xl font-bold">{leads.filter((l) => l.stage === st).length}</dd></div>)}
           </dl>
+          {desk && (
+            <div className="mt-3 flex flex-wrap gap-2 text-sm">
+              <Link href="/app/messages?tab=calls" className="rounded-lg border border-line px-3 py-2"><b className={openCalls ? "text-bad" : ""}>{openCalls}</b> missed {openCalls === 1 ? "call" : "calls"} to return</Link>
+              <Link href="/app/messages?tab=followup" className="rounded-lg border border-line px-3 py-2"><b className={todo ? "text-warn" : ""}>{todo}</b> {todo === 1 ? "lead" : "leads"} to contact</Link>
+            </div>
+          )}
         </Card>
         <Card title="Needs attention">
           <ul className="space-y-2 text-sm">

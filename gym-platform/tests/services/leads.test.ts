@@ -158,3 +158,72 @@ describe("automations", () => {
     expect((await runsFor(ctx, lead.id))[0]).toMatchObject({ status: "stopped", last_error: "Mailbox unavailable" });
   });
 });
+
+describe("follow-up list and lead page", () => {
+  it("orders who to contact: replies, then missed calls, then new leads, then due follow-ups", async () => {
+    const { followUpQueue } = await import("@/lib/services/leads");
+    const { recordCall } = await import("@/lib/services/calls");
+    const ctx = await makeCtx();
+    const newLead = await createLead(ctx, { firstName: "New", email: "new@example.com", source: "web_form" }, { trigger: null });
+    const replied = await createLead(ctx, { firstName: "Rep", phone: "+15552010101", source: "web_form" }, { trigger: null });
+    await recordLeadContact(ctx, replied.id, "text");
+    await receiveSms(at(ctx, 1), "+15552010101", "What time is the beginner class?");
+    const call = await recordCall(at(ctx, 1), { provider: "manual", from: "+15552010102", outcome: "missed" });
+    const q = await followUpQueue(at(ctx, 2));
+    const idx = (id: string) => q.findIndex((i) => i.lead.id === id);
+    expect(q[idx(replied.id)].reason).toBe("replied");
+    expect(q[idx(call.lead_id!)].reason).toBe("missed_call");
+    expect(q[idx(newLead.id)].reason).toBe("new");
+    expect(idx(replied.id)).toBeLessThan(idx(call.lead_id!));
+    expect(idx(call.lead_id!)).toBeLessThan(idx(newLead.id));
+    // Replying to them takes them off the list.
+    const t = await threadFor(ctx, { leadId: replied.id });
+    await sendThreadMessage(at(ctx, 3), { threadId: t.id, body: "6pm Mon/Wed!" });
+    expect((await followUpQueue(at(ctx, 3))).some((i) => i.lead.id === replied.id)).toBe(false);
+  });
+
+  it("a follow-up date brings a contacted lead back on that day (gym time), and logging contact can set the next one", async () => {
+    const { followUpQueue, logLeadContact, setFollowUp } = await import("@/lib/services/leads");
+    const ctx = await makeCtx();
+    const lead = await createLead(ctx, { firstName: "Fio", phone: "+15552010103", source: "manual" }, { trigger: null });
+    await logLeadContact(ctx, { leadId: lead.id, kind: "call", outcome: "voicemail", body: "Left a message", followUpOn: "2026-11-12" });
+    const l = (await ctx.store.get("leads", lead.id))!;
+    expect(l).toMatchObject({ stage: "contacted", contact_attempts: 1, next_follow_up_at: "2026-11-12T17:00:00.000Z" }); // noon New York
+    expect((await followUpQueue(ctx)).some((i) => i.lead.id === lead.id)).toBe(false);
+    expect((await followUpQueue(at(ctx, 50))).find((i) => i.lead.id === lead.id)?.reason).toBe("due");
+    await setFollowUp(ctx, { leadId: lead.id, followUpOn: "" });
+    expect((await ctx.store.get("leads", lead.id))!.next_follow_up_at).toBeNull();
+    await expect(setFollowUp(ctx, { leadId: lead.id, followUpOn: "soon" })).rejects.toThrow(/Pick a date/);
+    await expect(logLeadContact(ctx, { leadId: lead.id, kind: "note", body: "" })).rejects.toThrow(/Write the note/);
+  });
+
+  it("marking lost needs a reason; joining makes a member who keeps their texting choice", async () => {
+    const { changeStage, updateLeadDetails } = await import("@/lib/services/leads");
+    const ctx = await makeCtx();
+    const lead = await createLead(ctx, { firstName: "Unknown", phone: "+15552010104", source: "missed_call" }, { trigger: null });
+    await expect(changeStage(ctx, { leadId: lead.id, stage: "lost" })).rejects.toThrow(/why/);
+    await updateLeadDetails(ctx, { leadId: lead.id, firstName: "Gia", lastName: "Ro", phone: "555 201 0104", email: "", interest: "Kids BJJ", notes: "Two kids, 6 and 9" });
+    expect((await ctx.store.get("leads", lead.id))!).toMatchObject({ first_name: "Gia", phone: "+15552010104", notes: "Two kids, 6 and 9" });
+    await expect(updateLeadDetails(ctx, { leadId: lead.id, firstName: "Gia", phone: "", email: "" })).rejects.toThrow(/email or phone/);
+    await receiveSms(ctx, "+15552010104", "STOP");
+    await changeStage(ctx, { leadId: lead.id, stage: "joined" });
+    const joined = (await ctx.store.get("leads", lead.id))!;
+    expect((await ctx.store.get("members", joined.member_id!))!).toMatchObject({ first_name: "Gia", sms_opt_in: false });
+    const kinds = (await ctx.store.list("lead_activities", { where: { lead_id: lead.id } })).map((a) => a.kind);
+    expect(kinds).toEqual(expect.arrayContaining(["note", "opt_out", "stage"]));
+  });
+});
+
+describe("one call, logged once", () => {
+  it("logging a call on the lead's page also settles their missed call", async () => {
+    const { logLeadContact } = await import("@/lib/services/leads");
+    const { recordCall, openMissedCalls } = await import("@/lib/services/calls");
+    const ctx = await makeCtx();
+    const c = await recordCall(ctx, { provider: "manual", from: "+15552010201", outcome: "missed" });
+    await logLeadContact(at(ctx, 1), { leadId: c.lead_id!, kind: "call", outcome: "no_answer" });
+    expect((await ctx.store.get("call_events", c.id))!).toMatchObject({ followup_status: "attempted", callback_attempts: 1 });
+    await logLeadContact(at(ctx, 2), { leadId: c.lead_id!, kind: "call", outcome: "reached", body: "Coming Tuesday" });
+    expect((await ctx.store.get("call_events", c.id))!).toMatchObject({ followup_status: "done", callback_attempts: 2, last_outcome: "reached" });
+    expect((await openMissedCalls(ctx)).some((x) => x.id === c.id)).toBe(false);
+  });
+});

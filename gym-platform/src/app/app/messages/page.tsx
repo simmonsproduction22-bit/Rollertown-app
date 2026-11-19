@@ -1,94 +1,290 @@
 import Link from "next/link";
 import { one, pageCtx, type SP } from "@/lib/ctx";
-import { Badge, Card, Field, Flash, PageHeader, Tabs, cx } from "@/components/ui";
+import { Badge, Card, Field, Flash, PageHeader, Table, Tabs, cx } from "@/components/ui";
 import { ago, dateFmt } from "@/lib/format";
+import { can } from "@/lib/auth/roles";
 import { automationToggleAction, leadAction, runAutomationsAction, sendMessageAction } from "@/app/actions/staff";
-import type { LeadStage } from "@/lib/data/types";
+import { callbackAction, leadStageAction, logMissedCallAction, missedCallSettingsAction } from "@/app/actions/leads";
+import type { CallEvent, Lead, LeadStage } from "@/lib/data/types";
+import { formatPhone, leadDisplayName } from "@/lib/domain/contact-rules";
+import { missedCallSettings, quietHours } from "@/lib/domain/settings";
+import { env } from "@/lib/env";
+import { CALL_OUTCOME_LABEL, openMissedCalls } from "@/lib/services/calls";
+import { textBlockedReason } from "@/lib/services/comms";
+import { followUpQueue, STAGE_LABEL, type FollowUpReason } from "@/lib/services/leads";
+import type { Ctx } from "@/lib/services/context";
 
 export const metadata = { title: "Messages & leads" };
 const STAGES: LeadStage[] = ["new", "contacted", "trial_booked", "trial_done", "joined", "lost"];
+const REASON: Record<FollowUpReason, { label: string; tone: "bad" | "warn" | "brand" | "neutral" }> = {
+  replied: { label: "Replied, waiting on you", tone: "bad" }, missed_call: { label: "Missed call", tone: "bad" },
+  new: { label: "New, not contacted", tone: "warn" }, due: { label: "Follow-up due", tone: "brand" },
+};
+const TB: Record<CallEvent["text_back_status"], { label: string; tone: "ok" | "warn" | "bad" | "neutral" }> = {
+  sent: { label: "texted back", tone: "ok" }, not_sent: { label: "text not sent", tone: "warn" }, skipped: { label: "not texted", tone: "neutral" }, failed: { label: "text failed", tone: "bad" }, none: { label: "not texted", tone: "neutral" },
+};
+const hourLabel = (h: number) => new Date(Date.UTC(2026, 0, 1, h)).toLocaleTimeString("en-US", { hour: "numeric", timeZone: "UTC" });
 
 export default async function MessagesPage({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
   const tab = one(sp.tab) ?? "inbox";
   const { s, ctx } = await pageCtx("messages.view");
-  const tz = ctx.gym.timezone;
-  // Independent coaches see only their own inbox; staff see the gym inbox + coach inboxes.
-  const allThreads = await ctx.store.list("message_threads", { where: { gym_id: ctx.gym.id }, order: { column: "last_message_at", ascending: false } });
-  const threads = s.role === "independent_coach" ? allThreads.filter((t) => t.coach_id === s.coachId) : allThreads;
-  const active = threads.find((t) => t.id === one(sp.thread)) ?? threads[0];
-  const msgs = active ? await ctx.store.list("messages", { where: { thread_id: active.id }, order: { column: "created_at" } }) : [];
-  const coaches = await ctx.store.list("coaches", { where: { gym_id: ctx.gym.id } });
-  const tabs = [{ key: "inbox", label: "SMS inbox", href: "/app/messages" }, ...(s.role === "independent_coach" ? [] : [{ key: "leads", label: "Lead pipeline", href: "/app/messages?tab=leads" }, { key: "automations", label: "Automations", href: "/app/messages?tab=automations" }])];
+  const desk = can(s.role, "leads.manage");
+  const coachOnly = s.role === "independent_coach";
+  const [openCalls, queue] = desk ? await Promise.all([openMissedCalls(ctx), followUpQueue(ctx)]) : [[], []];
+  const tabs = [
+    { key: "inbox", label: "SMS inbox", href: "/app/messages" },
+    ...(desk ? [{ key: "followup", label: `To do${queue.length ? ` (${queue.length})` : ""}`, href: "/app/messages?tab=followup" }, { key: "calls", label: `Missed calls${openCalls.length ? ` (${openCalls.length})` : ""}`, href: "/app/messages?tab=calls" }] : []),
+    ...(coachOnly ? [] : [{ key: "leads", label: "Lead pipeline", href: "/app/messages?tab=leads" }, { key: "automations", label: "Automations", href: "/app/messages?tab=automations" }]),
+  ];
 
   return (
     <>
-      <PageHeader title="Messages & leads" subtitle="Two-way SMS, lead pipeline and automated follow-ups. All included." />
+      <PageHeader title="Messages & leads" subtitle="Two-way texting, missed calls, lead follow-up and automated sequences." />
       <Flash msg={one(sp.msg)} err={one(sp.err)} />
       <Tabs tabs={tabs} active={tab} />
-      {tab === "inbox" && (
-        <div className="grid gap-4 lg:grid-cols-3">
-          <Card className="lg:col-span-1">
-            <ul className="divide-y divide-line">
-              {threads.map((t) => (
-                <li key={t.id}><Link href={`/app/messages?thread=${t.id}`} className={cx("block py-3", active?.id === t.id && "text-brand")}>
-                  <div className="flex justify-between"><span className="font-medium">{t.contact_name}</span>{t.unread_count > 0 && <Badge tone="brand">{t.unread_count}</Badge>}</div>
-                  <div className="text-xs text-muted">{t.coach_id ? `${coaches.find((c) => c.id === t.coach_id)?.display_name}'s inbox` : "Gym inbox"} · {ago(t.last_message_at)}{t.lead_id ? " · lead" : ""}</div>
-                </Link></li>
-              ))}
-            </ul>
-          </Card>
-          <Card className="lg:col-span-2" title={active ? `${active.contact_name} · ${active.contact_phone ?? ""}` : "No conversations"}>
-            <ol className="flex max-h-[28rem] flex-col gap-2 overflow-y-auto" aria-live="polite">
-              {msgs.map((m) => <li key={m.id} className={cx("max-w-[80%] rounded-2xl px-3 py-2 text-sm", m.direction === "outbound" ? "self-end bg-brand text-brand-fg" : "self-start bg-raised")}>{m.body}<div className="mt-1 text-[10px] opacity-70">{dateFmt(m.created_at, tz, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}{m.automation_id ? " · automated" : ""}</div></li>)}
-            </ol>
-            {active && <form action={sendMessageAction} className="mt-4 flex gap-2"><input type="hidden" name="threadId" value={active.id} /><input type="hidden" name="back" value={`/app/messages?thread=${active.id}`} /><input name="body" required maxLength={1600} className="input" placeholder="Type a text…" aria-label="Message" /><button className="min-h-11 rounded-lg bg-brand px-4 font-semibold text-brand-fg">Send</button></form>}
-          </Card>
-        </div>
-      )}
-      {tab === "leads" && <Leads gymId={ctx.gym.id} store={ctx.store} tz={tz} />}
-      {tab === "automations" && <Automations gymId={ctx.gym.id} store={ctx.store} />}
+      {tab === "inbox" && <Inbox ctx={ctx} role={s.role} coachId={s.coachId ?? null} threadId={one(sp.thread)} />}
+      {tab === "followup" && desk && <FollowUp ctx={ctx} queue={queue} />}
+      {tab === "calls" && desk && <Calls ctx={ctx} open={openCalls} canSettings={can(s.role, "settings.manage")} />}
+      {tab === "leads" && !coachOnly && <Leads ctx={ctx} desk={desk} />}
+      {tab === "automations" && !coachOnly && <Automations ctx={ctx} />}
     </>
   );
 }
 
-async function Leads({ gymId, store, tz }: { gymId: string; store: Awaited<ReturnType<typeof pageCtx>>["ctx"]["store"]; tz: string }) {
-  const leads = await store.list("leads", { where: { gym_id: gymId }, order: { column: "created_at", ascending: false } });
+async function Inbox({ ctx, role, coachId, threadId }: { ctx: Ctx; role: string; coachId: string | null; threadId?: string }) {
+  const tz = ctx.gym.timezone;
+  // Independent coaches see only their own inbox; staff see the gym inbox + coach inboxes.
+  const allThreads = await ctx.store.list("message_threads", { where: { gym_id: ctx.gym.id }, order: { column: "last_message_at", ascending: false } });
+  const threads = role === "independent_coach" ? allThreads.filter((t) => t.coach_id === coachId) : allThreads;
+  const active = threads.find((t) => t.id === threadId) ?? threads[0];
+  if (active && active.unread_count > 0) {
+    // Opening a conversation reads it.
+    // Roles that can't edit threads (RLS) just leave it unread for someone who can.
+    try { await ctx.store.update("message_threads", active.id, { unread_count: 0 }); active.unread_count = 0; } catch { /* read-only role */ }
+  }
+  const [msgs, coaches, blocked] = await Promise.all([
+    active ? ctx.store.list("messages", { where: { thread_id: active.id }, order: { column: "created_at" } }) : Promise.resolve([]),
+    ctx.store.list("coaches", { where: { gym_id: ctx.gym.id } }),
+    active ? textBlockedReason(ctx, active) : Promise.resolve(null),
+  ]);
+  const here = `/app/messages?thread=${active?.id ?? ""}`;
+  return (
+    <div className="grid gap-4 lg:grid-cols-3">
+      <Card className="lg:col-span-1">
+        <ul className="divide-y divide-line">
+          {threads.map((t) => (
+            <li key={t.id}><Link href={`/app/messages?thread=${t.id}`} className={cx("block py-3", active?.id === t.id && "text-brand")}>
+              <div className="flex justify-between gap-2"><span className="font-medium">{t.contact_name}</span>{t.unread_count > 0 && <Badge tone="brand">{t.unread_count}</Badge>}</div>
+              <div className="text-xs text-muted">{t.coach_id ? `${coaches.find((c) => c.id === t.coach_id)?.display_name}'s inbox` : "Gym inbox"} · {ago(t.last_message_at, ctx.now())}{t.lead_id ? " · lead" : ""}</div>
+            </Link></li>
+          ))}
+        </ul>
+      </Card>
+      <Card className="lg:col-span-2" title={active ? <>{active.contact_name} <span className="text-sm font-normal text-muted">{formatPhone(active.contact_phone)}</span></> : "No conversations"}
+        action={active?.lead_id && role !== "independent_coach" ? <Link href={`/app/leads/${active.lead_id}`} className="text-sm underline">Lead page</Link> : active?.member_id ? <Link href={`/app/members/${active.member_id}`} className="text-sm underline">Member profile</Link> : undefined}>
+        <ol className="flex max-h-[28rem] flex-col gap-2 overflow-y-auto" aria-live="polite">
+          {msgs.map((m) => (
+            <li key={m.id} className={cx("max-w-[80%] rounded-2xl px-3 py-2 text-sm", m.direction === "outbound" ? (m.status === "not_sent" || m.status === "failed" ? "self-end border border-dashed border-warn/60 bg-warn/10" : "self-end bg-brand text-brand-fg") : "self-start bg-raised")}>
+              {m.body}
+              <div className="mt-1 text-[10px] opacity-70">{dateFmt(m.created_at, tz, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}{m.automation_id ? " · automated" : ""}{m.status === "not_sent" ? " · NOT SENT (sending is off on this server)" : m.status === "failed" ? " · FAILED" : ""}</div>
+            </li>
+          ))}
+        </ol>
+        {active && (blocked
+          ? <p className="mt-4 rounded-lg border border-line bg-raised p-3 text-sm text-muted">{blocked}</p>
+          : <form action={sendMessageAction} className="mt-4 flex gap-2"><input type="hidden" name="threadId" value={active.id} /><input type="hidden" name="back" value={here} /><input name="body" required maxLength={1600} className="input" placeholder="Type a text…" aria-label="Message" /><button className="min-h-11 rounded-lg bg-brand px-4 font-semibold text-brand-fg">Send</button></form>)}
+      </Card>
+    </div>
+  );
+}
+
+function contactLine(l: Lead) {
+  return [formatPhone(l.phone), l.email].filter(Boolean).join(" · ") || "No contact info";
+}
+
+async function FollowUp({ ctx, queue }: { ctx: Ctx; queue: Awaited<ReturnType<typeof followUpQueue>> }) {
+  return (
+    <Card title="Who to contact next" action={<span className="text-xs text-muted">Most urgent first</span>}>
+      <p className="mb-3 text-sm text-muted">Leads waiting on a reply, missed callers, new leads nobody has contacted yet, and leads whose follow-up date has come. Log what happened on the lead&apos;s page and they drop off this list.</p>
+      <Table head={["Lead", "Why", "Waiting", "Stage", "Contact", "Tries"]} empty={queue.length ? undefined : "Nothing waiting. Nice."}>
+        {queue.map(({ lead, reason, since }) => (
+          <tr key={lead.id}>
+            <td className="td"><Link className="font-medium underline" href={`/app/leads/${lead.id}`}>{leadDisplayName(lead)}</Link><div className="text-xs text-muted">{lead.interest ?? lead.source.replace(/_/g, " ")}</div></td>
+            <td className="td"><Badge tone={REASON[reason].tone}>{REASON[reason].label}</Badge></td>
+            <td className="td whitespace-nowrap text-sm">{ago(since, ctx.now())}</td>
+            <td className="td text-sm">{STAGE_LABEL[lead.stage]}</td>
+            <td className="td text-xs">{contactLine(lead)}{lead.sms_opt_out && <div><Badge tone="bad">no texts (STOP)</Badge></div>}</td>
+            <td className="td text-sm tabular-nums">{lead.contact_attempts}</td>
+          </tr>
+        ))}
+      </Table>
+    </Card>
+  );
+}
+
+async function Calls({ ctx, open, canSettings }: { ctx: Ctx; open: CallEvent[]; canSettings: boolean }) {
+  const tz = ctx.gym.timezone;
+  const [recent, leads, members] = await Promise.all([
+    ctx.store.list("call_events", { where: { gym_id: ctx.gym.id }, order: { column: "created_at", ascending: false }, limit: 30 }),
+    ctx.store.list("leads", { where: { gym_id: ctx.gym.id } }),
+    ctx.store.list("members", { where: { gym_id: ctx.gym.id } }),
+  ]);
+  const who = (c: CallEvent) => {
+    const m = c.member_id ? members.find((x) => x.id === c.member_id) : null;
+    if (m) return <><Link className="font-medium underline" href={`/app/members/${m.id}`}>{m.first_name} {m.last_name}</Link> <Badge>member</Badge></>;
+    const l = c.lead_id ? leads.find((x) => x.id === c.lead_id) : null;
+    if (l) return <><Link className="font-medium underline" href={`/app/leads/${l.id}`}>{leadDisplayName(l)}</Link> <Badge tone="brand">lead</Badge></>;
+    return <span className="text-muted">Caller ID hidden</span>;
+  };
+  const when = (iso: string) => dateFmt(iso, tz, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const mc = missedCallSettings(ctx.gym.settings);
+  const q = quietHours(ctx.gym.settings);
+  const base = env.appUrl.replace(/\/$/, "");
+  return (
+    <div className="space-y-4">
+      {!env.outreachSendEnabled && <div className="rounded-lg border border-warn/40 bg-warn/10 p-3 text-sm">Sending is turned off on this server, so missed-call text-backs are recorded as <b>not sent</b> and nobody is texted. An admin turns it on with <code>OUTREACH_SEND_ENABLED=true</code>.</div>}
+      <Card title={`To call back (${open.length})`} action={<span className="text-xs text-muted">Longest wait first</span>}>
+        <Table head={["Caller", "Called", "Text-back", "Call-backs", "Log what happened"]} empty={open.length ? undefined : "Every missed call has been handled."}>
+          {open.map((c) => (
+            <tr key={c.id}>
+              <td className="td">{who(c)}<div className="text-xs text-muted">{formatPhone(c.from_phone)}</div>{c.notes && <div className="mt-1 whitespace-pre-line text-xs">{c.notes}</div>}</td>
+              <td className="td whitespace-nowrap text-sm">{when(c.created_at)}<div className="text-xs text-muted">{ago(c.created_at, ctx.now())}{c.provider === "manual" ? " · logged by hand" : ""}</div></td>
+              <td className="td"><Badge tone={TB[c.text_back_status].tone}>{TB[c.text_back_status].label}</Badge>{c.text_back_note && <div className="mt-1 max-w-56 text-xs text-muted">{c.text_back_note}</div>}{c.thread_id && <div><Link className="text-xs underline" href={`/app/messages?thread=${c.thread_id}`}>Conversation</Link></div>}</td>
+              <td className="td text-sm">{c.callback_attempts ? <>{c.callback_attempts} · {CALL_OUTCOME_LABEL[c.last_outcome!]}<div className="text-xs text-muted">{c.handled_by_label} {c.handled_at ? ago(c.handled_at, ctx.now()) : ""}</div></> : <span className="text-muted">none yet</span>}</td>
+              <td className="td">
+                <form action={callbackAction} className="flex min-w-64 flex-col gap-1">
+                  <input type="hidden" name="callId" value={c.id} />
+                  <select name="outcome" className="input min-h-9 py-1 text-sm" aria-label="Outcome" defaultValue="reached">
+                    {Object.entries(CALL_OUTCOME_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                  </select>
+                  <input name="notes" className="input min-h-9 py-1 text-sm" placeholder="Note (optional)" aria-label="Note" maxLength={1000} />
+                  <button className="rounded bg-brand px-3 py-1.5 text-xs font-semibold text-brand-fg">Save</button>
+                </form>
+              </td>
+            </tr>
+          ))}
+        </Table>
+      </Card>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card title="Log a missed call">
+          <p className="mb-3 text-sm text-muted">Saw a missed call on the desk phone? Log it here so someone calls back. A caller we don&apos;t know becomes a lead.{mc.text_back_enabled ? " They get the text-back too." : ""}</p>
+          <form action={logMissedCallAction} className="grid gap-3 sm:grid-cols-2">
+            <Field label="Caller's number" name="phone" type="tel" required placeholder="(555) 123-4567" />
+            <Field label="First name (if known)" name="firstName" />
+            <Field label="Last name" name="lastName" />
+            <Field label="Note" name="notes" placeholder="e.g. asked about kids classes" />
+            <div><button className="min-h-11 rounded-lg bg-brand px-4 text-sm font-semibold text-brand-fg">Log missed call</button></div>
+          </form>
+        </Card>
+        {canSettings ? (
+          <Card title="Missed-call settings">
+            <form action={missedCallSettingsAction} className="space-y-3 text-sm">
+              <label className="flex items-start gap-2"><input type="checkbox" name="text_back_enabled" defaultChecked={mc.text_back_enabled} className="mt-1" /><span><b>Text missed callers back automatically</b><span className="block text-xs text-muted">Once per number every 12 hours. Never to someone who replied STOP.</span></span></label>
+              <label className="block"><span className="label">Text-back message</span><textarea name="text_back" rows={3} maxLength={320} defaultValue={mc.text_back} className="input py-2" /><span className="mt-1 block text-xs text-muted">You can use {"{gym_name}"} and {"{first_name}"}. Keep the opt-out line.</span></label>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Ring this number first" name="forward_to" type="tel" defaultValue={mc.forward_to ?? ""} placeholder="(555) 123-4567" hint="Your desk or cell. Empty: every call is treated as missed." />
+                <Field label="Ring for (seconds)" name="ring_seconds" type="number" min={5} max={60} defaultValue={mc.ring_seconds} hint="Keep this shorter than that phone's own voicemail." />
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <label className="block"><span className="label">No automated texts from</span><select name="quiet_start" defaultValue={q.start} className="input">{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{hourLabel(h)}</option>)}</select></label>
+                <label className="block"><span className="label">until</span><select name="quiet_end" defaultValue={q.end} className="input">{Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{hourLabel(h)}</option>)}</select></label>
+              </div>
+              <p className="text-xs text-muted">Quiet hours apply to automated sequences (gym time zone, {ctx.gym.timezone}). A text-back answers a call the person just made, so it goes out right away.</p>
+              <button className="min-h-11 rounded-lg bg-brand px-4 font-semibold text-brand-fg">Save</button>
+            </form>
+            <details className="mt-4 text-sm">
+              <summary className="cursor-pointer font-medium">Connecting your Twilio number</summary>
+              <ol className="mt-2 list-decimal space-y-1 pl-5 text-xs text-muted">
+                <li>In Twilio, open your phone number&apos;s settings.</li>
+                <li>Voice, &quot;A call comes in&quot;: Webhook, POST, <code className="break-all">{base}/api/webhooks/voice?gym={ctx.gym.slug}</code></li>
+                <li>Messaging, &quot;A message comes in&quot;: Webhook, POST, <code className="break-all">{base}/api/webhooks/sms?gym={ctx.gym.slug}</code></li>
+                <li>Twilio status here: {env.twilioSid && env.twilioToken ? <Badge tone="ok">credentials set</Badge> : <Badge tone="warn">not set</Badge>} (server environment variables). Full steps: docs/MISSED_CALLS_SETUP.md.</li>
+              </ol>
+            </details>
+          </Card>
+        ) : (
+          <Card title="Missed-call settings"><p className="text-sm text-muted">Text-back is {mc.text_back_enabled ? "on" : "off"}. An owner or manager can change it.</p></Card>
+        )}
+      </div>
+
+      <Card title="Recent calls">
+        <Table head={["When", "Caller", "Result", "Text-back", "Follow-up"]} empty={recent.length ? undefined : "No calls yet."}>
+          {recent.map((c) => (
+            <tr key={c.id}>
+              <td className="td whitespace-nowrap text-sm">{when(c.created_at)}</td>
+              <td className="td text-sm">{who(c)}<div className="text-xs text-muted">{formatPhone(c.from_phone)}</div></td>
+              <td className="td">{c.outcome === "answered" ? <Badge tone="ok">answered</Badge> : <Badge tone="bad">missed</Badge>}{c.dial_status && <div className="text-xs text-muted">{c.dial_status.replace(/-/g, " ")}</div>}</td>
+              <td className="td">{c.outcome === "missed" ? <Badge tone={TB[c.text_back_status].tone}>{TB[c.text_back_status].label}</Badge> : "-"}</td>
+              <td className="td text-sm">{c.followup_status === "done" ? <Badge tone="ok">called back</Badge> : c.followup_status === "not_needed" ? <span className="text-muted">not needed</span> : c.followup_status === "attempted" ? <Badge tone="warn">tried {c.callback_attempts}x</Badge> : <Badge tone="bad">waiting</Badge>}</td>
+            </tr>
+          ))}
+        </Table>
+      </Card>
+    </div>
+  );
+}
+
+async function Leads({ ctx, desk }: { ctx: Ctx; desk: boolean }) {
+  const tz = ctx.gym.timezone;
+  const leads = await ctx.store.list("leads", { where: { gym_id: ctx.gym.id }, order: { column: "created_at", ascending: false } });
+  const now = ctx.now().toISOString();
   return (
     <>
       <div className="grid gap-3 overflow-x-auto md:grid-cols-3 xl:grid-cols-6">
         {STAGES.map((st) => (
-          <section key={st} aria-label={st} className="min-w-52 rounded-xl border border-line bg-surface p-3">
-            <h2 className="mb-2 text-sm font-semibold uppercase text-muted">{st.replace("_", " ")} · {leads.filter((l) => l.stage === st).length}</h2>
+          <section key={st} aria-label={STAGE_LABEL[st]} className="min-w-52 rounded-xl border border-line bg-surface p-3">
+            <h2 className="mb-2 text-sm font-semibold uppercase text-muted">{STAGE_LABEL[st]} · {leads.filter((l) => l.stage === st).length}</h2>
             <ul className="space-y-2">{leads.filter((l) => l.stage === st).map((l) => (
               <li key={l.id} className="rounded-lg bg-raised p-2 text-sm">
-                <div className="font-medium">{l.first_name} {l.last_name}</div><div className="text-xs text-muted">{l.interest} · {l.source} · {dateFmt(l.created_at, tz)}</div>
-                <form action={leadAction} className="mt-2 flex gap-1"><input type="hidden" name="leadId" value={l.id} /><select name="stage" defaultValue={l.stage} className="input min-h-8 py-0 text-xs" aria-label="Move to stage">{STAGES.map((x) => <option key={x} value={x}>{x.replace("_", " ")}</option>)}</select><button className="rounded border border-line px-2 text-xs">Move</button></form>
+                <div className="flex items-start justify-between gap-1">
+                  {desk ? <Link className="font-medium underline" href={`/app/leads/${l.id}`}>{leadDisplayName(l)}</Link> : <span className="font-medium">{leadDisplayName(l)}</span>}
+                  {l.next_follow_up_at && l.next_follow_up_at <= now && ["new", "contacted", "trial_booked", "trial_done"].includes(l.stage) && <Badge tone="warn">due</Badge>}
+                </div>
+                <div className="text-xs text-muted">{l.interest ?? "-"} · {l.source.replace(/_/g, " ")} · {dateFmt(l.created_at, tz)}</div>
+                <div className="mt-1 break-all text-xs">{contactLine(l)}</div>
+                {l.sms_opt_out && <div className="mt-1"><Badge tone="bad">no texts (STOP)</Badge></div>}
+                {l.stage === "lost" && l.lost_reason && <div className="mt-1 text-xs text-muted">Lost: {l.lost_reason}</div>}
+                {desk && l.stage !== "lost" && l.stage !== "joined" && (
+                  <form action={leadStageAction} className="mt-2 flex gap-1"><input type="hidden" name="leadId" value={l.id} /><select name="stage" defaultValue={l.stage} className="input min-h-8 py-0 text-xs" aria-label="Move to stage">{STAGES.filter((x) => x !== "lost").map((x) => <option key={x} value={x}>{STAGE_LABEL[x]}</option>)}</select><button className="rounded border border-line px-2 text-xs">Move</button></form>
+                )}
               </li>
             ))}</ul>
           </section>
         ))}
       </div>
-      <Card className="mt-6" title="Add a lead">
-        <form action={leadAction} className="grid gap-3 sm:grid-cols-5"><Field label="First name" name="firstName" required /><Field label="Last name" name="lastName" /><Field label="Email" name="email" type="email" /><Field label="Phone" name="phone" type="tel" /><Field label="Interest" name="interest" /><div><button className="min-h-11 rounded-lg bg-brand px-4 text-sm font-semibold text-brand-fg">Add & start follow-up</button></div></form>
-        <p className="mt-3 text-xs text-muted">Embed the lead form on your site: your public page at <code>/g/{"{slug}"}</code> has one built in.</p>
-      </Card>
+      {desk && (
+        <Card className="mt-6" title="Add a lead">
+          <form action={leadAction} className="grid gap-3 sm:grid-cols-5"><Field label="First name" name="firstName" required /><Field label="Last name" name="lastName" /><Field label="Email" name="email" type="email" /><Field label="Phone" name="phone" type="tel" /><Field label="Interest" name="interest" /><div><button className="min-h-11 rounded-lg bg-brand px-4 text-sm font-semibold text-brand-fg">Add & start follow-up</button></div></form>
+          <p className="mt-3 text-xs text-muted">To mark a lead lost, open it and pick a reason. Your public page at <code>/g/{ctx.gym.slug}</code> has a lead form built in. Someone already in the pipeline who signs up again is updated, not duplicated.</p>
+        </Card>
+      )}
     </>
   );
 }
 
-async function Automations({ gymId, store }: { gymId: string; store: Awaited<ReturnType<typeof pageCtx>>["ctx"]["store"] }) {
-  const [autos, runs] = await Promise.all([store.list("automations", { where: { gym_id: gymId } }), store.list("automation_runs", { where: { gym_id: gymId } })]);
+async function Automations({ ctx }: { ctx: Ctx }) {
+  const [autos, runs] = await Promise.all([ctx.store.list("automations", { where: { gym_id: ctx.gym.id } }), ctx.store.list("automation_runs", { where: { gym_id: ctx.gym.id } })]);
+  const q = quietHours(ctx.gym.settings);
   return (
     <>
-      <div className="mb-4 flex justify-end"><form action={runAutomationsAction}><button className="min-h-11 rounded-lg border border-line px-4 text-sm">Run due steps now</button></form></div>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-muted">Automated texts and emails wait during quiet hours ({hourLabel(q.start)} to {hourLabel(q.end)}). A lead who replies, joins, is lost or texts STOP leaves their sequence.</p>
+        <form action={runAutomationsAction}><button className="min-h-11 rounded-lg border border-line px-4 text-sm">Run due steps now</button></form>
+      </div>
       <div className="grid gap-4 md:grid-cols-2">
-        {autos.map((a) => (
-          <Card key={a.id} title={<>{a.name} <Badge tone={a.is_active ? "ok" : "neutral"}>{a.is_active ? "on" : "paused"}</Badge></>} action={<form action={automationToggleAction}><input type="hidden" name="id" value={a.id} /><input type="hidden" name="active" value={String(!a.is_active)} /><button className="text-sm underline">{a.is_active ? "Pause" : "Enable"}</button></form>}>
-            <p className="text-xs text-muted">Trigger: {a.trigger.replace(/_/g, " ")} · {runs.filter((r) => r.automation_id === a.id && r.status === "running").length} running</p>
-            <ol className="mt-3 space-y-2 text-sm">{a.steps.map((st, i) => <li key={i} className="rounded-lg bg-raised p-2"><span className="text-xs font-semibold uppercase text-muted">{st.delay_hours ? `+${st.delay_hours}h` : "immediately"} · {st.channel}</span><p>{st.template}</p></li>)}</ol>
-          </Card>
-        ))}
+        {autos.map((a) => {
+          const mine = runs.filter((r) => r.automation_id === a.id);
+          const failed = mine.filter((r) => r.status === "stopped" && r.last_error && !/Replied|Opted out/.test(r.last_error));
+          return (
+            <Card key={a.id} title={<>{a.name} <Badge tone={a.is_active ? "ok" : "neutral"}>{a.is_active ? "on" : "paused"}</Badge></>} action={<form action={automationToggleAction}><input type="hidden" name="id" value={a.id} /><input type="hidden" name="active" value={String(!a.is_active)} /><button className="text-sm underline">{a.is_active ? "Pause" : "Enable"}</button></form>}>
+              <p className="text-xs text-muted">Trigger: {a.trigger.replace(/_/g, " ")} · {mine.filter((r) => r.status === "running").length} running · {mine.filter((r) => r.status === "stopped").length} stopped</p>
+              {failed.length > 0 && <p className="mt-2 text-xs text-bad">{failed.length} stopped because a step failed: {[...new Set(failed.map((r) => r.last_error))].slice(0, 2).join("; ")}</p>}
+              <ol className="mt-3 space-y-2 text-sm">{a.steps.map((st, i) => <li key={i} className="rounded-lg bg-raised p-2"><span className="text-xs font-semibold uppercase text-muted">{st.delay_hours ? `+${st.delay_hours}h` : "immediately"} · {st.channel}</span><p>{st.template}</p></li>)}</ol>
+            </Card>
+          );
+        })}
       </div>
     </>
   );

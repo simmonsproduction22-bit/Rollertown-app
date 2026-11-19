@@ -1,0 +1,85 @@
+// Demo-mode browser check for missed calls and lead follow-up. Posts to the
+// call/SMS webhooks the way Twilio would (demo mode accepts unsigned requests).
+// Run: npm run build && npx next start, then BASE_URL=http://localhost:3000 node tests/e2e/leads.cjs
+const { chromium } = require('playwright');
+const B = process.env.BASE_URL ?? 'http://localhost:3000';
+const flash = (p) => p.evaluate(() => document.querySelector('[role=status],[role=alert]')?.textContent ?? '');
+const act = async (p, sel) => {
+  const before = await flash(p); const url = p.url();
+  await p.click(sel);
+  await p.waitForFunction(([b, u]) => { const t = document.querySelector('[role=status],[role=alert]')?.textContent ?? ''; return /[?&](msg|err)=/.test(location.search) && t !== '' && (t !== b || location.href !== u); }, [before, url], { timeout: 15000 });
+  await p.waitForLoadState('networkidle');
+  return flash(p);
+};
+const post = async (path, form) => { const r = await fetch(B + path, { method: 'POST', body: new URLSearchParams(form) }); return { status: r.status, body: await r.text() }; };
+(async () => {
+  const b = await chromium.launch();
+  const out = {};
+  const as = async (role) => { const ctx = await b.newContext(); await ctx.addCookies([{ name: 'gp_demo_role', value: role, url: B }]); return ctx.newPage(); };
+
+  // Twilio: a call rings the forwarding number, nobody answers.
+  const incoming = await post('/api/webhooks/voice?gym=demo-mma', { CallSid: 'CAe2e1', From: '+15558675309', To: '+15555550100' });
+  out.incomingTwiml = /<Dial timeout="20" action="[^"]+\/api\/webhooks\/voice\/after-dial\?gym=demo-mma"/.test(incoming.body);
+  const after = await post('/api/webhooks/voice/after-dial?gym=demo-mma', { CallSid: 'CAe2e1', From: '+15558675309', To: '+15555550100', DialCallStatus: 'no-answer' });
+  out.afterDial = after.body.includes('<Say>') && after.body.includes('<Hangup/>');
+  await post('/api/webhooks/voice/after-dial?gym=demo-mma', { CallSid: 'CAe2e1', From: '+15558675309', To: '+15555550100', DialCallStatus: 'no-answer' }); // Twilio retry
+
+  const desk = await as('front_desk');
+  await desk.goto(B + '/app');
+  out.dashboard = (await desk.locator('a[href="/app/messages?tab=calls"]').first().textContent())?.trim();
+  await desk.goto(B + '/app/messages?tab=calls');
+  out.webhookCallListed = await desk.locator('tbody tr:has-text("(555) 867-5309")').count();
+  out.webhookTextBack = (await desk.locator('tbody tr:has-text("(555) 867-5309") td:nth-child(3)').first().textContent())?.trim();
+  await desk.fill('input[name=phone]', '(555) 444-1212'); await desk.fill('input[name=firstName]', 'Pia'); await desk.fill('form:has(input[name=phone]) input[name=notes]', 'Asked about kids BJJ');
+  out.logMissed = await act(desk, 'button:has-text("Log missed call")');
+  const row = desk.locator('tbody tr:has-text("Pia")').first();
+  await row.locator('select[name=outcome]').selectOption('voicemail');
+  out.callbackVoicemail = await act(desk, 'tbody tr:has-text("Pia") button:has-text("Save")');
+  await desk.locator('tbody tr:has-text("Pia")').first().locator('select[name=outcome]').selectOption('reached');
+  out.callbackReached = await act(desk, 'tbody tr:has-text("Pia") button:has-text("Save")');
+  out.piaStillOpen = await desk.locator('table').first().locator('tbody tr:has-text("Pia")').count();
+  await desk.screenshot({ path: 'docs/screenshots/missed-calls.png', fullPage: true });
+
+  await desk.goto(B + '/app/messages?tab=followup');
+  out.todoReasons = await desk.locator('tbody tr td:nth-child(2)').allTextContents();
+  await desk.screenshot({ path: 'docs/screenshots/leads-todo.png', fullPage: true });
+  await desk.locator('tbody tr:has-text("867-5309") a').first().click();
+  await desk.waitForLoadState('networkidle');
+  out.leadTitle = (await desk.locator('h1').textContent())?.trim();
+  await desk.fill('form:has(input[name=firstName]) input[name=firstName]', 'Sam');
+  out.saveDetails = await act(desk, 'button:has-text("Save")');
+  out.lostNoReason = await (async () => { await desk.selectOption('select[name=stage]', 'lost'); return act(desk, 'button:has-text("Update stage")'); })();
+  await desk.selectOption('select[name=kind]', 'call'); await desk.selectOption('select[name=outcome]', 'no_answer'); await desk.fill('textarea[name=body]', 'Rang twice');
+  out.logCall = await act(desk, 'button:has-text("Log it")');
+  out.historyHasCall = await desk.locator('li:has-text("Rang twice")').count();
+  await desk.screenshot({ path: 'docs/screenshots/lead-page.png', fullPage: true });
+
+  // The caller texts STOP: no more texts to them, from anywhere.
+  const stop = await post('/api/webhooks/sms?gym=demo-mma', { From: '+15558675309', Body: 'STOP' });
+  out.smsWebhook = stop.status;
+  await desk.reload(); await desk.waitForLoadState('networkidle');
+  out.optedOutBadge = await desk.locator('text=Opted out of texts (STOP)').count();
+  out.textFormHidden = await desk.locator('button:has-text("Send text")').count();
+
+  // Inbox: opening a thread clears its unread count.
+  await desk.goto(B + '/app/messages');
+  const unread = desk.locator('ul li a:has(span:text-matches("^[0-9]+$"))');
+  const before = await unread.count();
+  if (before) { await unread.first().click(); await desk.waitForLoadState('networkidle'); }
+  out.unreadThreads = { before, after: await desk.locator('ul li a:has(span:text-matches("^[0-9]+$"))').count() };
+
+  const coach = await as('coach');
+  await coach.goto(B + '/app/messages');
+  out.coachTabs = await coach.locator('nav[aria-label=Sections] a').allTextContents();
+  const r = await coach.goto(B + '/app/leads/00000000-0000-0000-0000-000000000000');
+  out.coachLeadPage = coach.url().includes('forbidden') || (r && r.status() >= 400) ? 'blocked' : 'OPEN';
+
+  const owner = await as('owner');
+  await owner.goto(B + '/app/messages?tab=calls');
+  await owner.fill('textarea[name=text_back]', 'Hi from {gym_name}! Sorry we missed you.');
+  out.settingsNoStop = await act(owner, 'button:has-text("Save"):below(textarea[name=text_back])');
+  await owner.fill('textarea[name=text_back]', 'Hi from {gym_name}! Sorry we missed you. Reply STOP to opt out.');
+  out.settingsSaved = await act(owner, 'button:has-text("Save"):below(textarea[name=text_back])');
+  console.log(JSON.stringify(out, null, 2));
+  await b.close();
+})().catch((e) => { console.error(e); process.exit(1); });
