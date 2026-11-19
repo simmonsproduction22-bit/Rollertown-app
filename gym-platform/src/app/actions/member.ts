@@ -9,6 +9,8 @@ import { signWaiver } from "@/lib/services/waivers";
 import { checkIn, verifyQrToken } from "@/lib/services/checkin";
 import { createLead, moveLead } from "@/lib/services/comms";
 import { markTrialAttended } from "@/lib/services/leads";
+import { unsubscribeLeadEmail, verifyUnsubscribeToken } from "@/lib/services/unsubscribe";
+import { serviceStore } from "@/lib/data";
 import { updateMyProfile } from "@/lib/services/people";
 import { findOrCreateGuest as guest, startPublicCheckout, type PublicCheckoutStart } from "@/lib/services/public-checkout";
 import type { Ctx } from "@/lib/services/context";
@@ -184,4 +186,22 @@ export async function startPublicCheckoutAction(input: { slug: string; productId
   } catch (e) {
     return { ok: false, error: fail(e).error ?? "Checkout failed" };
   }
+}
+
+/** Public email unsubscribe for leads: the signed token is the only proof needed, and it only ever turns email off. */
+export async function unsubscribeAction(f: FormData) {
+  const token = s(f, "token");
+  let target: string;
+  try {
+    await limit("unsubscribe", 20);
+    const leadId = verifyUnsubscribeToken(token);
+    const store = await serviceStore();
+    const lead = await store.get("leads", leadId);
+    if (!lead) throw new AppError("This unsubscribe link isn't valid.", 404);
+    await unsubscribeLeadEmail(await publicCtx(lead.gym_id, store), lead.id);
+    target = `/u/${encodeURIComponent(token)}?done=1`;
+  } catch (e) {
+    target = `/u/${encodeURIComponent(token)}?err=${encodeURIComponent(fail(e).error ?? "Something went wrong")}`;
+  }
+  redirect(target);
 }

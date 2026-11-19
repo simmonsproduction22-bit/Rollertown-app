@@ -13,6 +13,7 @@ import { audit, mustGet, type Ctx } from "./context";
 import { fillTemplate, notifyMember } from "./notify";
 import { rankViews } from "./ranks";
 import { alertStaff } from "./staff-alerts";
+import { leadEmailFooter } from "./unsubscribe";
 import { emitWebhook } from "./webhooks";
 
 /** Came from the public form, the API or a webhook, not a signed-in staff member. */
@@ -143,9 +144,11 @@ export async function runAutomationStep(ctx: Ctx, runId: string): Promise<void> 
   else if (target && step.channel === "sms") {
     // Opted out or no phone: skip this text, carry on with the sequence (an email step may still apply).
     if (target.phone && !target.sms_opt_out) await sendThreadMessage(ctx, { threadId: (await threadFor(ctx, { leadId: target.id })).id, body, automationId: auto.id });
-  } else if (target?.email && step.channel === "email") {
-    const r = await emailProvider().send({ to: target.email, subject: `${ctx.gym.name}: ${auto.name}`, text: body });
-    await ctx.store.insert("notifications_outbox", { gym_id: ctx.gym.id, channel: "email", to_address: target.email, subject: auto.name, body, category: "automation", ref_id: run.id, send_after: ctx.now().toISOString(), sent_at: r.status === "sent" ? ctx.now().toISOString() : null, status: r.status === "sent" ? "sent" : "failed", error: r.error ?? null, created_at: ctx.now().toISOString() });
+  } else if (target?.email && !target.email_opt_out && step.channel === "email") {
+    // Every automated email says who sent it, where they are, and how to unsubscribe.
+    const text = body + (await leadEmailFooter(ctx, target.id));
+    const r = await emailProvider().send({ to: target.email, subject: `${ctx.gym.name}: ${auto.name}`, text });
+    await ctx.store.insert("notifications_outbox", { gym_id: ctx.gym.id, channel: "email", to_address: target.email, subject: auto.name, body: text, category: "automation", ref_id: run.id, send_after: ctx.now().toISOString(), sent_at: r.status === "sent" ? ctx.now().toISOString() : null, status: r.status === "sent" ? "sent" : "failed", error: r.error ?? null, created_at: ctx.now().toISOString() });
     if (r.status === "failed") throw new AppError(r.error ?? "Email failed to send");
   }
   const nextIdx = run.step_index + 1;

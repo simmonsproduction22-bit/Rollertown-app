@@ -7,6 +7,7 @@
 
 alter table public.leads
   add column if not exists sms_opt_out boolean not null default false,
+  add column if not exists email_opt_out boolean not null default false,
   add column if not exists last_contact_at timestamptz,
   add column if not exists next_follow_up_at timestamptz,
   add column if not exists contact_attempts int not null default 0 check (contact_attempts >= 0);

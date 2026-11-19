@@ -52,6 +52,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
       <div className="mb-4 flex flex-wrap gap-2">
         <Badge tone={lead.stage === "lost" ? "neutral" : lead.stage === "joined" ? "ok" : "brand"}>{STAGE_LABEL[lead.stage]}</Badge>
         {lead.sms_opt_out && <Badge tone="bad">Opted out of texts (STOP)</Badge>}
+        {lead.email_opt_out && <Badge tone="bad">Unsubscribed from emails</Badge>}
         {open && due && <Badge tone="warn">Follow-up due</Badge>}
         {calls.some((c) => c.followup_status === "open" || c.followup_status === "attempted") && <Link href="/app/messages?tab=calls"><Badge tone="bad">Missed call to return</Badge></Link>}
         {lead.member_id && <Link href={`/app/members/${lead.member_id}`} className="text-sm underline">Member profile</Link>}

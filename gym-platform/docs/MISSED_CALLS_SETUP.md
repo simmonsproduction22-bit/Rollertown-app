@@ -40,6 +40,7 @@ browser). Names are in `.env.example`.
 | `SMS_PROVIDER` | `twilio` to send real texts. Anything else logs texts to the console. |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` | From the Twilio console. The token also verifies incoming webhooks. |
 | `TWILIO_FROM_NUMBER` | The number texts are sent from, in +1 format. |
+| `WEBHOOK_SIGNING_SECRET` | Signs the unsubscribe links in emails (and member QR codes). **Set it in production**: without it a built-in demo value is used and links could be forged. |
 | `OUTREACH_SEND_ENABLED` | **Must be `true` for any text-back, sequence step or staff alert to leave the server.** Otherwise they are recorded as "not sent" so testing never messages anyone. |
 
 Without `TWILIO_AUTH_TOKEN`, the phone webhooks refuse every request (501),
@@ -100,7 +101,11 @@ are flagged as never running.
 
 Templates use `{{first_name}}`, `{{gym_name}}` and `{{link}}` (the gym's public
 page). The first text in a sequence must include STOP. A lead leaves their
-sequence when they reply, text STOP, join or are marked lost. Booking a
+sequence when they reply, text STOP, join or are marked lost.
+Every automated email to a lead ends with the gym's name, its primary
+location's address and an unsubscribe link (`/u/<token>`, a button press, so
+mail scanners can't unsubscribe people). An unsubscribed lead gets no more
+automated emails; texts continue unless they reply STOP. Booking a
 trial ends the "come try a class" sequences. **Pausing a sequence ends it for
 everyone in it now**; turning it back on only affects new people. If
 missed-call text-back is on, don't give a "someone new calls" sequence an
@@ -134,9 +139,8 @@ to send, only that person's sequence stops and the error is shown on the card.
 - **A rare double text-back:** if Twilio delivers the same missed call twice at
   the same instant, both could text before the duplicate call record is
   rejected. Normal retries arrive seconds apart and are handled.
-- **Emails to leads have no unsubscribe link** and email replies aren't read
-  by the app. Keep sequence emails few, and add an unsubscribe link before
-  sending marketing email at volume.
+- **Email replies aren't read by the app.** Unsubscribing works through the
+  link only.
 - **US/Canada formatting assumed** for numbers typed without a country code.
 - **A failed save of staff-alert or missed-call settings loses what was typed**
   (the page reloads with the error). The automation editor keeps it.

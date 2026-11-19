@@ -89,6 +89,20 @@ const post = async (path, form) => { const r = await fetch(B + path, { method: '
   out.alertsSaved = await act(owner, '#staff-alerts button');
   out.alertsPhoneShown = await owner.locator('#staff-alerts input[name=alert_phone]').inputValue();
   out.alertsSendOffNote = await owner.locator('#staff-alerts >> text=alerts are recorded but not sent').count();
+  // Email unsubscribe link (demo mode signs with the dev fallback secret).
+  await owner.goto(B + '/app/messages?tab=followup');
+  const leadId = (await owner.locator('a[href^="/app/leads/"]').first().getAttribute('href')).split('/').pop();
+  const sig = require('node:crypto').createHmac('sha256', process.env.WEBHOOK_SIGNING_SECRET || 'dev-only-unsubscribe-secret').update(`unsub.${leadId}`).digest('base64url').slice(0, 22);
+  const anon = await b.newPage();
+  await anon.goto(`${B}/u/${leadId}.${sig}`);
+  out.unsubPageAsks = await anon.locator('button:has-text("Unsubscribe")').count();
+  await anon.click('button:has-text("Unsubscribe")');
+  await anon.waitForURL(/done=1/);
+  out.unsubDone = (await anon.locator('[role=status]').textContent())?.includes("won't send automated emails");
+  await anon.goto(`${B}/u/${leadId}.forged000000000000000`);
+  out.unsubForged = await anon.locator('text=Link not valid').count();
+  await owner.goto(`${B}/app/leads/${leadId}`);
+  out.unsubBadge = await owner.locator('text=Unsubscribed from emails').count();
   console.log(JSON.stringify(out, null, 2));
   await b.close();
 })().catch((e) => { console.error(e); process.exit(1); });
