@@ -79,9 +79,9 @@ export interface Coach {
   specialties: string[]; photo_path: string | null; color: string; employment: "staff" | "independent"; default_coach_split_bps: number;
   rent_model: RentModel; rent_amount_cents: number; stripe_account_id: string | null; stripe_payouts_enabled: boolean; accepts_privates: boolean; is_active: boolean; created_at: ISO;
 }
-export interface GymUser { id: UUID; gym_id: UUID; user_id: UUID; role: Role; coach_id: UUID | null; member_id: UUID | null; location_ids: UUID[] | null; invited_email: string | null; created_at: ISO }
+export interface GymUser { id: UUID; gym_id: UUID; user_id: UUID; role: Role; coach_id: UUID | null; member_id: UUID | null; location_ids: UUID[] | null; invited_email: string | null; display_name?: string | null; created_at: ISO }
 export type InviteRole = "manager" | "front_desk" | "head_coach" | "coach" | "independent_coach";
-export interface GymInvite { id: UUID; gym_id: UUID; email: string; role: InviteRole; coach_id: UUID | null; token_hash: string; invited_by: UUID | null; expires_at: ISO; accepted_at: ISO | null; accepted_by: UUID | null; revoked_at: ISO | null; created_at: ISO }
+export interface GymInvite { id: UUID; gym_id: UUID; email: string; name?: string | null; role: InviteRole; coach_id: UUID | null; token_hash: string; invited_by: UUID | null; expires_at: ISO; accepted_at: ISO | null; accepted_by: UUID | null; revoked_at: ISO | null; created_at: ISO }
 export interface Discipline { id: UUID; gym_id: UUID; name: string; slug: string; created_at: ISO }
 export interface AuditEntry { id?: number; gym_id: UUID; actor_user_id: UUID | null; actor_label: string | null; action: string; entity: string; entity_id: UUID | null; details: Record<string, unknown>; created_at: ISO }
 

@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { safeNext } from "@/lib/auth/safe-next";
 import { RANK_TEMPLATES } from "@/lib/domain/rank-templates";
-import { acceptInvite, applyRankTemplates, createFirstClasses, findInvite, hashInviteToken, inviteStaff, materializeSessions, pendingInvites, revokeInvite } from "@/lib/services/onboarding";
+import { acceptInvite, applyRankTemplates, createFirstClasses, findInvite, hashInviteToken, inviteStaff, materializeSessions, pendingInvites, revokeInvite, setStaffName } from "@/lib/services/onboarding";
+import { assignableStaff, assignLead } from "@/lib/services/leads";
+import { createLead } from "@/lib/services/comms";
 import { makeCtx, NOW } from "./helpers";
 
 const tokenFrom = (url: string) => url.split("/invite/")[1];
@@ -108,5 +110,31 @@ describe("safeNext", () => {
   it("allows same-site paths only", () => {
     expect(safeNext("/invite/abc")).toBe("/invite/abc");
     for (const bad of ["//evil.com", "/\\evil.com", "https://evil.com", "", null, "/x\r\nSet-Cookie: a"]) expect(safeNext(bad)).toBe("/app");
+  });
+});
+
+describe("staff names", () => {
+  it("carries the invite's name onto the team, and managers can rename staff", async () => {
+    const ctx = await makeCtx();
+    const r = await inviteStaff(ctx, { email: "sam.desk@example.com", kind: "front_desk", name: "  Sam Rivera " });
+    const userId = "22222222-3333-4444-8555-666666666666";
+    await acceptInvite(ctx.store, { rawToken: tokenFrom(r.url), userId, email: "sam.desk@example.com", now: NOW });
+    expect((await ctx.store.first("gym_users", { where: { user_id: userId } }))?.display_name).toBe("Sam Rivera");
+    expect((await assignableStaff(ctx)).find((x) => x.userId === userId)?.name).toBe("Sam Rivera");
+
+    const lead = await createLead(ctx, { firstName: "Ren", phone: "(555) 300-7001", source: "manual" }, { trigger: null });
+    await assignLead(ctx, { leadId: lead.id, userId });
+    const manager: typeof ctx = { ...ctx, actor: { ...ctx.actor, role: "manager" } };
+    expect(await setStaffName(manager, { userId, name: "Samantha  Rivera" })).toBe("Samantha Rivera");
+    expect((await assignableStaff(ctx)).find((x) => x.userId === userId)?.name).toBe("Samantha Rivera");
+    // Leads already with them show the new name.
+    expect((await ctx.store.get("leads", lead.id))?.assigned_label).toBe("Samantha Rivera");
+    // Cleared: back to the invite email.
+    expect(await setStaffName(manager, { userId, name: " " })).toBeNull();
+    expect((await assignableStaff(ctx)).find((x) => x.userId === userId)?.name).toBe("sam.desk@example.com");
+
+    const owner = (await ctx.store.first("gym_users", { where: { gym_id: ctx.gym.id, role: "owner" } }))!;
+    await expect(setStaffName(manager, { userId: owner.user_id, name: "Boss" })).rejects.toThrow(/Only an owner/);
+    await expect(setStaffName(manager, { userId: "99999999-9999-4999-8999-999999999999", name: "X" })).rejects.toThrow(/isn't on this gym/);
   });
 });

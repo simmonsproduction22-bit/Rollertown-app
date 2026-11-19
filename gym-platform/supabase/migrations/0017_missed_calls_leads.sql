@@ -31,6 +31,11 @@ alter table public.messages add constraint messages_status_check
 alter table public.messages add column if not exists error text;
 create index if not exists messages_provider_idx on public.messages(gym_id, provider_id) where provider_id is not null;
 
+-- Staff names as the gym knows them (from the invite, editable by managers),
+-- since auth users' names aren't readable here. Shown when assigning leads.
+alter table public.gym_invites add column if not exists name text check (name is null or char_length(name) <= 80);
+alter table public.gym_users add column if not exists display_name text check (display_name is null or char_length(display_name) <= 80);
+
 -- Why an automation run stopped (e.g. the text failed), shown to staff.
 alter table public.automation_runs add column if not exists last_error text;
 

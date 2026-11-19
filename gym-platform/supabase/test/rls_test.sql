@@ -139,6 +139,9 @@ select pg_temp.expect('owner A sees gym A payout periods', (select count(*) from
 select pg_temp.expect('owner A sees only gym A stripe events', (select count(*) from stripe_events), 1);
 select pg_temp.expect('owner A sees gym A billing issues only', (select count(*) from billing_issues), 3);
 select pg_temp.expect('owner A sees gym A outreach only', (select count(*) from outreach_attempts), 1);
+update gym_users set display_name = 'Front Desk Pat' where user_id = '00000000-0000-0000-0000-0000000000a2';
+select pg_temp.expect('owner A can name gym A staff', (select count(*) from gym_users where display_name = 'Front Desk Pat'), 1);
+update gym_users set display_name = 'Renamed' where gym_id = '10000000-0000-0000-0000-00000000000b';
 select pg_temp.expect('owner A sees gym A calls only', (select count(*) from call_events), 1);
 select pg_temp.expect('owner A sees gym A lead history only', (select count(*) from lead_activities), 1);
 select pg_temp.expect('owner A sees gym A phone number only', (select count(*) from gym_phone_numbers), 1);
@@ -175,6 +178,7 @@ select pg_temp.expect('member cannot read coach ledger', (select count(*) from c
 select pg_temp.expect('member cannot read stripe events', (select count(*) from stripe_events), 0);
 select pg_temp.expect('member cannot read billing issues', (select count(*) from billing_issues), 0);
 select pg_temp.expect('member cannot read outreach', (select count(*) from outreach_attempts), 0);
+update gym_users set display_name = 'Self Named' where user_id = '00000000-0000-0000-0000-0000000000a2';
 select pg_temp.expect('member cannot read calls', (select count(*) from call_events), 0);
 select pg_temp.expect('member cannot read lead history', (select count(*) from lead_activities), 0);
 select pg_temp.expect('member cannot read phone numbers', (select count(*) from gym_phone_numbers), 0);
@@ -293,6 +297,7 @@ select pg_temp.expect('anon sees no invites', (select count(*) from gym_invites)
 
 -- Audit log is append-only
 set local role postgres;
+select pg_temp.expect('staff names: member cannot rename themselves, owner A cannot rename gym B', (select count(*) from gym_users where display_name in ('Self Named', 'Renamed')), 0);
 do $$ begin
   begin
     update audit_log set action = 'tampered';

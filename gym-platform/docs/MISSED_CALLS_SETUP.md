@@ -49,7 +49,9 @@ webhook requests in demo mode.
   or send a text picks up an unassigned lead. The To do list filters by
   Everyone, Mine and Unassigned and shows who has each lead. Giving a lead
   to someone else emails them (to their invite address). Coaches can't be
-  assigned: they don't see the To do list.
+  assigned: they don't see the To do list. Staff show by the name given on
+  their invite; an owner or manager can set or fix it under Settings → Team
+  & roles (otherwise their invite email shows).
 - **Staff alerts:** an email and/or text to the desk when a new lead, missed
   call or text comes in.
 - **Automations:** sequences of texts and emails that start on a trigger.

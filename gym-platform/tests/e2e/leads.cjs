@@ -182,6 +182,14 @@ const post = async (path, form) => { const r = await fetch(B + path, { method: '
   out.mergedHasBoth = [await owner.inputValue('input[name=email]'), await owner.inputValue('input[name=phone]')];
   await owner.goto(B + '/app/messages?tab=leads&q=Quinn');
   out.quinnAfter = await owner.locator('section li:has-text("Quinn")').count();
+  // Team & roles: give the front desk a name; assignment shows it.
+  await owner.goto(B + '/app/settings?tab=roles');
+  await owner.fill('[data-staff-name="d0000000-0000-4000-8000-0000000000a3"] input[name=name]', 'Jordan "JL" Lee');
+  out.staffRenamed = await act(owner, '[data-staff-name="d0000000-0000-4000-8000-0000000000a3"] button');
+  await owner.goto(B + '/app/messages?tab=leads');
+  await owner.locator('section li a').first().click();
+  await owner.waitForLoadState('networkidle');
+  out.assignOptions = await owner.locator('select[name=userId] option').allTextContents();
   console.log(JSON.stringify(out, null, 2));
   await b.close();
 })().catch((e) => { console.error(e); process.exit(1); });

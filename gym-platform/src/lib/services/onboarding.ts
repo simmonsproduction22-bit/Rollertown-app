@@ -154,7 +154,7 @@ export async function inviteStaff(ctx: Ctx, args: { email: string; kind: InviteK
 
   const raw = randomBytes(32).toString("base64url");
   const invite = await ctx.store.insert("gym_invites", {
-    gym_id: ctx.gym.id, email, role, coach_id: coach?.id ?? null, token_hash: hashInviteToken(raw), invited_by: ctx.actor.userId,
+    gym_id: ctx.gym.id, email, name: args.name?.trim().slice(0, 80) || null, role, coach_id: coach?.id ?? null, token_hash: hashInviteToken(raw), invited_by: ctx.actor.userId,
     expires_at: new Date(ctx.now().getTime() + INVITE_TTL_DAYS * 86_400_000).toISOString(), created_at: nowIso,
   });
   const url = `${env.appUrl}/invite/${raw}`;
@@ -210,7 +210,7 @@ export async function acceptInvite(store: Store, args: { rawToken: string; userI
   await store.update("gym_invites", inv.id, { accepted_at: nowIso, accepted_by: args.userId });
   const mine = await store.list("gym_users", { where: { gym_id: inv.gym_id, user_id: args.userId } });
   if (!mine.some((r) => r.role === inv.role)) {
-    await store.insert("gym_users", { gym_id: inv.gym_id, user_id: args.userId, role: inv.role, coach_id: inv.coach_id, member_id: null, location_ids: null, invited_email: inv.email, created_at: nowIso });
+    await store.insert("gym_users", { gym_id: inv.gym_id, user_id: args.userId, role: inv.role, coach_id: inv.coach_id, member_id: null, location_ids: null, invited_email: inv.email, display_name: inv.name ?? null, created_at: nowIso });
   }
   if (inv.coach_id) {
     const coach = await store.get("coaches", inv.coach_id);
@@ -218,4 +218,20 @@ export async function acceptInvite(store: Store, args: { rawToken: string; userI
   }
   await store.insert("audit_log", { gym_id: inv.gym_id, actor_user_id: args.userId, actor_label: inv.email, action: "invite.accepted", entity: "gym_invites", entity_id: inv.id, details: { role: inv.role }, created_at: nowIso });
   return { gymId: inv.gym_id, role: inv.role };
+}
+
+/**
+ * Set what the gym calls a staff member (shown when assigning leads and in
+ * Team & roles). Also updates the name on leads assigned to them. Only an
+ * owner can rename an owner.
+ */
+export async function setStaffName(ctx: Ctx, args: { userId: string; name: string }): Promise<string | null> {
+  const rows = await ctx.store.list("gym_users", { where: { gym_id: ctx.gym.id, user_id: args.userId } });
+  if (!rows.length) throw new AppError("That person isn't on this gym's team.", 404, "NOT_FOUND");
+  if (rows.some((r) => r.role === "owner") && ctx.actor.role !== "owner") throw new AppError("Only an owner can rename an owner.", 403, "FORBIDDEN");
+  const name = args.name.replace(/\s+/g, " ").trim().slice(0, 80) || null;
+  for (const r of rows) await ctx.store.update("gym_users", r.id, { display_name: name });
+  if (name) for (const l of await ctx.store.list("leads", { where: { gym_id: ctx.gym.id, assigned_user_id: args.userId } })) await ctx.store.update("leads", l.id, { assigned_label: name });
+  await audit(ctx, "staff.renamed", "gym_users", rows[0].id, { name });
+  return name;
 }

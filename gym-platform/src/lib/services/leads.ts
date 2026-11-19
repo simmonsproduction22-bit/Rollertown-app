@@ -6,8 +6,8 @@ import { z } from "zod";
 import type { Lead, LeadStage } from "@/lib/data/types";
 import { leadDisplayName, normalizePhone, samePhone } from "@/lib/domain/contact-rules";
 import { AppError } from "@/lib/result";
-import { DESK_ROLES, ROLE_LABELS } from "@/lib/auth/roles";
-import { DEMO_USERS } from "@/lib/seed/constants";
+import { DESK_ROLES } from "@/lib/auth/roles";
+import { staffName } from "@/lib/domain/staff-name";
 import { addLeadActivity, isOpenLead, moveLead, recordLeadContact, stopLeadAutomations } from "./comms";
 import { mustGet, type Ctx } from "./context";
 import { bookClass } from "./bookings";
@@ -139,9 +139,8 @@ export async function assignableStaff(ctx: Ctx): Promise<StaffOption[]> {
   const out = new Map<string, StaffOption>();
   for (const u of users) {
     if (!DESK_ROLES.includes(u.role) || out.has(u.user_id)) continue;
-    const name = u.user_id === ctx.actor.userId ? ctx.actor.label
-      : Object.values(DEMO_USERS).find((d) => d.id === u.user_id)?.name
-      ?? coaches.find((c) => c.id === u.coach_id)?.display_name ?? u.invited_email ?? ROLE_LABELS[u.role];
+    // The gym's name for them first; for yourself, your sign-in name if the gym gave none.
+    const name = u.display_name?.trim() || (u.user_id === ctx.actor.userId ? ctx.actor.label : staffName(u, coaches));
     out.set(u.user_id, { userId: u.user_id, name });
   }
   return [...out.values()].sort((a, b) => a.name.localeCompare(b.name));

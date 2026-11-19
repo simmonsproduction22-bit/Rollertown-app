@@ -1,13 +1,13 @@
 import { one, pageCtx, type SP } from "@/lib/ctx";
 import { Badge, Card, Field, Flash, PageHeader, Select, Table, Tabs } from "@/components/ui";
-import { coachTermsAction, inviteAction, planActiveAction, revokeInviteAction, savePlanAction, settingsAction, waiverVersionAction } from "@/app/actions/staff";
+import { coachTermsAction, inviteAction, planActiveAction, revokeInviteAction, staffNameAction, savePlanAction, settingsAction, waiverVersionAction } from "@/app/actions/staff";
 import { PlanEditor } from "@/components/plan-editor";
 import { planFromProduct, planSummary } from "@/lib/domain/plans";
 import { money } from "@/lib/format";
 import { pendingInvites } from "@/lib/services/onboarding";
 import { dateFmt } from "@/lib/format";
 import { ROLE_LABELS } from "@/lib/auth/roles";
-import { DEMO_USERS } from "@/lib/seed/constants";
+import { staffName } from "@/lib/domain/staff-name";
 import { addDefaultTemplatesAction, saveMindbodyConnectionAction, saveTemplateAction, saveZenPlannerConnectionAction, syncNowAction, zenPlannerImportAction } from "@/app/actions/billing";
 import { ZP_FIELDS } from "@/lib/integrations/zenplanner/csv-source";
 import { TEMPLATE_VARS } from "@/lib/domain/billing-issues";
@@ -134,7 +134,13 @@ export default async function SettingsPage({ searchParams }: { searchParams: SP 
       {tab === "roles" && (
         <Card title="Team & roles">
           <Table head={["Person", "Role", "Can do"]}>
-            {gymUsers.map((u) => <tr key={u.id}><td className="td">{Object.values(DEMO_USERS).find((d) => d.id === u.user_id)?.name ?? u.invited_email}</td><td className="td">{ROLE_LABELS[u.role]}</td><td className="td text-xs text-muted">{{ owner: "Everything, incl. API keys & export", manager: "Reports, refunds, policies, settings", front_desk: "Check-ins, bookings, sales, members", head_coach: "Schedule, belts, fight team, privates", coach: "Classes, belts, own privates", independent_coach: "Own clients, products, inbox & payouts only", member: "Own bookings & payments", guardian: "Children's accounts" }[u.role]}</td></tr>)}
+            {gymUsers.map((u) => <tr key={u.id}><td className="td">{u.role === "member" ? staffName(u, coaches) : (
+              <form action={staffNameAction} className="flex items-center gap-2" data-staff-name={u.user_id}>
+                <input type="hidden" name="userId" value={u.user_id} />
+                <input name="name" aria-label="Name" defaultValue={u.display_name ?? ""} placeholder={staffName({ ...u, display_name: null }, coaches)} maxLength={80} className="input min-h-9 w-40 py-1 text-sm" />
+                <button className="text-sm underline">Save</button>
+              </form>
+            )}{u.invited_email && <div className="text-xs text-muted">{u.invited_email}</div>}</td><td className="td">{ROLE_LABELS[u.role]}</td><td className="td text-xs text-muted">{{ owner: "Everything, incl. API keys & export", manager: "Reports, refunds, policies, settings", front_desk: "Check-ins, bookings, sales, members", head_coach: "Schedule, belts, fight team, privates", coach: "Classes, belts, own privates", independent_coach: "Own clients, products, inbox & payouts only", member: "Own bookings & payments", guardian: "Children's accounts" }[u.role]}</td></tr>)}
           </Table>
           <p className="mt-3 text-xs text-muted">Enforced twice: in the app and by Postgres row-level security.</p>
         </Card>
