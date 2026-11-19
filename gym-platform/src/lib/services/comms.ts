@@ -109,7 +109,9 @@ export async function runAutomationStep(ctx: Ctx, runId: string): Promise<void> 
   const run = await mustGet(ctx, "automation_runs", runId);
   const auto = await mustGet(ctx, "automations", run.automation_id);
   const step = auto.steps[run.step_index];
-  if (!step || run.status !== "running") return;
+  if (run.status !== "running") return;
+  // The sequence was edited and is now shorter: this run is finished.
+  if (!step) { await ctx.store.update("automation_runs", run.id, { status: "completed", next_run_at: null }); return; }
   const target = run.lead_id ? await ctx.store.get("leads", run.lead_id) : null;
   const member = run.member_id ? await ctx.store.get("members", run.member_id) : null;
   if (target && !isOpenLead(target)) { await ctx.store.update("automation_runs", run.id, { status: "stopped", next_run_at: null }); return; }

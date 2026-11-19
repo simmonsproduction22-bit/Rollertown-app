@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { one, pageCtx, type SP } from "@/lib/ctx";
+import { AutomationEditor } from "@/components/automation-editor";
 import { Badge, Card, Field, Flash, PageHeader, Table, Tabs, cx } from "@/components/ui";
 import { ago, dateFmt } from "@/lib/format";
 import { can } from "@/lib/auth/roles";
 import { automationToggleAction, leadAction, runAutomationsAction, sendMessageAction } from "@/app/actions/staff";
-import { callbackAction, leadStageAction, logMissedCallAction, missedCallSettingsAction } from "@/app/actions/leads";
+import { addStarterAutomationsAction, callbackAction, deleteAutomationAction, leadStageAction, logMissedCallAction, missedCallSettingsAction, saveAutomationAction } from "@/app/actions/leads";
 import type { CallEvent, Lead, LeadStage } from "@/lib/data/types";
+import { isWiredTrigger, TRIGGERS, type Trigger } from "@/lib/services/automations";
 import { formatPhone, leadDisplayName } from "@/lib/domain/contact-rules";
 import { missedCallSettings, quietHours } from "@/lib/domain/settings";
 import { env } from "@/lib/env";
@@ -47,7 +49,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: SP 
       {tab === "followup" && desk && <FollowUp ctx={ctx} queue={queue} />}
       {tab === "calls" && desk && <Calls ctx={ctx} open={openCalls} canSettings={can(s.role, "settings.manage")} />}
       {tab === "leads" && !coachOnly && <Leads ctx={ctx} desk={desk} />}
-      {tab === "automations" && !coachOnly && <Automations ctx={ctx} />}
+      {tab === "automations" && !coachOnly && <Automations ctx={ctx} edit={one(sp.edit)} canEdit={can(s.role, "settings.manage")} />}
     </>
   );
 }
@@ -264,24 +266,44 @@ async function Leads({ ctx, desk }: { ctx: Ctx; desk: boolean }) {
   );
 }
 
-async function Automations({ ctx }: { ctx: Ctx }) {
+async function Automations({ ctx, edit, canEdit }: { ctx: Ctx; edit?: string; canEdit: boolean }) {
   const [autos, runs] = await Promise.all([ctx.store.list("automations", { where: { gym_id: ctx.gym.id } }), ctx.store.list("automation_runs", { where: { gym_id: ctx.gym.id } })]);
   const q = quietHours(ctx.gym.settings);
+  const editing = canEdit && edit ? (edit === "new" ? null : autos.find((a) => a.id === edit)) : undefined;
   return (
     <>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted">Automated texts and emails wait during quiet hours ({hourLabel(q.start)} to {hourLabel(q.end)}). A lead who replies, joins, is lost or texts STOP leaves their sequence.</p>
-        <form action={runAutomationsAction}><button className="min-h-11 rounded-lg border border-line px-4 text-sm">Run due steps now</button></form>
+        {canEdit && (
+          <div className="flex flex-wrap gap-2">
+            <Link href="/app/messages?tab=automations&edit=new" className="inline-flex min-h-11 items-center rounded-lg bg-brand px-4 text-sm font-semibold text-brand-fg">New sequence</Link>
+            <form action={runAutomationsAction}><button className="min-h-11 rounded-lg border border-line px-4 text-sm">Run due steps now</button></form>
+          </div>
+        )}
       </div>
+      {editing !== undefined && <AutomationEditor key={editing?.id ?? "new"} a={editing} action={saveAutomationAction} deleteAction={deleteAutomationAction} />}
+      {autos.length === 0 && editing === undefined && (
+        <Card title="No sequences yet">
+          <p className="text-sm text-muted">Sequences send texts and emails to new leads on a schedule, so nobody waits for a reply. Start from three plain ones (new lead, trial booked, after the trial). They are added paused so you can read and edit them first.</p>
+          {canEdit && <form action={addStarterAutomationsAction} className="mt-3"><button className="min-h-11 rounded-lg bg-brand px-4 text-sm font-semibold text-brand-fg">Add starter sequences</button></form>}
+        </Card>
+      )}
       <div className="grid gap-4 md:grid-cols-2">
         {autos.map((a) => {
           const mine = runs.filter((r) => r.automation_id === a.id);
           const failed = mine.filter((r) => r.status === "stopped" && r.last_error && !/Replied|Opted out/.test(r.last_error));
+          const wired = isWiredTrigger(a.trigger);
           return (
-            <Card key={a.id} title={<>{a.name} <Badge tone={a.is_active ? "ok" : "neutral"}>{a.is_active ? "on" : "paused"}</Badge></>} action={<form action={automationToggleAction}><input type="hidden" name="id" value={a.id} /><input type="hidden" name="active" value={String(!a.is_active)} /><button className="text-sm underline">{a.is_active ? "Pause" : "Enable"}</button></form>}>
-              <p className="text-xs text-muted">Trigger: {a.trigger.replace(/_/g, " ")} · {mine.filter((r) => r.status === "running").length} running · {mine.filter((r) => r.status === "stopped").length} stopped</p>
+            <Card key={a.id} title={<>{a.name} <Badge tone={a.is_active ? "ok" : "neutral"}>{a.is_active ? "on" : "paused"}</Badge></>} action={canEdit ? (
+              <div className="flex gap-3">
+                <Link href={`/app/messages?tab=automations&edit=${a.id}`} data-sequence={a.name} className="text-sm underline">Edit</Link>
+                <form action={automationToggleAction}><input type="hidden" name="id" value={a.id} /><input type="hidden" name="active" value={String(!a.is_active)} /><button className="text-sm underline">{a.is_active ? "Pause" : "Enable"}</button></form>
+              </div>
+            ) : undefined}>
+              <p className="text-xs text-muted">Starts when: {wired ? TRIGGERS[a.trigger as Trigger].replace(/^A /, "a ") : a.trigger.replace(/_/g, " ")} · {mine.filter((r) => r.status === "running").length} running · {mine.filter((r) => r.status === "completed").length} finished · {mine.filter((r) => r.status === "stopped").length} stopped</p>
+              {!wired && <p className="mt-2 text-xs text-bad">Nothing in the app starts this trigger yet, so this sequence never runs. Edit it and pick a different start.</p>}
               {failed.length > 0 && <p className="mt-2 text-xs text-bad">{failed.length} stopped because a step failed: {[...new Set(failed.map((r) => r.last_error))].slice(0, 2).join("; ")}</p>}
-              <ol className="mt-3 space-y-2 text-sm">{a.steps.map((st, i) => <li key={i} className="rounded-lg bg-raised p-2"><span className="text-xs font-semibold uppercase text-muted">{st.delay_hours ? `+${st.delay_hours}h` : "immediately"} · {st.channel}</span><p>{st.template}</p></li>)}</ol>
+              <ol className="mt-3 space-y-2 text-sm">{a.steps.map((st, i) => <li key={i} className="rounded-lg bg-raised p-2"><span className="text-xs font-semibold uppercase text-muted">{waitLabel(st.delay_hours)} · {st.channel === "sms" ? "text" : "email"}</span><p>{st.template}</p></li>)}</ol>
             </Card>
           );
         })}
@@ -289,3 +311,5 @@ async function Automations({ ctx }: { ctx: Ctx }) {
     </>
   );
 }
+
+const waitLabel = (h: number) => (h === 0 ? "right away" : h % 24 === 0 ? `day ${h / 24}` : `after ${h}h`);

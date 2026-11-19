@@ -62,26 +62,26 @@ export function seedComms(b: SeedBuilder, gs: GymSeed, sch: ScheduleSeed): void 
   const auto = (name: string, trigger: string, steps: { delay_hours: number; channel: "sms" | "email"; template: string }[], active = true) =>
     b.add("automations", { id: b.id(), gym_id: g, name, trigger, steps, is_active: active, created_at: b.iso(150) });
   const leadSeq = auto("New lead follow-up", "lead_created", [
-    { delay_hours: 0, channel: "sms", template: "Hi {{first_name}}! Thanks for your interest in {{gym_name}}. Want to try a free class? Book here: {{link}}" },
+    { delay_hours: 0, channel: "sms", template: "Hi {{first_name}}! Thanks for your interest in {{gym_name}}. Want to try a free class? Book here: {{link}} Reply STOP to opt out." },
     { delay_hours: 48, channel: "email", template: "Still thinking about it, {{first_name}}? Here's our beginner schedule: {{link}}" },
     { delay_hours: 120, channel: "sms", template: "Last nudge from {{gym_name}}: your free trial is waiting. {{link}}" },
   ]);
   auto("Trial reminder", "trial_booked", [
-    { delay_hours: 0, channel: "sms", template: "You're booked, {{first_name}}! Wear comfy athletic clothes and arrive 10 min early. {{link}}" },
+    { delay_hours: 0, channel: "sms", template: "You're booked, {{first_name}}! Wear comfy athletic clothes and arrive 10 min early. {{link}} Reply STOP to opt out." },
   ]);
   auto("Post-trial offer", "trial_attended", [
-    { delay_hours: 2, channel: "sms", template: "Great job today, {{first_name}}! Join this week and your first month is $99: {{link}}" },
-    { delay_hours: 72, channel: "email", template: "{{first_name}}, the $99 first month offer ends Sunday. {{link}}" },
+    { delay_hours: 2, channel: "sms", template: "Great job today, {{first_name}}! Want help picking a membership? Just reply here, or see options: {{link}} Reply STOP to opt out." },
+    { delay_hours: 72, channel: "email", template: "{{first_name}}, thanks again for trying a class. Here are our membership options whenever you're ready: {{link}}" },
   ]);
   auto("We miss you", "inactive", [
-    { delay_hours: 0, channel: "sms", template: "Hey {{first_name}}, we haven't seen you in a bit. Everything ok? Here's this week's schedule: {{link}}" },
-  ]);
+    { delay_hours: 0, channel: "sms", template: "Hey {{first_name}}, we haven't seen you in a bit. Everything ok? Here's this week's schedule: {{link}} Reply STOP to opt out." },
+  ], false); // "inactive" isn't fired by the app yet, so it stays paused
   auto("Review request", "session_completed", [
-    { delay_hours: 3, channel: "sms", template: "Thanks for training with us, {{first_name}}! If you enjoyed it, a quick Google review helps a ton: {{link}}" },
-  ]);
+    { delay_hours: 3, channel: "sms", template: "Thanks for training with us, {{first_name}}! If you enjoyed it, a quick Google review helps a ton: {{link}} Reply STOP to opt out." },
+  ], false); // "session_completed" isn't fired yet
   auto("Win back alumni", "alumni_created", [
-    { delay_hours: 24 * 14, channel: "email", template: "We miss you on the mats, {{first_name}}. Come back for a free week, no strings: {{link}}" },
-    { delay_hours: 24 * 45, channel: "sms", template: "{{first_name}}, your spot at {{gym_name}} is still here. Rejoin this month with no signup fee: {{link}}" },
+    { delay_hours: 24 * 14, channel: "email", template: "We miss you on the mats, {{first_name}}. Whenever you want to come back, here's the schedule: {{link}}" },
+    { delay_hours: 24 * 45, channel: "sms", template: "{{first_name}}, your spot at {{gym_name}} is still here. Reply if you want help getting back in. Reply STOP to opt out." },
   ]);
   auto("Package almost used", "package_low", [
     { delay_hours: 0, channel: "email", template: "{{first_name}}, you have a couple of sessions left on your package. Renew anytime: {{link}}" },

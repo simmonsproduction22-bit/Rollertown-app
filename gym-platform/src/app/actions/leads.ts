@@ -1,10 +1,13 @@
 "use server";
-import { runAction } from "@/lib/ctx";
+import { redirect } from "next/navigation";
+import { authorize } from "@/lib/auth/session";
+import { ctxFor, runAction, withParam } from "@/lib/ctx";
 import type { CallOutcome, LeadStage } from "@/lib/data/types";
 import { normalizePhone } from "@/lib/domain/contact-rules";
 import { missedCallSettings, settingsSchema } from "@/lib/domain/settings";
-import { AppError } from "@/lib/result";
+import { AppError, fail } from "@/lib/result";
 import { logCallback, logMissedCall } from "@/lib/services/calls";
+import { addStarterAutomations, deleteAutomation, saveAutomation } from "@/lib/services/automations";
 import { sendThreadMessage, threadFor } from "@/lib/services/comms";
 import { audit } from "@/lib/services/context";
 import { changeStage, logLeadContact, setFollowUp, updateLeadDetails } from "@/lib/services/leads";
@@ -90,5 +93,46 @@ export async function leadTextAction(f: FormData) {
     const thread = await threadFor(ctx, { leadId: s(f, "leadId") });
     await sendThreadMessage(ctx, { threadId: thread.id, body: s(f, "body") });
     return "Text sent.";
+  });
+}
+
+// ---------------------------------------------------------------- automations
+/**
+ * Steps come in as step_<n>_delay / _unit / _channel / _template; empty templates are skipped.
+ * Used with useActionState: an error comes back to the editor (keeping what was typed), success redirects.
+ */
+export async function saveAutomationAction(_prev: { error?: string }, f: FormData): Promise<{ error?: string }> {
+  let msg: string;
+  try {
+    const sess = await authorize("settings.manage");
+    const ctx = await ctxFor(sess);
+    const steps = [];
+    for (let i = 0; i < 6; i++) {
+      const template = s(f, `step_${i}_template`);
+      if (!template) continue;
+      const n = Number(s(f, `step_${i}_delay`) || 0);
+      if (!Number.isFinite(n) || n < 0) throw new AppError(`Step ${steps.length + 1}: the wait must be 0 or more.`, 400, "BAD_DELAY");
+      const hours = Math.round(s(f, `step_${i}_unit`) === "days" ? n * 24 : n);
+      steps.push({ delay_hours: hours, channel: s(f, `step_${i}_channel`) === "email" ? "email" as const : "sms" as const, template });
+    }
+    const a = await saveAutomation(ctx, { id: s(f, "id") || null, name: s(f, "name"), trigger: s(f, "trigger"), isActive: f.get("is_active") === "on", steps });
+    msg = `${a.name} saved${a.is_active ? " and on" : " (paused)"}.`;
+  } catch (e) {
+    return { error: fail(e).error ?? "Something went wrong" };
+  }
+  redirect(withParam("/app/messages?tab=automations", "msg", msg));
+}
+
+export async function deleteAutomationAction(f: FormData) {
+  await runAction("settings.manage", "/app/messages?tab=automations", async (ctx) => {
+    const r = await deleteAutomation(ctx, s(f, "id"));
+    return r === "deleted" ? "Sequence deleted." : "This sequence has history, so it was paused instead of deleted.";
+  });
+}
+
+export async function addStarterAutomationsAction() {
+  await runAction("settings.manage", "/app/messages?tab=automations", async (ctx) => {
+    const n = await addStarterAutomations(ctx);
+    return n ? `Added ${n} starter sequence(s), paused. Read them, edit, then turn them on.` : "The starter sequences are already here.";
   });
 }
