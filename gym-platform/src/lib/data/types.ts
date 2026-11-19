@@ -108,7 +108,7 @@ export interface CreditLedger { id?: number; gym_id: UUID; entitlement_id: UUID;
 export interface PaymentMethod { id: UUID; gym_id: UUID; member_id: UUID; stripe_payment_method_id: string | null; brand: string | null; last4: string | null; exp_month: number | null; exp_year: number | null; is_default: boolean; source: "new" | "migrated" | "updater"; created_at: ISO }
 export interface Transaction { id: UUID; gym_id: UUID; member_id: UUID | null; coach_id: UUID | null; product_id: UUID | null; membership_id: UUID | null; description: string; subtotal_cents: number; discount_cents: number; platform_fee_cents: number; total_cents: number; refunded_cents: number; status: TxnStatus; payer_email: string | null; stripe_payment_intent_id: string | null; stripe_charge_id: string | null; transfer_group: string | null; failure_reason: string | null; attempt_count: number; next_retry_at: ISO | null; receipt_number: string | null; created_at: ISO;
   stripe_invoice_id: string | null; dispute_status: DisputeStatus | null; disputed_cents: number }
-export type BillingSourceName = "internal" | "mindbody" | "zenplanner";
+export type BillingSourceName = "internal" | "mindbody" | "zenplanner" | "manual";
 export type ExternalProvider = Exclude<BillingSourceName, "internal">;
 export type BillingIssueKind = "failed_payment" | "overdue_balance" | "other";
 export type FollowupStatus = "not_contacted" | "contacted" | "promised_to_pay" | "no_response" | "resolved";
@@ -117,8 +117,18 @@ export interface SyncRun { id: UUID; gym_id: UUID; source: BillingSourceName; mo
 export interface BillingIssue {
   id: UUID; gym_id: UUID; member_id: UUID; source: BillingSourceName; external_key: string; kind: BillingIssueKind; transaction_id: UUID | null;
   amount_cents: number; membership_name: string | null; occurred_on: string | null; billing_status: string | null; detail: string | null;
-  status: "open" | "resolved"; resolved_at: ISO | null; resolved_reason: "paid" | "cleared_at_source" | "staff" | null; followup_status: FollowupStatus;
+  status: "open" | "resolved"; resolved_at: ISO | null; resolved_reason: "paid" | "cleared_at_source" | "staff" | "waived" | null; followup_status: FollowupStatus;
   last_contact_at: ISO | null; staff_notes: string | null; first_seen_at: ISO; last_seen_at: ISO; created_at: ISO;
+  /** Who closed it in the app (recorded a payment or waived it). */
+  resolved_by?: UUID | null; resolved_by_label?: string | null;
+  /** The date the member promised to pay by. */
+  promised_on?: string | null;
+}
+export type RecoveryVia = "card_on_file" | "card_at_desk" | "cash" | "check" | "paid_at_source" | "other";
+/** Money collected against a billing issue. Append-only; a mistake is reversed by a negative row. */
+export interface BillingRecovery {
+  id: UUID; gym_id: UUID; issue_id: UUID; member_id: UUID; amount_cents: number; via: RecoveryVia; reverses_id: UUID | null;
+  note: string | null; recorded_by: UUID | null; recorded_by_label: string | null; created_at: ISO;
 }
 export interface MessageTemplate { id: UUID; gym_id: UUID; purpose: "billing"; name: string; channel: "sms" | "email"; subject: string | null; body: string; is_active: boolean; created_at: ISO; updated_at: ISO }
 export interface OutreachAttempt { id: UUID; gym_id: UUID; issue_id: UUID; member_id: UUID; channel: "sms" | "email" | "call" | "in_person"; template_id: UUID | null; to_address: string | null; subject: string | null; body: string | null; status: "sent" | "failed" | "not_sent" | "logged"; error: string | null; idempotency_key: string | null; sent_by: UUID | null; sent_by_label: string | null; created_at: ISO }
@@ -190,7 +200,7 @@ export interface Tables {
   products: Product; memberships: Membership; membership_holds: MembershipHold; entitlements: Entitlement; credit_ledger: CreditLedger;
   payment_methods: PaymentMethod; transactions: Transaction; transaction_items: TransactionItem; splits: Split; refunds: Refund;
   payouts: Payout; mat_rent_charges: MatRentCharge; coach_ledger_entries: CoachLedgerEntry; coach_payout_periods: CoachPayoutPeriod; dunning_attempts: DunningAttempt; card_migrations: CardMigration;
-  card_migration_records: CardMigrationRecord; stripe_events: StripeEvent; integration_connections: IntegrationConnection; sync_runs: SyncRun; billing_issues: BillingIssue; message_templates: MessageTemplate; outreach_attempts: OutreachAttempt; call_events: CallEvent; lead_activities: LeadActivity; gym_phone_numbers: GymPhoneNumber; inventory_items: InventoryItem;
+  card_migration_records: CardMigrationRecord; stripe_events: StripeEvent; integration_connections: IntegrationConnection; sync_runs: SyncRun; billing_issues: BillingIssue; billing_recoveries: BillingRecovery; message_templates: MessageTemplate; outreach_attempts: OutreachAttempt; call_events: CallEvent; lead_activities: LeadActivity; gym_phone_numbers: GymPhoneNumber; inventory_items: InventoryItem;
   waiver_templates: WaiverTemplate; waiver_signatures: WaiverSignature; rank_systems: RankSystem; ranks: Rank; member_ranks: MemberRank;
   promotions: Promotion; techniques: Technique; testing_events: TestingEvent; testing_registrations: TestingRegistration;
   fighters: Fighter; fight_events: FightEvent; fights: Fight; weigh_ins: WeighIn; fight_camps: FightCamp; fighter_documents: FighterDocument;

@@ -259,6 +259,35 @@ do $$ begin
   exception when insufficient_privilege then raise notice 'ok  desk cannot create billing issues (sync only)';
   end;
 end $$;
+insert into billing_issues(gym_id, member_id, source, external_key, kind, amount_cents) values ('10000000-0000-0000-0000-00000000000a', '20000000-0000-0000-0000-000000000002', 'manual', 'manual:1', 'overdue_balance', 9900);
+select pg_temp.expect('desk can add a manual billing issue', (select count(*) from billing_issues where source = 'manual'), 1);
+do $$ begin
+  begin
+    insert into billing_issues(gym_id, member_id, source, external_key, kind) values ('10000000-0000-0000-0000-00000000000a', '20000000-0000-0000-0000-000000000003', 'manual', 'manual:x', 'overdue_balance');
+    raise exception 'FAIL: desk added an issue for another gym''s member';
+  exception when insufficient_privilege then raise notice 'ok  manual issues only for members of the same gym';
+  end;
+  begin
+    insert into billing_issues(gym_id, member_id, source, external_key, kind) values ('10000000-0000-0000-0000-00000000000b', '20000000-0000-0000-0000-000000000003', 'manual', 'manual:y', 'overdue_balance');
+    raise exception 'FAIL: desk added an issue to another gym';
+  exception when insufficient_privilege then raise notice 'ok  desk cannot add issues to another gym';
+  end;
+  begin
+    insert into billing_recoveries(gym_id, issue_id, member_id, amount_cents, via) values ('10000000-0000-0000-0000-00000000000a', '90000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000002', 500, 'cash');
+    raise exception 'FAIL: payment recorded against the wrong member';
+  exception when insufficient_privilege then raise notice 'ok  a payment must match its issue''s member';
+  end;
+end $$;
+insert into billing_recoveries(gym_id, issue_id, member_id, amount_cents, via, note) values ('10000000-0000-0000-0000-00000000000a', '90000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 2500, 'cash', 'original');
+select pg_temp.expect('desk can record a payment', (select count(*) from billing_recoveries), 1);
+update billing_recoveries set amount_cents = 1;
+delete from billing_recoveries;
+select pg_temp.expect('recorded payments cannot be edited or deleted', (select count(*) from billing_recoveries where amount_cents = 2500), 1);
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a2';
+select pg_temp.expect('member cannot read recorded payments', (select count(*) from billing_recoveries), 0);
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000b1';
+select pg_temp.expect('gym B owner cannot read gym A payments', (select count(*) from billing_recoveries), 0);
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a4';
 do $$ begin
   begin
     insert into integration_connections(gym_id, provider) values ('10000000-0000-0000-0000-00000000000a', 'mindbody');

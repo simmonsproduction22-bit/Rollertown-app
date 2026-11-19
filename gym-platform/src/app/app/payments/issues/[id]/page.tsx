@@ -8,7 +8,8 @@ import { can } from "@/lib/auth/roles";
 import { cooldownBlocks, FOLLOWUP_LABEL, KIND_LABEL, renderTemplate, TEMPLATE_VARS } from "@/lib/domain/billing-issues";
 import { env } from "@/lib/env";
 import { lastSentAt, reachability, SMS_MAX, templateVars } from "@/lib/services/outreach";
-import { logContactAction, sendOutreachAction, setFollowupAction } from "@/app/actions/billing";
+import { logContactAction, recordPaymentAction, reversePaymentAction, sendOutreachAction, setFollowupAction, waiveIssueAction } from "@/app/actions/billing";
+import { recordBlockedReason, recoveredFor, VIA_LABEL } from "@/lib/services/recovery";
 
 export const metadata = { title: "Billing issue" };
 
@@ -21,12 +22,17 @@ export default async function IssuePage({ params, searchParams }: { params: Prom
   if (!issue || issue.gym_id !== ctx.gym.id) notFound();
   const member = await ctx.store.get("members", issue.member_id);
   if (!member) notFound();
-  const [attempts, templates, reach, vars] = await Promise.all([
+  const [attempts, templates, reach, vars, recovered, blocked] = await Promise.all([
     ctx.store.list("outreach_attempts", { where: { gym_id: ctx.gym.id, issue_id: issue.id }, order: { column: "created_at", ascending: false } }),
     ctx.store.list("message_templates", { where: { gym_id: ctx.gym.id, purpose: "billing", is_active: true } }),
     reachability(ctx, member),
     templateVars(ctx, issue, member),
+    recoveredFor(ctx, issue.id),
+    recordBlockedReason(ctx, issue),
   ]);
+  const reversedIds = new Set(recovered.rows.map((r) => r.reverses_id).filter(Boolean));
+  const external = issue.source === "mindbody" || issue.source === "zenplanner";
+  const sourceName = issue.source === "mindbody" ? "Mindbody" : "Zen Planner";
   const here = `/app/payments/issues/${issue.id}`;
   const canSend = can(s.role, "billing.outreach");
   const isManager = can(s.role, "policy.override");
@@ -54,8 +60,10 @@ export default async function IssuePage({ params, searchParams }: { params: Prom
             <dt className="text-muted">{issue.kind === "failed_payment" ? "Failed on" : "Seen since"}</dt><dd>{issue.occurred_on ? dateFmt(`${issue.occurred_on}T12:00:00Z`, tz, { month: "short", day: "numeric", year: "numeric" }) : dateFmt(issue.first_seen_at, tz)}</dd>
             <dt className="text-muted">Billing status</dt><dd>{issue.billing_status ?? "-"}</dd>
             {issue.detail && <><dt className="text-muted">Detail</dt><dd className="text-xs">{issue.detail}</dd></>}
-            <dt className="text-muted">Source</dt><dd>{issue.source === "mindbody" ? "Mindbody" : issue.source === "zenplanner" ? "Zen Planner (imported file)" : "This app"} · checked {dateFmt(issue.last_seen_at, tz, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</dd>
-            <dt className="text-muted">Status</dt><dd>{issue.status === "open" ? <Badge tone="warn">Open</Badge> : <Badge tone="ok">Resolved{issue.resolved_reason ? ` (${issue.resolved_reason.replace(/_/g, " ")})` : ""}</Badge>}</dd>
+            {recovered.netCents !== 0 && <><dt className="text-muted">Paid so far</dt><dd className="tabular-nums font-semibold text-ok" data-paid-so-far>{money(recovered.netCents)}</dd></>}
+            {issue.promised_on && issue.status === "open" && <><dt className="text-muted">Promised by</dt><dd>{dateFmt(`${issue.promised_on}T12:00:00Z`, tz, { month: "short", day: "numeric" })}{issue.promised_on <= ctx.now().toISOString().slice(0, 10) && <> <Badge tone="warn">due</Badge></>}</dd></>}
+            <dt className="text-muted">Source</dt><dd>{issue.source === "mindbody" ? "Mindbody" : issue.source === "zenplanner" ? "Zen Planner (imported file)" : issue.source === "manual" ? "Entered by staff" : "This app"} · checked {dateFmt(issue.last_seen_at, tz, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</dd>
+            <dt className="text-muted">Status</dt><dd>{issue.status === "open" ? <Badge tone="warn">Open</Badge> : <Badge tone={issue.resolved_reason === "waived" ? "neutral" : "ok"}>{issue.resolved_reason === "waived" ? "Closed without payment" : issue.resolved_reason === "cleared_at_source" ? `Cleared in ${sourceName}` : issue.resolved_reason === "paid" ? "Paid" : "Resolved"}</Badge>}{issue.resolved_by_label && <div className="text-xs text-muted">by {issue.resolved_by_label}</div>}</dd>
           </dl>
         </Card>
         <Card title="Contact info">
@@ -69,9 +77,12 @@ export default async function IssuePage({ params, searchParams }: { params: Prom
         <Card title="Follow-up">
           <form action={setFollowupAction} className="space-y-2 text-sm">
             <input type="hidden" name="issueId" value={issue.id} /><input type="hidden" name="back" value={here} />
-            <select name="followup" defaultValue={issue.followup_status} className="input" aria-label="Follow-up status" disabled={!canSend}>
-              {Object.entries(FOLLOWUP_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            </select>
+            {issue.status === "open" ? (
+              <select name="followup" defaultValue={issue.followup_status === "resolved" ? "contacted" : issue.followup_status} className="input" aria-label="Follow-up status" disabled={!canSend}>
+                {Object.entries(FOLLOWUP_LABEL).filter(([k]) => k !== "resolved").map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              </select>
+            ) : <input type="hidden" name="followup" value={issue.followup_status} />}
+            {issue.status === "open" && <label className="block text-xs"><span className="text-muted">If they promised: pay by</span><input type="date" name="promised_on" defaultValue={issue.promised_on ?? ""} className="input mt-1" disabled={!canSend} /></label>}
             <textarea name="notes" defaultValue={issue.staff_notes ?? ""} rows={3} placeholder="Staff notes (not sent to the member)" className="input py-2" disabled={!canSend} />
             {canSend && <button className="rounded bg-brand px-3 py-2 text-xs font-semibold text-brand-fg">Save follow-up</button>}
           </form>
@@ -80,7 +91,21 @@ export default async function IssuePage({ params, searchParams }: { params: Prom
       </div>
 
       {canSend && issue.status === "open" && (
-        <div className="mt-4 grid gap-4 lg:grid-cols-2">
+        <div className="mt-4 grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
+          <Card title="They paid">
+            {blocked ? <p className="text-sm text-muted">{blocked}</p> : (
+              <form action={recordPaymentAction} className="space-y-2 text-sm" data-record-payment>
+                <input type="hidden" name="issueId" value={issue.id} /><input type="hidden" name="back" value={here} />
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <label className="block"><span className="text-xs text-muted">Amount paid ($)</span><input name="amount" inputMode="decimal" required defaultValue={(issue.amount_cents / 100).toFixed(2)} className="input" /></label>
+                  <label className="block"><span className="text-xs text-muted">How</span><select name="via" className="input" defaultValue={external ? "paid_at_source" : "card_at_desk"}>{Object.entries(VIA_LABEL).map(([k, v]) => <option key={k} value={k}>{k === "paid_at_source" && external ? `Paid in ${sourceName}` : v}</option>)}</select></label>
+                </div>
+                <input name="note" maxLength={500} placeholder="Note (optional), e.g. receipt number" className="input" />
+                <button className="min-h-11 rounded-lg bg-brand px-4 text-sm font-semibold text-brand-fg">Record payment</button>
+                <p className="text-xs text-muted">{issue.source === "internal" && issue.transaction_id ? "Records the full amount and stops the automatic card retries, so they aren't charged twice." : "Less than the full amount keeps it open with the rest still owed."}{external && ` Record it in ${sourceName} too, or the next sync will show it as owed again.`}</p>
+              </form>
+            )}
+          </Card>
           {channels.map((c) => {
             const tpls = templates.filter((t) => t.channel === c.channel);
             const chosen = tpls.find((t) => t.id === one(sp[`tpl_${c.channel}`])) ?? tpls[0];
@@ -122,8 +147,39 @@ export default async function IssuePage({ params, searchParams }: { params: Prom
               <button className="rounded border border-line px-3 py-2 text-xs font-semibold">Log contact</button>
             </form>
           </Card>
+          {isManager && (
+            <Card title="Close without payment">
+              <form action={waiveIssueAction} className="space-y-2 text-sm" data-waive>
+                <input type="hidden" name="issueId" value={issue.id} /><input type="hidden" name="back" value={here} />
+                <input name="reason" required maxLength={300} placeholder="Why, e.g. membership cancelled, owner forgave it" className="input" />
+                <button className="min-h-11 rounded-lg border border-line px-4 text-sm font-semibold">Close without payment</button>
+                <p className="text-xs text-muted">Managers only. The reason goes in the staff notes{issue.source === "internal" ? " and card retries stop" : ""}.</p>
+              </form>
+            </Card>
+          )}
           <Card title="Placeholders">
             <p className="text-xs text-muted">Templates can use {TEMPLATE_VARS.map((v) => `{${v}}`).join(", ")}. The message above is already filled in; edit it before sending if you like.</p>
+          </Card>
+        </div>
+      )}
+
+      {recovered.rows.length > 0 && (
+        <div className="mt-4">
+          <Card title="Payments recorded">
+            <Table head={["When", "Amount", "How", "Note", "By", ""]}>
+              {recovered.rows.map((r) => (
+                <tr key={r.id}>
+                  <td className="td whitespace-nowrap text-sm">{dateFmt(r.created_at, tz, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}</td>
+                  <td className={`td tabular-nums ${r.amount_cents < 0 ? "text-bad" : ""}`}>{r.amount_cents < 0 ? "−" : ""}{money(Math.abs(r.amount_cents))}</td>
+                  <td className="td text-sm">{VIA_LABEL[r.via]}</td>
+                  <td className="td text-xs">{r.note ?? ""}{reversedIds.has(r.id) && <div><Badge>reversed</Badge></div>}</td>
+                  <td className="td text-xs">{r.recorded_by_label ?? "-"}</td>
+                  <td className="td">{isManager && r.amount_cents > 0 && !reversedIds.has(r.id) && (issue.status === "open" || (issue.resolved_reason === "paid" && issue.resolved_by)) && (
+                    <form action={reversePaymentAction} className="flex gap-1"><input type="hidden" name="recoveryId" value={r.id} /><input type="hidden" name="back" value={here} /><input name="reason" required placeholder="Why" aria-label="Why reverse" className="input min-h-9 w-28 py-1 text-xs" /><button className="text-xs text-bad underline">Reverse</button></form>
+                  )}</td>
+                </tr>
+              ))}
+            </Table>
           </Card>
         </div>
       )}

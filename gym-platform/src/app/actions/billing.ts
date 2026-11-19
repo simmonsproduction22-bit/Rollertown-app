@@ -6,9 +6,13 @@ import { getConnection, getMindbodyConnection, runBillingSync } from "@/lib/serv
 import { importZenPlannerFile } from "@/lib/services/zenplanner-import";
 import { audit } from "@/lib/services/context";
 import { ensureDefaultTemplates, logContact, saveTemplate, sendOutreach, setFollowup } from "@/lib/services/outreach";
+import { addManualIssue, recordPayment, reversePayment, waiveIssue } from "@/lib/services/recovery";
+import { money } from "@/lib/format";
 
 const s = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const back = (f: FormData, fallback: string) => s(f, "back") || fallback;
+/** "$1,234.50" or "1234.5" → cents; NaN if it isn't a number. */
+const cents = (f: FormData, k: string) => { const v = s(f, k).replace(/[$,\s]/g, ""); return /^\d+(\.\d{1,2})?$/.test(v) ? Math.round(Number(v) * 100) : NaN; };
 const FOLLOWUPS: FollowupStatus[] = ["not_contacted", "contacted", "promised_to_pay", "no_response", "resolved"];
 
 export async function sendOutreachAction(f: FormData) {
@@ -35,7 +39,7 @@ export async function setFollowupAction(f: FormData) {
   await runAction("billing.outreach", back(f, "/app/payments?tab=failed"), async (ctx) => {
     const fu = s(f, "followup") as FollowupStatus;
     if (!FOLLOWUPS.includes(fu)) throw new AppError("Pick a follow-up status.", 400, "BAD_REQUEST");
-    await setFollowup(ctx, { issueId: s(f, "issueId"), followup: fu, notes: f.has("notes") ? s(f, "notes") : undefined });
+    await setFollowup(ctx, { issueId: s(f, "issueId"), followup: fu, notes: f.has("notes") ? s(f, "notes") : undefined, promisedOn: f.has("promised_on") ? s(f, "promised_on") : undefined });
     return fu === "resolved" ? "Marked resolved." : "Follow-up updated.";
   });
 }
@@ -112,5 +116,40 @@ export async function saveZenPlannerConnectionAction(f: FormData) {
     if (existing) await ctx.store.update("integration_connections", existing.id, { update_url: url || null, updated_at: now });
     else await ctx.store.insert("integration_connections", { gym_id: ctx.gym.id, provider: "zenplanner", status: "pending_activation", sync_mode: "off", update_url: url || null, created_at: now, updated_at: now });
     return "Saved.";
+  });
+}
+
+// ---------------------------------------------------------------- recording payments
+export async function recordPaymentAction(f: FormData) {
+  await runAction("billing.outreach", back(f, "/app/payments?tab=failed"), async (ctx) => {
+    const amount = cents(f, "amount");
+    if (Number.isNaN(amount)) throw new AppError("Enter the amount they paid, e.g. 149.00.", 400, "BAD_AMOUNT");
+    const r = await recordPayment(ctx, { issueId: s(f, "issueId"), amountCents: amount, via: s(f, "via"), note: s(f, "note") || null });
+    return r.resolved ? `Recorded ${money(amount)}. Paid in full: resolved.` : `Recorded ${money(amount)}. Still owed: ${money(r.issue.amount_cents)}.`;
+  });
+}
+
+/** Managers only: reversing lowers what the gym shows as recovered. */
+export async function reversePaymentAction(f: FormData) {
+  await runAction("policy.override", back(f, "/app/payments?tab=failed"), async (ctx) => {
+    const issue = await reversePayment(ctx, { recoveryId: s(f, "recoveryId"), reason: s(f, "reason") });
+    return `Payment reversed. Owed: ${money(issue.amount_cents)}.`;
+  });
+}
+
+/** Managers only: forgiving money owed is the gym's call. */
+export async function waiveIssueAction(f: FormData) {
+  await runAction("policy.override", back(f, "/app/payments?tab=failed"), async (ctx) => {
+    await waiveIssue(ctx, { issueId: s(f, "issueId"), reason: s(f, "reason") });
+    return "Closed without payment.";
+  });
+}
+
+export async function addIssueAction(f: FormData) {
+  await runAction("billing.outreach", "/app/payments?tab=failed", async (ctx) => {
+    const amount = cents(f, "amount");
+    if (Number.isNaN(amount)) throw new AppError("Enter the amount owed, e.g. 149.00.", 400, "BAD_AMOUNT");
+    const issue = await addManualIssue(ctx, { memberId: s(f, "memberId"), kind: s(f, "issue_kind"), amountCents: amount, occurredOn: s(f, "occurred_on") || null, membershipName: s(f, "membership") || null, detail: s(f, "detail") || null });
+    return `Added: ${money(issue.amount_cents)} owed.`;
   });
 }

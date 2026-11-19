@@ -7,6 +7,8 @@ import { formatBps } from "@/lib/domain/money";
 import { FOLLOWUP_LABEL, KIND_LABEL } from "@/lib/domain/billing-issues";
 import { listIssues } from "@/lib/services/outreach";
 import { can } from "@/lib/auth/roles";
+import { addIssueAction } from "@/app/actions/billing";
+import { recoverySummary } from "@/lib/services/recovery";
 
 export const metadata = { title: "Payments" };
 
@@ -30,6 +32,9 @@ export default async function PaymentsPage({ searchParams }: { searchParams: SP 
   const failed = txns.filter((t) => t.status === "failed");
   const f = { kind: one(sp.kind), followup: one(sp.followup), status: one(sp.status), source: one(sp.source), q: one(sp.q) };
   const issues = tab === "failed" && can(s.role, "billing.view") ? await listIssues(ctx, f) : [];
+  const rec = tab === "failed" && can(s.role, "billing.view") ? await recoverySummary(ctx, 30) : null;
+  const canOutreach = can(s.role, "billing.outreach");
+  const memberOptions = [...members].sort((a, b) => `${a.last_name} ${a.first_name}`.localeCompare(`${b.last_name} ${b.first_name}`));
   const openIssues = await ctx.store.list("billing_issues", { where: { gym_id: ctx.gym.id, status: "open" } });
   const nFailed = openIssues.filter((i) => i.kind === "failed_payment").length;
   const nOverdue = openIssues.filter((i) => i.kind === "overdue_balance").length;
@@ -69,6 +74,29 @@ export default async function PaymentsPage({ searchParams }: { searchParams: SP 
         )}
         {tab === "failed" && (
           <>
+            {rec && (
+              <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4" data-recovery-summary>
+                <Stat label="Owed now" value={money(rec.openCents)} hint={`${rec.openCount} open`} tone={rec.openCount ? "bad" : "ok"} />
+                <Stat label={`Recovered (${rec.days}d)`} value={money(rec.recoveredCents)} hint={rec.byVia.length ? rec.byVia.map((v) => `${v.label} ${money(v.cents)}`).join(" · ") : "payments staff recorded"} tone="ok" />
+                <Stat label={`Cleared at source (${rec.days}d)`} value={money(rec.clearedAtSourceCents)} hint={`${rec.clearedAtSourceCount} no longer owed in Mindbody / Zen Planner (likely paid there)`} />
+                <Stat label="Promises due" value={rec.promisesDue} hint={rec.waivedCount ? `${rec.waivedCount} closed without payment (${money(rec.waivedCents)})` : "promised-to-pay date reached"} tone={rec.promisesDue ? "warn" : "ok"} />
+              </div>
+            )}
+            {canOutreach && (
+              <details className="mb-4 rounded-lg border border-line p-3 text-sm" data-add-issue>
+                <summary className="cursor-pointer font-medium">Add a member who owes money</summary>
+                <p className="mt-2 text-xs text-muted">For balances your billing system doesn&apos;t send here, e.g. a declined card you were told about, or dues paid in cash that are late.</p>
+                <form action={addIssueAction} className="mt-3 grid gap-3 sm:grid-cols-2">
+                  <label className="block sm:col-span-2"><span className="text-xs text-muted">Member</span><select name="memberId" required className="input" defaultValue=""><option value="" disabled>Pick a member</option>{memberOptions.map((m) => <option key={m.id} value={m.id}>{m.last_name}, {m.first_name}{m.status !== "active" ? ` (${m.status.replace("_", " ")})` : ""}</option>)}</select></label>
+                  <label className="block"><span className="text-xs text-muted">Type</span><select name="issue_kind" className="input"><option value="overdue_balance">Overdue balance</option><option value="failed_payment">Failed payment (card declined)</option></select></label>
+                  <label className="block"><span className="text-xs text-muted">Amount owed ($)</span><input name="amount" inputMode="decimal" required placeholder="149.00" className="input" /></label>
+                  <label className="block"><span className="text-xs text-muted">Since</span><input type="date" name="occurred_on" className="input" /></label>
+                  <label className="block"><span className="text-xs text-muted">Membership (optional)</span><input name="membership" maxLength={120} placeholder="e.g. Unlimited MMA" className="input" /></label>
+                  <label className="block sm:col-span-2"><span className="text-xs text-muted">Detail (optional)</span><input name="detail" maxLength={500} placeholder="e.g. November dues" className="input" /></label>
+                  <div><button className="min-h-11 rounded-lg bg-brand px-4 font-semibold text-brand-fg">Add</button></div>
+                </form>
+              </details>
+            )}
             <p className="mb-3 text-sm text-muted">
               <b className="text-bad">{nFailed} failed payment{nFailed === 1 ? "" : "s"}</b> (a charge was declined) · <b className="text-warn">{nOverdue} overdue balance{nOverdue === 1 ? "" : "s"}</b> (money owed, no declined charge on record). Nothing here messages members automatically.
             </p>
@@ -76,15 +104,15 @@ export default async function PaymentsPage({ searchParams }: { searchParams: SP 
               <input type="hidden" name="tab" value="failed" />
               <label className="flex flex-col gap-1"><span className="text-xs text-muted">Search</span><input name="q" defaultValue={f.q} placeholder="Name, phone, email" className="input" /></label>
               <label className="flex flex-col gap-1"><span className="text-xs text-muted">Type</span><select name="kind" defaultValue={f.kind ?? ""} className="input"><option value="">All</option><option value="failed_payment">Failed payments</option><option value="overdue_balance">Overdue balances</option></select></label>
-              <label className="flex flex-col gap-1"><span className="text-xs text-muted">Follow-up</span><select name="followup" defaultValue={f.followup ?? ""} className="input"><option value="">All</option>{Object.entries(FOLLOWUP_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-              <label className="flex flex-col gap-1"><span className="text-xs text-muted">Source</span><select name="source" defaultValue={f.source ?? ""} className="input"><option value="">All</option><option value="internal">This app</option><option value="mindbody">Mindbody</option><option value="zenplanner">Zen Planner</option></select></label>
+              <label className="flex flex-col gap-1"><span className="text-xs text-muted">Follow-up</span><select name="followup" defaultValue={f.followup ?? ""} className="input"><option value="">All</option>{Object.entries(FOLLOWUP_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}<option value="promise_due">Promise date reached</option></select></label>
+              <label className="flex flex-col gap-1"><span className="text-xs text-muted">Source</span><select name="source" defaultValue={f.source ?? ""} className="input"><option value="">All</option><option value="internal">This app</option><option value="mindbody">Mindbody</option><option value="zenplanner">Zen Planner</option><option value="manual">Entered by staff</option></select></label>
               <label className="flex flex-col gap-1"><span className="text-xs text-muted">Status</span><select name="status" defaultValue={f.status ?? "open"} className="input"><option value="open">Open</option><option value="resolved">Resolved</option></select></label>
               <button className="rounded bg-brand px-3 py-2 text-xs font-semibold text-brand-fg">Filter</button>
             </form>
             <Table head={["Member", "Type", "Membership", "Owed", "Failed on", "Billing status", "Contact", "Last contact", "Follow-up", ""]} empty={issues.length ? undefined : "No billing issues match."}>
               {issues.map(({ issue: i, member: m, lastAttempt: la }) => (
                 <tr key={i.id}>
-                  <td className="td"><Link href={`/app/payments/issues/${i.id}`} className="font-medium hover:underline">{fullName(m)}</Link>{i.source !== "internal" && <div><Badge>{i.source === "mindbody" ? "Mindbody" : "Zen Planner"}</Badge></div>}</td>
+                  <td className="td"><Link href={`/app/payments/issues/${i.id}`} className="font-medium hover:underline">{fullName(m)}</Link>{i.source !== "internal" && <div><Badge>{i.source === "mindbody" ? "Mindbody" : i.source === "zenplanner" ? "Zen Planner" : "Entered by staff"}</Badge></div>}</td>
                   <td className="td"><Badge tone={i.kind === "failed_payment" ? "bad" : "warn"}>{KIND_LABEL[i.kind]}</Badge></td>
                   <td className="td text-sm">{i.membership_name ?? <span className="text-muted">Unknown</span>}</td>
                   <td className="td tabular-nums">{money(i.amount_cents)}</td>
@@ -92,7 +120,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: SP 
                   <td className="td text-sm">{i.billing_status}{i.detail && <div className="text-xs text-muted">{i.detail}</div>}</td>
                   <td className="td text-xs">{m?.phone ?? <span className="text-muted">no phone</span>}<div>{m?.email ?? <span className="text-muted">no email</span>}</div></td>
                   <td className="td text-xs whitespace-nowrap">{la ? <>{dateFmt(la.created_at, tz)} · {la.channel.replace("_", " ")}<div className="text-muted">{la.status.replace("_", " ")}</div></> : <span className="text-muted">never</span>}</td>
-                  <td className="td"><Badge tone={i.followup_status === "promised_to_pay" ? "ok" : i.followup_status === "not_contacted" ? "warn" : "neutral"}>{FOLLOWUP_LABEL[i.followup_status]}</Badge></td>
+                  <td className="td"><Badge tone={i.followup_status === "promised_to_pay" ? "ok" : i.followup_status === "not_contacted" ? "warn" : "neutral"}>{FOLLOWUP_LABEL[i.followup_status]}</Badge>{i.followup_status === "promised_to_pay" && i.promised_on && <div className={`text-xs ${i.promised_on <= ctx.now().toISOString().slice(0, 10) ? "text-warn" : "text-muted"}`}>by {dateFmt(`${i.promised_on}T12:00:00Z`, tz, { month: "short", day: "numeric" })}</div>}</td>
                   <td className="td whitespace-nowrap">
                     <Link href={`/app/payments/issues/${i.id}`} className="mr-2 rounded border border-line px-3 py-1.5 text-xs font-semibold">Contact</Link>
                     {i.source === "internal" && i.transaction_id && failedTxn.has(i.transaction_id) && can(s.role, "payments.sell") && (

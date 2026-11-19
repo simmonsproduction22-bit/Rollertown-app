@@ -70,6 +70,42 @@ const act = async (p, sel) => {
   await owner.waitForLoadState('networkidle');
   await owner.screenshot({ path: 'docs/screenshots/billing-issue.png', fullPage: true });
 
+  // Recording payments. Desk adds a member who owes money by hand, takes part, then the rest.
+  await desk.goto(B + '/app/payments?tab=failed');
+  out.summaryShown = await desk.locator('[data-recovery-summary]').count();
+  await desk.click('[data-add-issue] summary');
+  await desk.selectOption('[data-add-issue] select[name=memberId]', { index: 1 });
+  await desk.fill('[data-add-issue] input[name=amount]', '$150');
+  await desk.fill('[data-add-issue] input[name=detail]', 'e2e November dues');
+  out.addIssue = await act(desk, '[data-add-issue] button:has-text("Add")');
+  await desk.goto(B + '/app/payments?tab=failed&source=manual');
+  await desk.locator('tbody tr:has-text("Entered by staff") a:has-text("Contact")').first().click();
+  await desk.waitForLoadState('networkidle');
+  await desk.fill('[data-record-payment] input[name=amount]', 'abc');
+  out.badAmount = await act(desk, '[data-record-payment] button');
+  await desk.fill('[data-record-payment] input[name=amount]', '50');
+  await desk.selectOption('[data-record-payment] select[name=via]', 'cash');
+  out.partPayment = await act(desk, '[data-record-payment] button');
+  out.paidSoFar = await desk.locator('[data-paid-so-far]').textContent();
+  out.restPrefilled = await desk.inputValue('[data-record-payment] input[name=amount]');
+  out.deskSeesNoWaive = await desk.locator('[data-waive]').count();
+  out.deskSeesNoReverse = await desk.locator('button:has-text("Reverse")').count();
+  const issueUrl = desk.url().split('?')[0];
+  out.fullPayment = await act(desk, '[data-record-payment] button');
+  out.statusAfter = await desk.locator('dd:has-text("Paid")').first().textContent();
+  // Owner reverses the second payment (recorded by mistake): open again with $100 owed.
+  await owner.goto(issueUrl);
+  await owner.locator('form:has(button:has-text("Reverse")) input[name=reason]').first().fill('e2e: card was declined');
+  out.reversed = await act(owner, 'button:has-text("Reverse")');
+  // Then closes it without payment.
+  await owner.fill('[data-waive] input[name=reason]', 'e2e: member moved away');
+  out.waived = await act(owner, '[data-waive] button');
+  await owner.goto(B + '/app/payments?tab=failed');
+  out.recoveredStat = await owner.locator('[data-recovery-summary] > div').nth(1).innerText();
+  await owner.screenshot({ path: 'docs/screenshots/payments-failed.png', fullPage: true });
+  await owner.goto(issueUrl);
+  await owner.screenshot({ path: 'docs/screenshots/billing-issue-payments.png', fullPage: true });
+
   console.log(JSON.stringify(out, null, 2));
   await b.close();
 })().catch((e) => { console.error(e); process.exit(1); });

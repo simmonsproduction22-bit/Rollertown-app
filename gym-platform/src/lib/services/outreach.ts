@@ -130,9 +130,15 @@ export async function logContact(ctx: Ctx, input: { issueId: string; channel: "c
   return attempt;
 }
 
-export async function setFollowup(ctx: Ctx, input: { issueId: string; followup: FollowupStatus; notes?: string | null }): Promise<BillingIssue> {
+export async function setFollowup(ctx: Ctx, input: { issueId: string; followup: FollowupStatus; notes?: string | null; promisedOn?: string | null }): Promise<BillingIssue> {
   const issue = await mustGet(ctx, "billing_issues", input.issueId);
   const patch: Partial<BillingIssue> = { followup_status: input.followup };
+  // "Promised to pay" can carry the date they promised; it comes back as due on that day.
+  if (input.followup === "promised_to_pay") {
+    const on = input.promisedOn?.trim() || null;
+    if (on && !/^\d{4}-\d{2}-\d{2}$/.test(on)) throw new AppError("Pick the date they promised to pay by.", 400, "BAD_DATE");
+    if (input.promisedOn !== undefined) patch.promised_on = on;
+  } else patch.promised_on = null;
   if (input.notes !== undefined && input.notes !== null) patch.staff_notes = input.notes.trim().slice(0, 4000) || null;
   if (input.followup === "resolved" && issue.status === "open") Object.assign(patch, { status: "resolved", resolved_at: ctx.now().toISOString(), resolved_reason: "staff" });
   if (input.followup !== "resolved" && issue.status === "resolved" && issue.resolved_reason === "staff") Object.assign(patch, { status: "open", resolved_at: null, resolved_reason: null });
@@ -167,7 +173,9 @@ export interface IssueFilters { kind?: string; followup?: string; status?: strin
 export async function listIssues(ctx: Ctx, f: IssueFilters): Promise<IssueRow[]> {
   const where: Record<string, unknown> = { gym_id: ctx.gym.id, status: f.status === "resolved" ? "resolved" : "open" };
   if (f.kind === "failed_payment" || f.kind === "overdue_balance") where.kind = f.kind;
-  if (f.source === "internal" || f.source === "mindbody" || f.source === "zenplanner") where.source = f.source;
+  if (f.source === "internal" || f.source === "mindbody" || f.source === "zenplanner" || f.source === "manual") where.source = f.source;
+  // Promises whose date has come: back on the list to chase.
+  if (f.followup === "promise_due") { where.followup_status = "promised_to_pay"; where.promised_on = { lte: ctx.now().toISOString().slice(0, 10) }; }
   if (f.followup && ["not_contacted", "contacted", "promised_to_pay", "no_response", "resolved"].includes(f.followup)) where.followup_status = f.followup;
   const issues = await ctx.store.list("billing_issues", { where: where as never, order: { column: "occurred_on", ascending: false } });
   const memberIds = [...new Set(issues.map((i) => i.member_id))];

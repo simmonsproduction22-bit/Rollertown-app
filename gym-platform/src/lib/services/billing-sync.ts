@@ -111,11 +111,16 @@ async function applyPlan(ctx: Ctx, source: BillingSourceName, plan: SyncPlan): P
       status: "open", followup_status: "not_contacted", first_seen_at: now, last_seen_at: now, created_at: now,
     });
   }
+  // This app's own charges: part payments staff recorded still count against the charge.
+  const paidSoFar = new Map<string, number>();
+  if (source === "internal" && plan.issueUpdates.length) {
+    for (const r of await ctx.store.list("billing_recoveries", { where: { gym_id: ctx.gym.id, issue_id: { in: plan.issueUpdates.map((u) => u.issueId) } } })) paidSoFar.set(r.issue_id, (paidSoFar.get(r.issue_id) ?? 0) + r.amount_cents);
+  }
   for (const u of plan.issueUpdates) {
     // Staff notes, follow-up status and contact history are left as they are.
     await ctx.store.update("billing_issues", u.issueId, {
-      amount_cents: u.issue.amountCents, membership_name: u.issue.membershipName, occurred_on: u.issue.occurredOn, billing_status: u.issue.billingStatus, detail: u.issue.detail, last_seen_at: now,
-      ...(u.reopen ? { status: "open" as const, resolved_at: null, resolved_reason: null } : {}),
+      amount_cents: Math.max(0, u.issue.amountCents - (paidSoFar.get(u.issueId) ?? 0)), membership_name: u.issue.membershipName, occurred_on: u.issue.occurredOn, billing_status: u.issue.billingStatus, detail: u.issue.detail, last_seen_at: now,
+      ...(u.reopen ? { status: "open" as const, resolved_at: null, resolved_reason: null, resolved_by: null, resolved_by_label: null } : {}),
     });
   }
   for (const r of plan.issueResolves) await ctx.store.update("billing_issues", r.issueId, { status: "resolved", resolved_at: now, resolved_reason: r.reason });

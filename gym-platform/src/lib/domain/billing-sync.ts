@@ -46,8 +46,8 @@ export interface SourceSnapshot {
 
 type MemberLite = Pick<Member, "id" | "first_name" | "last_name" | "email" | "phone" | "mindbody_client_id" | "sms_opt_in" | "email_opt_in" | "status"> & Partial<Pick<Member, "zenplanner_person_id">>;
 export type ExternalIdField = "mindbody_client_id" | "zenplanner_person_id";
-const ID_FIELD: Record<BillingSourceName, ExternalIdField | null> = { internal: null, mindbody: "mindbody_client_id", zenplanner: "zenplanner_person_id" };
-type IssueLite = Pick<BillingIssue, "id" | "member_id" | "external_key" | "kind" | "status" | "amount_cents" | "billing_status" | "occurred_on" | "membership_name" | "detail" | "followup_status" | "transaction_id">;
+const ID_FIELD: Record<BillingSourceName, ExternalIdField | null> = { internal: null, manual: null, mindbody: "mindbody_client_id", zenplanner: "zenplanner_person_id" };
+type IssueLite = Pick<BillingIssue, "id" | "member_id" | "external_key" | "kind" | "status" | "amount_cents" | "billing_status" | "occurred_on" | "membership_name" | "detail" | "followup_status" | "transaction_id"> & Partial<Pick<BillingIssue, "resolved_reason" | "resolved_by">>;
 
 export interface PlannedMemberCreate { ref: string; client: SourceClient }
 export interface PlannedMemberUpdate { memberId: string; patch: Partial<Pick<Member, "first_name" | "last_name" | "email" | "phone" | "mindbody_client_id" | "zenplanner_person_id" | "sms_opt_in" | "email_opt_in">> }
@@ -141,6 +141,9 @@ export function planSync(args: {
       const existing = issueByKey.get(ci.externalKey);
       if (!existing) plan.issueCreates.push(planned);
       else {
+        // This app's own charge that staff closed (paid at the desk, or waived) stays closed; the failed charge is still on record.
+        const staffClosed = source === "internal" && existing.status === "resolved" && !!existing.resolved_by;
+        if (staffClosed) continue;
         const reopen = existing.status === "resolved";
         const changed = reopen || existing.amount_cents !== planned.amountCents || existing.billing_status !== planned.billingStatus
           || existing.occurred_on !== planned.occurredOn || existing.membership_name !== planned.membershipName || existing.detail !== planned.detail;

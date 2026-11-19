@@ -19,6 +19,8 @@ export function defaultsFor(table: TableName): Record<string, unknown> {
       return { ...base, trigger: "cron", status: "running", stats: {}, error: null, started_by: null, started_at: now, finished_at: null };
     case "billing_issues":
       return { ...base, transaction_id: null, amount_cents: 0, membership_name: null, occurred_on: null, billing_status: null, detail: null, status: "open", resolved_at: null, resolved_reason: null, followup_status: "not_contacted", last_contact_at: null, staff_notes: null, first_seen_at: now, last_seen_at: now };
+    case "billing_recoveries":
+      return { ...base, reverses_id: null, note: null, recorded_by: null, recorded_by_label: null };
     case "message_templates":
       return { ...base, updated_at: now, purpose: "billing", subject: null, is_active: true };
     case "outreach_attempts":
