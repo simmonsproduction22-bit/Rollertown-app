@@ -10,7 +10,11 @@ alter table public.leads
   add column if not exists email_opt_out boolean not null default false,
   add column if not exists last_contact_at timestamptz,
   add column if not exists next_follow_up_at timestamptz,
-  add column if not exists contact_attempts int not null default 0 check (contact_attempts >= 0);
+  add column if not exists contact_attempts int not null default 0 check (contact_attempts >= 0),
+  -- Which staff member is following this lead up (a desk user), and their name
+  -- as shown when assigned, since auth users' names aren't readable here.
+  add column if not exists assigned_user_id uuid references auth.users(id) on delete set null,
+  add column if not exists assigned_label text;
 create index if not exists leads_gym_phone_idx on public.leads(gym_id, phone);
 create index if not exists leads_followup_idx on public.leads(gym_id, next_follow_up_at)
   where stage in ('new','contacted','trial_booked','trial_done');
@@ -58,7 +62,7 @@ create table public.lead_activities (
   id               uuid primary key default gen_random_uuid(),
   gym_id           uuid not null references public.gyms(id) on delete cascade,
   lead_id          uuid not null references public.leads(id) on delete cascade,
-  kind             text not null check (kind in ('note','call','text','email','stage','missed_call','reply','opt_out','opt_in','merged','follow_up')),
+  kind             text not null check (kind in ('note','call','text','email','stage','missed_call','reply','opt_out','opt_in','merged','follow_up','assigned')),
   outcome          text,
   body             text,
   created_by       uuid,

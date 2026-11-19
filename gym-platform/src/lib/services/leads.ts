@@ -6,6 +6,8 @@ import { z } from "zod";
 import type { Lead, LeadStage } from "@/lib/data/types";
 import { normalizePhone } from "@/lib/domain/contact-rules";
 import { AppError } from "@/lib/result";
+import { DESK_ROLES, ROLE_LABELS } from "@/lib/auth/roles";
+import { DEMO_USERS } from "@/lib/seed/constants";
 import { addLeadActivity, isOpenLead, moveLead, recordLeadContact } from "./comms";
 import { mustGet, type Ctx } from "./context";
 
@@ -19,7 +21,7 @@ export interface FollowUpItem { lead: Lead; reason: FollowUpReason; since: strin
  * Open leads that need a person now, most urgent first:
  * they replied or called (waiting on us), brand-new and never contacted, or their follow-up date has come.
  */
-export async function followUpQueue(ctx: Ctx): Promise<FollowUpItem[]> {
+export async function followUpQueue(ctx: Ctx, opts: { who?: "mine" | "unassigned" } = {}): Promise<FollowUpItem[]> {
   const now = ctx.now().toISOString();
   const [leads, acts] = await Promise.all([
     ctx.store.list("leads", { where: { gym_id: ctx.gym.id } }),
@@ -32,7 +34,8 @@ export async function followUpQueue(ctx: Ctx): Promise<FollowUpItem[]> {
     if (!cur || cur.at < a.created_at) lastInbound.set(a.lead_id, { kind: a.kind, at: a.created_at });
   }
   const items: FollowUpItem[] = [];
-  for (const l of leads.filter(isOpenLead)) {
+  const mine = (l: Lead) => opts.who === "mine" ? l.assigned_user_id === ctx.actor.userId : opts.who === "unassigned" ? !l.assigned_user_id : true;
+  for (const l of leads.filter(isOpenLead).filter(mine)) {
     const due = l.next_follow_up_at && l.next_follow_up_at <= now;
     const inbound = lastInbound.get(l.id);
     const waiting = inbound && (!l.last_contact_at || l.last_contact_at < inbound.at);
@@ -42,6 +45,40 @@ export async function followUpQueue(ctx: Ctx): Promise<FollowUpItem[]> {
   }
   const rank: Record<FollowUpReason, number> = { replied: 0, missed_call: 1, new: 2, due: 3 };
   return items.sort((a, b) => rank[a.reason] - rank[b.reason] || a.since.localeCompare(b.since));
+}
+
+export interface StaffOption { userId: string; name: string }
+
+/**
+ * Staff who can work leads (owner, manager, front desk), for "Assigned to".
+ * Auth users' names aren't readable here, so: the signed-in user's own name,
+ * the demo name, their coach profile, their invite email, or their role.
+ */
+export async function assignableStaff(ctx: Ctx): Promise<StaffOption[]> {
+  const [users, coaches] = await Promise.all([
+    ctx.store.list("gym_users", { where: { gym_id: ctx.gym.id } }),
+    ctx.store.list("coaches", { where: { gym_id: ctx.gym.id } }),
+  ]);
+  const out = new Map<string, StaffOption>();
+  for (const u of users) {
+    if (!DESK_ROLES.includes(u.role) || out.has(u.user_id)) continue;
+    const name = u.user_id === ctx.actor.userId ? ctx.actor.label
+      : Object.values(DEMO_USERS).find((d) => d.id === u.user_id)?.name
+      ?? coaches.find((c) => c.id === u.coach_id)?.display_name ?? u.invited_email ?? ROLE_LABELS[u.role];
+    out.set(u.user_id, { userId: u.user_id, name });
+  }
+  return [...out.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Give a lead to a staff member to follow up, or "" to unassign. */
+export async function assignLead(ctx: Ctx, input: { leadId: string; userId: string }): Promise<Lead> {
+  const lead = await mustGet(ctx, "leads", input.leadId);
+  const to = input.userId ? (await assignableStaff(ctx)).find((x) => x.userId === input.userId) : null;
+  if (input.userId && !to) throw new AppError("Pick someone on the front desk or management team.", 400, "BAD_ASSIGNEE");
+  if ((to?.userId ?? null) === lead.assigned_user_id) return lead;
+  const updated = await ctx.store.update("leads", lead.id, { assigned_user_id: to?.userId ?? null, assigned_label: to?.name ?? null });
+  await addLeadActivity(ctx, lead.id, "assigned", { body: to ? `Assigned to ${to.name}` : "Unassigned" });
+  return updated;
 }
 
 const detailsSchema = z.object({

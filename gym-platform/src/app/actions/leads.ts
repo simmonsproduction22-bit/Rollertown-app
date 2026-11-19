@@ -10,7 +10,7 @@ import { logCallback, logMissedCall } from "@/lib/services/calls";
 import { addStarterAutomations, deleteAutomation, saveAutomation } from "@/lib/services/automations";
 import { sendThreadMessage, threadFor } from "@/lib/services/comms";
 import { audit } from "@/lib/services/context";
-import { changeStage, logLeadContact, setFollowUp, updateLeadDetails } from "@/lib/services/leads";
+import { assignLead, changeStage, logLeadContact, setFollowUp, updateLeadDetails } from "@/lib/services/leads";
 
 const s = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const back = (f: FormData, fallback: string) => s(f, "back") || fallback;
@@ -77,6 +77,13 @@ export async function leadContactAction(f: FormData) {
     const kind = s(f, "kind") as "call" | "text" | "email" | "note";
     await logLeadContact(ctx, { leadId: s(f, "leadId"), kind, outcome: (s(f, "outcome") || "") as "", body: s(f, "body"), followUpOn: s(f, "followUpOn") });
     return kind === "note" ? "Note added." : "Contact logged.";
+  });
+}
+
+export async function leadAssignAction(f: FormData) {
+  await runAction("leads.manage", back(f, "/app/messages?tab=leads"), async (ctx) => {
+    const l = await assignLead(ctx, { leadId: s(f, "leadId"), userId: s(f, "userId") });
+    return l.assigned_label ? `Assigned to ${l.assigned_label}.` : "Unassigned.";
   });
 }
 

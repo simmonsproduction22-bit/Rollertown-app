@@ -152,7 +152,9 @@ export interface FighterDocument { id: UUID; gym_id: UUID; fighter_id: UUID; kin
 
 export interface Lead { id: UUID; gym_id: UUID; first_name: string; last_name: string | null; email: string | null; phone: string | null; interest: string | null; source: string; stage: LeadStage; owner_coach_id: UUID | null; member_id: UUID | null; trial_session_id: UUID | null; lost_reason: string | null; notes: string | null; created_at: ISO; stage_changed_at: ISO;
   /** Replied STOP: no texts, manual or automated, until they reply START. */
-  sms_opt_out: boolean; email_opt_out: boolean; last_contact_at: ISO | null; next_follow_up_at: ISO | null; contact_attempts: number }
+  sms_opt_out: boolean; email_opt_out: boolean; last_contact_at: ISO | null; next_follow_up_at: ISO | null; contact_attempts: number;
+  /** The desk user following this lead up, and their name when assigned. */
+  assigned_user_id: UUID | null; assigned_label: string | null }
 export interface LeadForm { id: UUID; gym_id: UUID; name: string; fields: string[]; thank_you: string; is_active: boolean; created_at: ISO }
 export interface MessageThread { id: UUID; gym_id: UUID; coach_id: UUID | null; member_id: UUID | null; lead_id: UUID | null; contact_name: string; contact_phone: string | null; contact_email: string | null; last_message_at: ISO; unread_count: number; is_archived: boolean }
 export interface Message { id: UUID; gym_id: UUID; thread_id: UUID; direction: "inbound" | "outbound"; channel: "sms" | "email" | "in_app"; body: string; status: string; provider_id: string | null; sent_by_user: UUID | null; automation_id: UUID | null; created_at: ISO }
@@ -193,5 +195,5 @@ export interface CallEvent {
   followup_status: CallFollowup; callback_attempts: number; last_outcome: CallOutcome | null;
   handled_by: UUID | null; handled_by_label: string | null; handled_at: ISO | null; notes: string | null; created_at: ISO;
 }
-export type LeadActivityKind = "note" | "call" | "text" | "email" | "stage" | "missed_call" | "reply" | "opt_out" | "opt_in" | "merged" | "follow_up";
+export type LeadActivityKind = "note" | "call" | "text" | "email" | "stage" | "missed_call" | "reply" | "opt_out" | "opt_in" | "merged" | "follow_up" | "assigned";
 export interface LeadActivity { id: UUID; gym_id: UUID; lead_id: UUID; kind: LeadActivityKind; outcome: string | null; body: string | null; created_by: UUID | null; created_by_label: string | null; created_at: ISO }

@@ -9,6 +9,7 @@ import { sendSms } from "@/lib/messaging/sms";
 import { computeRetentionAlerts } from "@/lib/domain/retention";
 import { formatCents } from "@/lib/domain/money";
 import { AppError } from "@/lib/result";
+import { DESK_ROLES } from "@/lib/auth/roles";
 import { audit, mustGet, type Ctx } from "./context";
 import { fillTemplate, notifyMember } from "./notify";
 import { rankViews } from "./ranks";
@@ -230,6 +231,8 @@ export async function recordLeadContact(ctx: Ctx, leadId: string, kind: "call" |
   if (a.nextFollowUpAt !== undefined) patch.next_follow_up_at = a.nextFollowUpAt;
   else if (lead.next_follow_up_at && lead.next_follow_up_at <= now) patch.next_follow_up_at = null;
   if (lead.stage === "new") { patch.stage = "contacted"; patch.stage_changed_at = now; }
+  // Whoever first works an unassigned lead picks it up.
+  if (!lead.assigned_user_id && ctx.actor.userId && (DESK_ROLES as readonly string[]).includes(ctx.actor.role)) { patch.assigned_user_id = ctx.actor.userId; patch.assigned_label = ctx.actor.label; }
   const updated = await ctx.store.update("leads", lead.id, patch);
   await addLeadActivity(ctx, lead.id, kind, { outcome: a.outcome ?? null, body: a.body ?? null });
   return updated;

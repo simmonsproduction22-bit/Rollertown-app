@@ -34,7 +34,8 @@ export default async function MessagesPage({ searchParams }: { searchParams: SP 
   const { s, ctx } = await pageCtx("messages.view");
   const desk = can(s.role, "leads.manage");
   const coachOnly = s.role === "independent_coach";
-  const [openCalls, queue] = desk ? await Promise.all([openMissedCalls(ctx), followUpQueue(ctx)]) : [[], []];
+  const who = one(sp.who) === "mine" || one(sp.who) === "unassigned" ? (one(sp.who) as "mine" | "unassigned") : undefined;
+  const [openCalls, queue, shown] = desk ? await Promise.all([openMissedCalls(ctx), followUpQueue(ctx), who ? followUpQueue(ctx, { who }) : null]) : [[], [], null];
   const tabs = [
     { key: "inbox", label: "SMS inbox", href: "/app/messages" },
     ...(desk ? [{ key: "followup", label: `To do${queue.length ? ` (${queue.length})` : ""}`, href: "/app/messages?tab=followup" }, { key: "calls", label: `Missed calls${openCalls.length ? ` (${openCalls.length})` : ""}`, href: "/app/messages?tab=calls" }] : []),
@@ -48,7 +49,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: SP 
       <Flash msg={one(sp.msg)} err={one(sp.err)} />
       <Tabs tabs={tabs} active={tab} />
       {tab === "inbox" && <Inbox ctx={ctx} role={s.role} coachId={s.coachId ?? null} threadId={one(sp.thread)} />}
-      {tab === "followup" && desk && <FollowUp ctx={ctx} queue={queue} />}
+      {tab === "followup" && desk && <FollowUp ctx={ctx} queue={shown ?? queue} who={who} />}
       {tab === "calls" && desk && <Calls ctx={ctx} open={openCalls} canSettings={can(s.role, "settings.manage")} />}
       {tab === "leads" && !coachOnly && <Leads ctx={ctx} desk={desk} />}
       {tab === "results" && desk && <Results ctx={ctx} days={[30, 90, 365].includes(Number(one(sp.days))) ? Number(one(sp.days)) : 30} />}
@@ -109,17 +110,22 @@ function Tel({ phone, className }: { phone: string | null; className?: string })
   return phone ? <a href={`tel:${phone}`} className={cx("underline decoration-dotted", className)}>{formatPhone(phone)}</a> : null;
 }
 
-async function FollowUp({ ctx, queue }: { ctx: Ctx; queue: Awaited<ReturnType<typeof followUpQueue>> }) {
+async function FollowUp({ ctx, queue, who }: { ctx: Ctx; queue: Awaited<ReturnType<typeof followUpQueue>>; who?: "mine" | "unassigned" }) {
+  const filters = [{ key: undefined, label: "Everyone" }, { key: "mine", label: "Mine" }, { key: "unassigned", label: "Unassigned" }] as const;
   return (
     <Card title="Who to contact next" action={<span className="text-xs text-muted">Most urgent first</span>}>
       <p className="mb-3 text-sm text-muted">Leads waiting on a reply, missed callers, new leads nobody has contacted yet, and leads whose follow-up date has come. Log what happened on the lead&apos;s page and they drop off this list.</p>
-      <Table head={["Lead", "Why", "Waiting", "Stage", "Contact", "Tries"]} empty={queue.length ? undefined : "Nothing waiting. Nice."}>
+      <nav className="mb-3 flex gap-2 text-sm" aria-label="Whose leads">
+        {filters.map((f) => <Link key={f.label} href={`/app/messages?tab=followup${f.key ? `&who=${f.key}` : ""}`} aria-current={who === f.key ? "page" : undefined} className={cx("rounded-full border px-3 py-1", who === f.key ? "border-brand bg-brand/15 font-semibold" : "border-line text-muted")}>{f.label}</Link>)}
+      </nav>
+      <Table head={["Lead", "Why", "Waiting", "Stage", "With", "Contact", "Tries"]} empty={queue.length ? undefined : who === "mine" ? "Nothing of yours waiting." : who === "unassigned" ? "Every waiting lead has someone on it." : "Nothing waiting. Nice."}>
         {queue.map(({ lead, reason, since }) => (
           <tr key={lead.id}>
             <td className="td"><Link className="font-medium underline" href={`/app/leads/${lead.id}`}>{leadDisplayName(lead)}</Link>{lead.phone && lead.first_name !== "Unknown" && <div className="text-sm"><Tel phone={lead.phone} /></div>}<div className="text-xs text-muted">{lead.interest ?? lead.source.replace(/_/g, " ")}</div></td>
             <td className="td"><Badge tone={REASON[reason].tone}>{REASON[reason].label}</Badge></td>
             <td className="td whitespace-nowrap text-sm">{ago(since, ctx.now())}</td>
             <td className="td text-sm">{STAGE_LABEL[lead.stage]}</td>
+            <td className="td text-sm">{lead.assigned_label ?? <span className="text-muted">nobody</span>}</td>
             <td className="td text-xs">{lead.email ?? (lead.phone ? "" : "No contact info")}{lead.sms_opt_out && <div><Badge tone="bad">no texts (STOP)</Badge></div>}</td>
             <td className="td text-sm tabular-nums">{lead.contact_attempts}</td>
           </tr>
@@ -253,7 +259,7 @@ async function Leads({ ctx, desk }: { ctx: Ctx; desk: boolean }) {
                   {desk ? <Link className="font-medium underline" href={`/app/leads/${l.id}`}>{leadDisplayName(l)}</Link> : <span className="font-medium">{leadDisplayName(l)}</span>}
                   {l.next_follow_up_at && l.next_follow_up_at <= now && ["new", "contacted", "trial_booked", "trial_done"].includes(l.stage) && <Badge tone="warn">due</Badge>}
                 </div>
-                <div className="text-xs text-muted">{l.interest ?? "-"} · {l.source.replace(/_/g, " ")} · {dateFmt(l.created_at, tz)}</div>
+                <div className="text-xs text-muted">{l.interest ?? "-"} · {l.source.replace(/_/g, " ")} · {dateFmt(l.created_at, tz)}{l.assigned_label && l.stage !== "joined" && l.stage !== "lost" ? ` · with ${l.assigned_label}` : ""}</div>
                 <div className="mt-1 break-all text-xs">{l.phone && <Tel phone={l.phone} />}{l.phone && l.email ? " · " : ""}{l.email}{!l.phone && !l.email && "No contact info"}</div>
                 {l.sms_opt_out && <div className="mt-1"><Badge tone="bad">no texts (STOP)</Badge></div>}
                 {l.stage === "lost" && l.lost_reason && <div className="mt-1 text-xs text-muted">Lost: {l.lost_reason}</div>}

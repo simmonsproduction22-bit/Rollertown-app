@@ -52,6 +52,18 @@ const post = async (path, form) => { const r = await fetch(B + path, { method: '
   await desk.selectOption('select[name=kind]', 'call'); await desk.selectOption('select[name=outcome]', 'no_answer'); await desk.fill('textarea[name=body]', 'Rang twice');
   out.logCall = await act(desk, 'button:has-text("Log it")');
   out.historyHasCall = await desk.locator('li:has-text("Rang twice")').count();
+  // Logging the call picked the lead up; hand it to the manager.
+  out.autoAssigned = await desk.locator('text=With Jordan Lee').count();
+  await desk.selectOption('select[name=userId]', { label: 'Sam Whitaker' });
+  out.assigned = await act(desk, 'button:has-text("Assign")');
+  out.assignedInHistory = await desk.locator('li:has-text("Assigned to Sam Whitaker")').count();
+  const leadUrl = desk.url().split('?')[0];
+  await desk.goto(B + '/app/messages?tab=followup&who=unassigned');
+  out.unassignedWith = [...new Set(await desk.locator('tbody tr td:nth-child(5)').allTextContents())];
+  await desk.goto(B + '/app/messages?tab=followup&who=mine');
+  out.mineWith = [...new Set(await desk.locator('tbody tr td:nth-child(5)').allTextContents())];
+  out.mineEmpty = await desk.locator("text=Nothing of yours waiting.").count();
+  await desk.goto(leadUrl);
   await desk.screenshot({ path: 'docs/screenshots/lead-page.png', fullPage: true });
 
   // The caller texts STOP: no more texts to them, from anywhere.

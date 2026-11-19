@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { one, pageCtx, type SP } from "@/lib/ctx";
 import { Badge, Card, Field, Flash, PageHeader } from "@/components/ui";
 import { ago, dateFmt, localDate } from "@/lib/format";
-import { leadContactAction, leadDetailsAction, leadFollowUpAction, leadStageAction, leadTextAction } from "@/app/actions/leads";
+import { leadAssignAction, leadContactAction, leadDetailsAction, leadFollowUpAction, leadStageAction, leadTextAction } from "@/app/actions/leads";
 import type { LeadStage } from "@/lib/data/types";
 import { formatPhone, leadDisplayName } from "@/lib/domain/contact-rules";
 import { CALL_OUTCOME_LABEL } from "@/lib/services/calls";
@@ -11,11 +11,11 @@ import { QuickReplies } from "@/components/quick-replies";
 import { filledReplies } from "@/lib/domain/settings";
 import { env } from "@/lib/env";
 import { textBlockedReason } from "@/lib/services/comms";
-import { LOST_REASONS, STAGE_LABEL } from "@/lib/services/leads";
+import { assignableStaff, LOST_REASONS, STAGE_LABEL } from "@/lib/services/leads";
 
 export const metadata = { title: "Lead" };
 const STAGES: LeadStage[] = ["new", "contacted", "trial_booked", "trial_done", "joined", "lost"];
-const KIND_LABEL: Record<string, string> = { note: "Note", call: "Call", text: "Text", email: "Email", stage: "Stage", missed_call: "Missed call", reply: "They replied", opt_out: "Opted out", opt_in: "Opted back in", merged: "Got in touch again", follow_up: "Follow-up" };
+const KIND_LABEL: Record<string, string> = { note: "Note", call: "Call", text: "Text", email: "Email", stage: "Stage", missed_call: "Missed call", reply: "They replied", opt_out: "Opted out", opt_in: "Opted back in", merged: "Got in touch again", follow_up: "Follow-up", assigned: "Assigned" };
 const OUTCOME: Record<string, string> = { reached: "reached", no_answer: "no answer", voicemail: "left voicemail", sent: "sent", texted: "texted" };
 
 export default async function LeadPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SP }) {
@@ -25,10 +25,11 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
   const tz = ctx.gym.timezone;
   const lead = await ctx.store.get("leads", id);
   if (!lead || lead.gym_id !== ctx.gym.id) notFound();
-  const [acts, threads, calls] = await Promise.all([
+  const [acts, threads, calls, staff] = await Promise.all([
     ctx.store.list("lead_activities", { where: { lead_id: lead.id }, order: { column: "created_at", ascending: false } }),
     ctx.store.list("message_threads", { where: { gym_id: ctx.gym.id, lead_id: lead.id } }),
     ctx.store.list("call_events", { where: { gym_id: ctx.gym.id, lead_id: lead.id }, order: { column: "created_at", ascending: false } }),
+    assignableStaff(ctx),
   ]);
   const thread = threads.find((t) => !t.coach_id) ?? threads[0] ?? null;
   const msgs = thread ? await ctx.store.list("messages", { where: { thread_id: thread.id }, order: { column: "created_at", ascending: false } }) : [];
@@ -54,6 +55,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
       <Flash msg={one(sp.msg)} err={one(sp.err)} />
       <div className="mb-4 flex flex-wrap gap-2">
         <Badge tone={lead.stage === "lost" ? "neutral" : lead.stage === "joined" ? "ok" : "brand"}>{STAGE_LABEL[lead.stage]}</Badge>
+        {open && <Badge tone={lead.assigned_label ? "neutral" : "warn"}>{lead.assigned_label ? `With ${lead.assigned_label}` : "Nobody assigned"}</Badge>}
         {lead.sms_opt_out && <Badge tone="bad">Opted out of texts (STOP)</Badge>}
         {lead.email_opt_out && <Badge tone="bad">Unsubscribed from emails</Badge>}
         {open && due && <Badge tone="warn">Follow-up due</Badge>}
@@ -88,6 +90,18 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
               {lead.stage === "lost" && <p className="text-xs text-muted">Lost: {lead.lost_reason}</p>}
               <p className="text-xs text-muted">Joined creates a member profile. Joined or lost ends any automated sequence.</p>
             </form>
+          </Card>
+          <Card title="Assigned to">
+            <form action={leadAssignAction} className="flex flex-wrap items-end gap-2 text-sm">
+              <input type="hidden" name="leadId" value={lead.id} /><input type="hidden" name="back" value={here} />
+              <select name="userId" defaultValue={lead.assigned_user_id ?? ""} className="input min-w-0 flex-1" aria-label="Assigned to">
+                <option value="">Nobody</option>
+                {staff.map((u) => <option key={u.userId} value={u.userId}>{u.name}{u.userId === ctx.actor.userId ? " (me)" : ""}</option>)}
+                {lead.assigned_user_id && !staff.some((u) => u.userId === lead.assigned_user_id) && <option value={lead.assigned_user_id}>{lead.assigned_label ?? "Former staff"} (no longer on the desk)</option>}
+              </select>
+              <button className="rounded border border-line px-3 py-2 text-xs font-semibold">Assign</button>
+            </form>
+            <p className="mt-2 text-xs text-muted">The first person to log a call or send a text picks up an unassigned lead.</p>
           </Card>
           <Card title="Next follow-up">
             <form action={leadFollowUpAction} className="flex flex-wrap items-end gap-2 text-sm">

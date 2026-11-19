@@ -21,6 +21,9 @@ export function seedComms(b: SeedBuilder, gs: GymSeed, sch: ScheduleSeed): void 
     member_id: null, trial_session_id: stage === "trial_booked" && future[i] ? future[i].id : null, lost_reason: stage === "lost" ? "Price / schedule" : null,
     notes: null, created_at: b.iso(days + 2), stage_changed_at: b.iso(days),
     sms_opt_out: false, email_opt_out: false,
+    // Worked leads have someone on them; new ones are waiting to be picked up.
+    assigned_user_id: stage === "new" ? null : i % 2 ? DEMO_USERS.manager.id : DEMO_USERS.front_desk.id,
+    assigned_label: stage === "new" ? null : i % 2 ? DEMO_USERS.manager.name : DEMO_USERS.front_desk.name,
     last_contact_at: stage === "new" ? null : b.iso(days),
     contact_attempts: stage === "new" ? 0 : stage === "contacted" ? 1 : 2,
     // New leads are due now; contacted ones have a follow-up date; done ones none.
@@ -92,7 +95,7 @@ export function seedComms(b: SeedBuilder, gs: GymSeed, sch: ScheduleSeed): void 
 
   // Missed calls: an unknown caller (became a lead), a member, and one already handled.
   const ago = (min: number) => new Date(b.now.getTime() - min * 60_000).toISOString();
-  const caller = b.add("leads", { id: b.id(), gym_id: g, first_name: "Unknown", last_name: null, email: null, phone: "+15555561090", interest: null, source: "missed_call", stage: "new", owner_coach_id: null, member_id: null, trial_session_id: null, lost_reason: null, notes: null, created_at: ago(40), stage_changed_at: ago(40), sms_opt_out: false, email_opt_out: false, last_contact_at: null, next_follow_up_at: ago(40), contact_attempts: 0 });
+  const caller = b.add("leads", { id: b.id(), gym_id: g, first_name: "Unknown", last_name: null, email: null, phone: "+15555561090", interest: null, source: "missed_call", stage: "new", owner_coach_id: null, member_id: null, trial_session_id: null, lost_reason: null, notes: null, created_at: ago(40), stage_changed_at: ago(40), sms_opt_out: false, email_opt_out: false, last_contact_at: null, next_follow_up_at: ago(40), contact_attempts: 0, assigned_user_id: null, assigned_label: null });
   const callerThread = b.add("message_threads", { id: b.id(), gym_id: g, coach_id: null, member_id: null, lead_id: caller.id, contact_name: "Unknown caller (555) 556-1090", contact_phone: caller.phone, contact_email: null, last_message_at: ago(40), unread_count: 0, is_archived: false });
   const textBack = "Hi, this is Demo MMA Academy. Sorry we missed your call! How can we help? Reply here and we'll get right back to you. Reply STOP to opt out.";
   b.add("messages", { id: b.id(), gym_id: g, thread_id: callerThread.id, direction: "outbound", channel: "sms", body: textBack, status: "not_sent", provider_id: null, sent_by_user: null, automation_id: null, created_at: ago(40) });

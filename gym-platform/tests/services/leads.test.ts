@@ -15,6 +15,8 @@ import { formatPhone, isQuietHours, isStartKeyword, isStopKeyword, leadDisplayNa
 import type { Ctx } from "@/lib/services/context";
 import { createLead, moveLead, receiveSms, recordLeadContact, runDueAutomations, sendThreadMessage, threadFor } from "@/lib/services/comms";
 import { makeCtx, NOW } from "./helpers";
+import { assignableStaff, assignLead, followUpQueue } from "@/lib/services/leads";
+import { DEMO_USERS } from "@/lib/seed/constants";
 
 const at = (ctx: Ctx, hours: number): Ctx => ({ ...ctx, now: () => new Date(NOW.getTime() + hours * 3_600_000) });
 const runsFor = (ctx: Ctx, leadId: string) => ctx.store.list("automation_runs", { where: { lead_id: leadId } });
@@ -245,5 +247,41 @@ describe("saved replies", () => {
     expect(trial.body).toBe("Hi Rae! You can pick a time for your free trial class here: https://x.test/g/iron");
     expect(filledReplies(DEFAULT_SETTINGS, { firstName: "Unknown", gymName: "Iron Gym", link: "" })[0].body).toMatch(/^Hi there!/);
     expect(filledReplies({ ...DEFAULT_SETTINGS, lead_replies: [] }, { firstName: "A", gymName: "B", link: "" })).toEqual([]);
+  });
+});
+
+describe("lead assignment", () => {
+  const desk = (ctx: Ctx): Ctx => ({ ...ctx, actor: { userId: DEMO_USERS.front_desk.id, label: DEMO_USERS.front_desk.name, role: "front_desk" } });
+  it("assigns to desk staff only, logs it, and filters the to-do list", async () => {
+    const ctx = desk(await makeCtx());
+    const staff = await assignableStaff(ctx);
+    expect(staff.map((s) => s.userId)).toEqual(expect.arrayContaining([DEMO_USERS.owner.id, DEMO_USERS.manager.id, DEMO_USERS.front_desk.id]));
+    expect(staff.some((s) => s.userId === DEMO_USERS.coach.id)).toBe(false);
+    const lead = await createLead(ctx, { firstName: "Ava", email: "ava@example.com", source: "manual" }, { trigger: null });
+    await expect(assignLead(ctx, { leadId: lead.id, userId: DEMO_USERS.coach.id })).rejects.toThrow(/front desk or management/);
+    const a = await assignLead(ctx, { leadId: lead.id, userId: DEMO_USERS.manager.id });
+    expect(a).toMatchObject({ assigned_user_id: DEMO_USERS.manager.id, assigned_label: DEMO_USERS.manager.name });
+    await assignLead(ctx, { leadId: lead.id, userId: DEMO_USERS.manager.id }); // no change, no second entry
+    const acts = await ctx.store.list("lead_activities", { where: { lead_id: lead.id, kind: "assigned" } });
+    expect(acts.map((x) => x.body)).toEqual([`Assigned to ${DEMO_USERS.manager.name}`]);
+    const ids = async (who?: "mine" | "unassigned") => (await followUpQueue(ctx, { who })).map((i) => i.lead.id);
+    expect(await ids("mine")).not.toContain(lead.id);
+    expect(await ids("unassigned")).not.toContain(lead.id);
+    expect(await ids()).toContain(lead.id);
+    await assignLead(ctx, { leadId: lead.id, userId: "" });
+    expect(await ids("unassigned")).toContain(lead.id);
+  });
+  it("the first desk person to contact an unassigned lead picks it up; automation and outside contact don't", async () => {
+    const base = await makeCtx();
+    const lead = await createLead(base, { firstName: "Bo", email: "bo@example.com", source: "manual" }, { trigger: null });
+    await recordLeadContact(base, lead.id, "call", { outcome: "no_answer" });
+    expect((await base.store.get("leads", lead.id))?.assigned_user_id).toBeNull();
+    const ctx = desk(base);
+    await recordLeadContact(ctx, lead.id, "call", { outcome: "reached" });
+    expect(await base.store.get("leads", lead.id)).toMatchObject({ assigned_user_id: DEMO_USERS.front_desk.id, assigned_label: DEMO_USERS.front_desk.name });
+    // Someone else calling later doesn't take it over.
+    const mgr: Ctx = { ...base, actor: { userId: DEMO_USERS.manager.id, label: DEMO_USERS.manager.name, role: "manager" } };
+    await recordLeadContact(mgr, lead.id, "call", { outcome: "reached" });
+    expect((await base.store.get("leads", lead.id))?.assigned_user_id).toBe(DEMO_USERS.front_desk.id);
   });
 });
