@@ -4,7 +4,8 @@ import { bookClass } from "@/lib/services/bookings";
 import { checkIn } from "@/lib/services/checkin";
 import { grantProduct } from "@/lib/services/checkout";
 import { createLead, moveLead } from "@/lib/services/comms";
-import { bookLeadTrial, markTrialAttended, trialClassOptions } from "@/lib/services/leads";
+import { bookLeadTrial, followUpQueue, markTrialAttended, trialClassOptions } from "@/lib/services/leads";
+import { recordLeadContact } from "@/lib/services/comms";
 import type { Ctx } from "@/lib/services/context";
 import { makeCtx, NOW } from "./helpers";
 
@@ -103,5 +104,23 @@ describe("staff book a trial from the lead page", () => {
     const lost = await createLead(ctx, { firstName: "Pat", email: "pat.l@example.com", source: "manual" }, { trigger: null });
     await moveLead(ctx, { leadId: lost.id, stage: "lost", lostReason: "Price" });
     await expect(bookLeadTrial(ctx, { leadId: lost.id, sessionId: opt.id })).rejects.toThrow(/closed/);
+  });
+});
+
+describe("trial no-shows", () => {
+  it("a trial lead still 'booked' an hour after their class comes back on the to-do list until someone contacts them", async () => {
+    const ctx = await makeCtx();
+    const lead = await createLead(ctx, { firstName: "Rae", email: "rae@example.com", source: "manual" }, { trigger: null });
+    await recordLeadContact(ctx, lead.id, "call", { outcome: "reached" });
+    const [opt] = await trialClassOptions(ctx);
+    await bookLeadTrial(ctx, { leadId: lead.id, sessionId: opt.id });
+    const start = (await ctx.store.get("class_sessions", opt.id))!.starts_at;
+    const at = (ms: number): Ctx => ({ ...ctx, now: () => new Date(new Date(start).getTime() + ms) });
+    const reason = async (c: Ctx) => (await followUpQueue(c)).find((i) => i.lead.id === lead.id)?.reason;
+    expect(await reason(at(-60_000))).toBeUndefined();
+    expect(await reason(at(30 * 60_000))).toBeUndefined();
+    expect(await reason(at(2 * 3_600_000))).toBe("missed_trial");
+    await recordLeadContact(at(3 * 3_600_000), lead.id, "call", { outcome: "no_answer" });
+    expect(await reason(at(4 * 3_600_000))).toBeUndefined();
   });
 });

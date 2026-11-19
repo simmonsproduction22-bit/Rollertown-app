@@ -15,7 +15,7 @@ import { bookClass } from "./bookings";
 export const STAGE_LABEL: Record<LeadStage, string> = { new: "New", contacted: "Contacted", trial_booked: "Trial booked", trial_done: "Trial done", joined: "Joined", lost: "Lost" };
 export const LOST_REASONS = ["Price", "Schedule doesn't work", "Too far away", "Chose another gym", "Not ready yet", "No response", "Wrong number / spam", "Other"] as const;
 
-export type FollowUpReason = "replied" | "new" | "missed_call" | "due";
+export type FollowUpReason = "replied" | "new" | "missed_call" | "missed_trial" | "due";
 export interface FollowUpItem { lead: Lead; reason: FollowUpReason; since: string }
 
 /**
@@ -24,10 +24,15 @@ export interface FollowUpItem { lead: Lead; reason: FollowUpReason; since: strin
  */
 export async function followUpQueue(ctx: Ctx, opts: { who?: "mine" | "unassigned" } = {}): Promise<FollowUpItem[]> {
   const now = ctx.now().toISOString();
-  const [leads, acts] = await Promise.all([
+  const [leads, acts, sessions] = await Promise.all([
     ctx.store.list("leads", { where: { gym_id: ctx.gym.id } }),
     ctx.store.list("lead_activities", { where: { gym_id: ctx.gym.id } }),
+    ctx.store.list("class_sessions", { where: { gym_id: ctx.gym.id } }),
   ]);
+  // A check-in moves a trial lead to "trial done", so one still "trial booked"
+  // an hour after their class started most likely didn't come.
+  const trialStart = (l: Lead) => (l.stage === "trial_booked" && l.trial_session_id ? sessions.find((x) => x.id === l.trial_session_id)?.starts_at : undefined);
+  const noShowBy = new Date(ctx.now().getTime() - 3_600_000).toISOString();
   const lastInbound = new Map<string, { kind: string; at: string }>();
   for (const a of acts) {
     if (a.kind !== "reply" && a.kind !== "missed_call") continue;
@@ -40,11 +45,13 @@ export async function followUpQueue(ctx: Ctx, opts: { who?: "mine" | "unassigned
     const due = l.next_follow_up_at && l.next_follow_up_at <= now;
     const inbound = lastInbound.get(l.id);
     const waiting = inbound && (!l.last_contact_at || l.last_contact_at < inbound.at);
+    const started = trialStart(l);
     if (waiting) items.push({ lead: l, reason: inbound.kind === "reply" ? "replied" : "missed_call", since: inbound.at });
+    else if (started && started <= noShowBy && (!l.last_contact_at || l.last_contact_at < started)) items.push({ lead: l, reason: "missed_trial", since: started });
     else if (l.stage === "new" && !l.last_contact_at) items.push({ lead: l, reason: "new", since: l.created_at });
     else if (due) items.push({ lead: l, reason: "due", since: l.next_follow_up_at! });
   }
-  const rank: Record<FollowUpReason, number> = { replied: 0, missed_call: 1, new: 2, due: 3 };
+  const rank: Record<FollowUpReason, number> = { replied: 0, missed_call: 1, missed_trial: 2, new: 3, due: 4 };
   return items.sort((a, b) => rank[a.reason] - rank[b.reason] || a.since.localeCompare(b.since));
 }
 

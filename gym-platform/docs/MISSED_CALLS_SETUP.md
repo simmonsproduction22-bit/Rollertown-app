@@ -21,7 +21,10 @@ webhook requests in demo mode.
 - **No phone integration?** Use "Log a missed call" to enter calls seen on the
   desk phone. Everything else works the same.
 - **To do list:** open leads that need a person now, most urgent first: they
-  replied, they called, brand new and never contacted, then follow-ups due.
+  replied, they called, their trial class passed an hour ago with no
+  check-in (likely a no-show: reschedule them), brand new and never
+  contacted, then follow-ups due. A lead leaves the list once someone logs
+  contact.
 - **Lead page** (`/app/leads/<id>`): contact details, stage (lost needs a
   reason), next follow-up date, log a call or note, send a text, and the full
   history of calls, texts and notes.

@@ -22,7 +22,7 @@ export const metadata = { title: "Messages & leads" };
 const STAGES: LeadStage[] = ["new", "contacted", "trial_booked", "trial_done", "joined", "lost"];
 const REASON: Record<FollowUpReason, { label: string; tone: "bad" | "warn" | "brand" | "neutral" }> = {
   replied: { label: "Replied, waiting on you", tone: "bad" }, missed_call: { label: "Missed call", tone: "bad" },
-  new: { label: "New, not contacted", tone: "warn" }, due: { label: "Follow-up due", tone: "brand" },
+  missed_trial: { label: "Didn't come to their trial?", tone: "warn" }, new: { label: "New, not contacted", tone: "warn" }, due: { label: "Follow-up due", tone: "brand" },
 };
 const TB: Record<CallEvent["text_back_status"], { label: string; tone: "ok" | "warn" | "bad" | "neutral" }> = {
   sent: { label: "texted back", tone: "ok" }, not_sent: { label: "text not sent", tone: "warn" }, skipped: { label: "not texted", tone: "neutral" }, failed: { label: "text failed", tone: "bad" }, none: { label: "not texted", tone: "neutral" },
@@ -126,7 +126,7 @@ async function FollowUp({ ctx, queue, who }: { ctx: Ctx; queue: Awaited<ReturnTy
   const filters = [{ key: undefined, label: "Everyone" }, { key: "mine", label: "Mine" }, { key: "unassigned", label: "Unassigned" }] as const;
   return (
     <Card title="Who to contact next" action={<span className="text-xs text-muted">Most urgent first</span>}>
-      <p className="mb-3 text-sm text-muted">Leads waiting on a reply, missed callers, new leads nobody has contacted yet, and leads whose follow-up date has come. Log what happened on the lead&apos;s page and they drop off this list.</p>
+      <p className="mb-3 text-sm text-muted">Leads waiting on a reply, missed callers, trials whose class passed without a check-in, new leads nobody has contacted yet, and leads whose follow-up date has come. Log what happened on the lead&apos;s page and they drop off this list.</p>
       <nav className="mb-3 flex gap-2 text-sm" aria-label="Whose leads">
         {filters.map((f) => <Link key={f.label} href={`/app/messages?tab=followup${f.key ? `&who=${f.key}` : ""}`} aria-current={who === f.key ? "page" : undefined} className={cx("rounded-full border px-3 py-1", who === f.key ? "border-brand bg-brand/15 font-semibold" : "border-line text-muted")}>{f.label}</Link>)}
       </nav>
