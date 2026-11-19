@@ -230,4 +230,19 @@ describe("voicemail", () => {
     await expect(onVoicemail(ctx, { ...c, RecordingUrl: REC, RecordingDuration: "0" })).rejects.toThrow(/Empty voicemail/);
     expect((await ctx.store.first("call_events", { where: { provider_call_sid: c.CallSid } }))?.voicemail_url).toBeNull();
   });
+
+  it("sends the after-hours text-back during quiet hours, the usual one otherwise", async () => {
+    envState.send = true;
+    const ctx = await gymCtx({ text_back_after_hours: "{gym_name} is closed now. We'll call you in the morning. Reply STOP to opt out." });
+    // 10am in New York: the usual message.
+    await recordCall(ctx, { provider: "twilio", callSid: "CAday1", from: "+15553330201", outcome: "missed" });
+    // 11pm in New York (quiet hours 9pm to 8am): the after-hours one.
+    await recordCall(at(ctx, 13), { provider: "twilio", callSid: "CAnight1", from: "+15553330202", outcome: "missed" });
+    expect(sent.sms.map((x) => x.body)).toEqual([expect.stringContaining("Sorry we missed your call"), "Demo MMA Academy is closed now. We'll call you in the morning. Reply STOP to opt out."]);
+    // Not set: the usual message at night too.
+    const plain = await gymCtx();
+    await recordCall(at(plain, 13), { provider: "twilio", callSid: "CAnight2", from: "+15553330203", outcome: "missed" });
+    expect(sent.sms[2].body).toContain("Sorry we missed your call");
+  });
 });
+

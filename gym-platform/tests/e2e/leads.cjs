@@ -111,8 +111,15 @@ const post = async (path, form) => { const r = await fetch(B + path, { method: '
   out.settingsNoStop = await formErr(owner, 'button:has-text("Save"):below(textarea[name=text_back])');
   out.settingsKept = [await owner.inputValue('textarea[name=text_back]'), await owner.inputValue('input[name=forward_to]')];
   await owner.fill('textarea[name=text_back]', 'Hi from {gym_name}! Sorry we missed you. Reply STOP to opt out.');
+  // The after-hours message needs the opt-out line too.
+  await owner.fill('textarea[name=text_back_after_hours]', 'We are closed, we will call you tomorrow.');
+  out.afterHoursNoStop = await formErr(owner, 'button:has-text("Save"):below(textarea[name=text_back])');
+  out.afterHoursKept = await owner.inputValue('textarea[name=text_back_after_hours]');
+  await owner.fill('textarea[name=text_back_after_hours]', 'We are closed, we will call you tomorrow. Reply STOP to opt out.');
   await owner.check('input[name=voicemail_enabled]');
   out.settingsSaved = await act(owner, 'button:has-text("Save"):below(textarea[name=text_back])');
+  await owner.reload();
+  out.afterHoursSaved = await owner.inputValue('textarea[name=text_back_after_hours]');
   out.voicemailPrompt = (await post('/api/webhooks/voice/after-dial?gym=demo-mma', { CallSid: 'CAe2e9', From: '+15558670009', To: '+15555550100', DialCallStatus: 'busy' })).body.includes('<Record action=');
   // Staff alerts: a bad phone is refused, then saved.
   await owner.fill('#staff-alerts input[name=alert_email]', 'desk@example.com');

@@ -52,6 +52,8 @@ export interface MissedCallSettings {
   ring_seconds: number;
   /** After a missed call, let the caller leave a voicemail (recorded by Twilio). Off by default. */
   voicemail_enabled?: boolean;
+  /** Text-back used during quiet hours (gym closed). Empty: the usual text-back. */
+  text_back_after_hours?: string | null;
 }
 
 export interface Gym {

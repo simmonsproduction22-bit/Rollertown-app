@@ -36,16 +36,20 @@ const PLACEHOLDERS = ["gym_name", "first_name"];
 export async function missedCallSettingsAction(_prev: FormState, f: FormData): Promise<FormState> {
   return runFormAction("settings.manage", back(f, "/app/messages?tab=calls"), async (ctx) => {
     const text = s(f, "text_back");
-    const unknown = [...text.matchAll(/\{\s*([a-z_]+)\s*\}/gi)].map((m) => m[1]).filter((v) => !PLACEHOLDERS.includes(v.toLowerCase()));
-    if (unknown.length) throw new AppError(`Unknown placeholder: {${unknown.join("}, {")}}. Use {gym_name} or {first_name}.`, 400, "BAD_TEMPLATE");
-    if (!/stop/i.test(text)) throw new AppError('Include how to opt out, e.g. "Reply STOP to opt out."', 400, "NO_OPT_OUT");
+    const after = s(f, "text_back_after_hours") || null;
+    for (const [what, t] of [["text-back", text], ["after-hours message", after]] as const) {
+      if (!t) continue;
+      const unknown = [...t.matchAll(/\{\s*([a-z_]+)\s*\}/gi)].map((m) => m[1]).filter((v) => !PLACEHOLDERS.includes(v.toLowerCase()));
+      if (unknown.length) throw new AppError(`Unknown placeholder in the ${what}: {${unknown.join("}, {")}}. Use {gym_name} or {first_name}.`, 400, "BAD_TEMPLATE");
+      if (!/stop/i.test(t)) throw new AppError(`Include how to opt out in the ${what}, e.g. "Reply STOP to opt out."`, 400, "NO_OPT_OUT");
+    }
     const fwdRaw = s(f, "forward_to");
     const forward = fwdRaw ? normalizePhone(fwdRaw) : null;
     if (fwdRaw && !forward) throw new AppError("Enter the forwarding number in full, e.g. (555) 123-4567.", 400, "BAD_PHONE");
     const qs = Number(s(f, "quiet_start")), qe = Number(s(f, "quiet_end"));
     const next = settingsSchema.parse({
       ...ctx.gym.settings,
-      missed_calls: { ...missedCallSettings(ctx.gym.settings), text_back_enabled: f.get("text_back_enabled") === "on", voicemail_enabled: f.get("voicemail_enabled") === "on", text_back: text, forward_to: forward, ring_seconds: Number(s(f, "ring_seconds") || 20) },
+      missed_calls: { ...missedCallSettings(ctx.gym.settings), text_back_enabled: f.get("text_back_enabled") === "on", voicemail_enabled: f.get("voicemail_enabled") === "on", text_back: text, text_back_after_hours: after, forward_to: forward, ring_seconds: Number(s(f, "ring_seconds") || 20) },
       quiet_hours: { start: qs, end: qe },
     });
     await ctx.store.update("gyms", ctx.gym.id, { settings: next });

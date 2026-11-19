@@ -12,8 +12,8 @@
  */
 import { z } from "zod";
 import type { CallEvent, CallOutcome, Lead } from "@/lib/data/types";
-import { fillSimple, formatPhone, leadDisplayName, normalizePhone, samePhone } from "@/lib/domain/contact-rules";
-import { missedCallSettings } from "@/lib/domain/settings";
+import { fillSimple, formatPhone, isQuietHours, leadDisplayName, normalizePhone, samePhone } from "@/lib/domain/contact-rules";
+import { missedCallSettings, quietHours } from "@/lib/domain/settings";
 import { env } from "@/lib/env";
 import { sendSms } from "@/lib/messaging/sms";
 import { gymSmsFrom, smsStatusCallback } from "./sms-from";
@@ -117,7 +117,9 @@ async function textBack(ctx: Ctx, a: { from: string | null; threadId: string | n
     .some((c) => c.created_at >= since && (c.text_back_status === "sent" || c.text_back_status === "not_sent"));
   if (recent) return { status: "skipped", note: `Already texted this number in the last ${TEXT_BACK_COOLDOWN_HOURS} hours.` };
 
-  const body = fillSimple(settings.text_back, { gym_name: ctx.gym.name, first_name: a.firstName ?? "there" });
+  // During quiet hours the gym is closed: an after-hours message, if the gym wrote one.
+  const afterHours = settings.text_back_after_hours && isQuietHours(ctx.now(), ctx.gym.timezone, quietHours(ctx.gym.settings));
+  const body = fillSimple(afterHours ? settings.text_back_after_hours! : settings.text_back, { gym_name: ctx.gym.name, first_name: a.firstName ?? "there" });
   const now = ctx.now().toISOString();
   const record = (status: string, providerId: string | null) => ctx.store.insert("messages", { gym_id: ctx.gym.id, thread_id: thread.id, direction: "outbound", channel: "sms", body, status, provider_id: providerId, sent_by_user: null, automation_id: null, created_at: now });
   if (!env.outreachSendEnabled) {

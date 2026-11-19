@@ -74,6 +74,7 @@ export const settingsSchema = z.object({
     forward_to: z.string().regex(/^\+[1-9]\d{7,14}$/).nullable(),
     ring_seconds: z.number().int().min(5).max(60),
     voicemail_enabled: z.boolean().optional(),
+    text_back_after_hours: z.string().trim().min(1).max(320).nullable().optional(),
   }).optional(),
   quiet_hours: z.object({ start: z.number().int().min(0).max(23), end: z.number().int().min(0).max(23) }).optional(),
   lead_replies: z.array(z.object({ name: z.string().trim().min(1).max(40), body: z.string().trim().min(1).max(480) })).max(8).optional(),

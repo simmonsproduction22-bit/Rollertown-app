@@ -134,6 +134,10 @@ Messages & leads → Missed calls → Missed-call settings:
   as answered and it won't show as missed.
 - **Text-back message:** may use `{gym_name}` and `{first_name}`, and must say
   how to opt out ("Reply STOP to opt out.").
+- **After-hours text-back (optional):** sent instead of the text-back
+  message during quiet hours, e.g. "We're closed, we'll call you first
+  thing tomorrow." Same placeholders and opt-out rule. Empty: the usual
+  message at any hour.
 - **Let missed callers leave a voicemail:** off by default. When on, a
   missed caller hears "please leave a message after the tone" and can talk
   for up to 2 minutes. Twilio records it and keeps it on the Twilio account;
@@ -147,7 +151,7 @@ Messages & leads → Missed calls → Missed-call settings:
   are leaving a message. Text-back still goes out as usual.
 - **Quiet hours:** automated sequence steps wait until quiet hours end (gym time
   zone). A text-back answers a call the person just made, so it goes right
-  away.
+  away (the after-hours message, if set).
 
 ## 4. Staff alerts (manager)
 
