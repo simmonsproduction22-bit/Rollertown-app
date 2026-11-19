@@ -7,6 +7,7 @@ import { runDueAutomations } from "@/lib/services/comms";
 import { retryFailedPayment } from "@/lib/services/dunning";
 import { sendSms, smsProvider } from "@/lib/messaging/sms";
 import { pollUnsettledTexts } from "@/lib/services/sms-status";
+import { remindWaitingLeads } from "@/lib/services/leads";
 import { gymSmsFrom } from "@/lib/services/sms-from";
 import { emailProvider } from "@/lib/messaging/email";
 import { materializeSessions } from "@/lib/services/onboarding";
@@ -34,6 +35,8 @@ export async function GET(req: NextRequest) {
       summary.reminders++;
     }
     summary.automations += await runDueAutomations(ctx);
+    // Someone has been waiting on the gym too long: remind the desk once.
+    summary.waiting_reminders = (summary.waiting_reminders ?? 0) + (await remindWaitingLeads(ctx));
     // Texts whose delivery report never came: ask Twilio (12 to 24 hours old).
     try {
       const sms = smsProvider();

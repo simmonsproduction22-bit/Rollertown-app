@@ -27,7 +27,9 @@ export const DEFAULT_QUIET_HOURS = { start: 21, end: 8 };
 export const missedCallSettings = (s: GymSettings): MissedCallSettings => ({ ...DEFAULT_MISSED_CALLS, ...(s.missed_calls ?? {}) });
 export const quietHours = (s: GymSettings) => s.quiet_hours ?? DEFAULT_QUIET_HOURS;
 /** No addresses until a manager adds them, so nothing is sent by default. */
-export const DEFAULT_STAFF_ALERTS: StaffAlertSettings = { email: null, phone: null, new_lead: true, missed_call: true, reply: true };
+export const DEFAULT_STAFF_ALERTS: StaffAlertSettings = { email: null, phone: null, new_lead: true, missed_call: true, reply: true, waiting_minutes: 30 };
+/** Choices for the "still waiting" reminder. */
+export const WAITING_MINUTES = [15, 30, 60, 120] as const;
 /** Plain starting replies: no prices or offers. Placeholders: {first_name}, {gym_name}, {link}. */
 export const DEFAULT_LEAD_REPLIES = [
   { name: "Book a free trial", body: "Hi {first_name}! You can pick a time for your free trial class here: {link}" },
@@ -78,7 +80,7 @@ export const settingsSchema = z.object({
   }).optional(),
   quiet_hours: z.object({ start: z.number().int().min(0).max(23), end: z.number().int().min(0).max(23) }).optional(),
   lead_replies: z.array(z.object({ name: z.string().trim().min(1).max(40), body: z.string().trim().min(1).max(480) })).max(8).optional(),
-  staff_alerts: z.object({ email: z.string().email().nullable(), phone: z.string().regex(/^\+[1-9]\d{6,14}$/).nullable(), new_lead: z.boolean(), missed_call: z.boolean(), reply: z.boolean() }).optional(),
+  staff_alerts: z.object({ email: z.string().email().nullable(), phone: z.string().regex(/^\+[1-9]\d{6,14}$/).nullable(), new_lead: z.boolean(), missed_call: z.boolean(), reply: z.boolean(), waiting_minutes: z.number().int().min(5).max(24 * 60).nullable().optional() }).optional(),
 });
 
 export function withDefaults(s: Partial<GymSettings> | null | undefined): GymSettings {

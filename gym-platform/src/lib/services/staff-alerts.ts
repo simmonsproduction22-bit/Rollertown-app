@@ -14,10 +14,10 @@ import { gymSmsFrom } from "./sms-from";
 import type { Ctx } from "./context";
 import { DESK_ROLES } from "@/lib/auth/roles";
 
-export type StaffAlertKind = "new_lead" | "missed_call" | "reply";
+export type StaffAlertKind = "new_lead" | "missed_call" | "reply" | "waiting";
 /** One reply alert per conversation in this window, so a back-and-forth doesn't page staff each message. */
 export const REPLY_ALERT_QUIET_MINUTES = 30;
-const SUBJECT: Record<StaffAlertKind, string> = { new_lead: "New lead", missed_call: "Missed call", reply: "New text" };
+const SUBJECT: Record<StaffAlertKind, string> = { new_lead: "New lead", missed_call: "Missed call", reply: "New text", waiting: "Still waiting" };
 
 /** The email of the desk user a lead is assigned to, if the app knows it (their invite email). */
 async function assigneeEmail(ctx: Ctx, userId: string | null | undefined): Promise<string | null> {
@@ -35,7 +35,7 @@ async function assigneeEmail(ctx: Ctx, userId: string | null | undefined): Promi
 export async function alertStaff(ctx: Ctx, kind: StaffAlertKind, a: { who: string; detail?: string | null; path: string; refId: string; assignedTo?: string | null }): Promise<number> {
   try {
     const cfg = staffAlerts(ctx.gym.settings);
-    if (!cfg[kind]) return 0;
+    if (kind === "waiting" ? cfg.waiting_minutes == null : !cfg[kind]) return 0;
     const mine = await assigneeEmail(ctx, a.assignedTo);
     if (!cfg.email && !cfg.phone && !mine) return 0;
     const now = ctx.now();

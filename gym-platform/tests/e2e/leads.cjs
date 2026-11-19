@@ -129,7 +129,9 @@ const post = async (path, form) => { const r = await fetch(B + path, { method: '
   out.alertsKept = [await owner.inputValue('#staff-alerts input[name=alert_email]'), await owner.inputValue('#staff-alerts input[name=alert_phone]'), await owner.isChecked('#staff-alerts input[name=reply]')];
   await owner.check('#staff-alerts input[name=reply]');
   await owner.fill('#staff-alerts input[name=alert_phone]', '(555) 555-0199');
+  await owner.selectOption('#staff-alerts select[name=waiting_minutes]', '15');
   out.alertsSaved = await act(owner, '#staff-alerts button');
+  out.waitingSaved = await owner.inputValue('#staff-alerts select[name=waiting_minutes]');
   out.alertsPhoneShown = await owner.locator('#staff-alerts input[name=alert_phone]').inputValue();
   out.alertsSendOffNote = await owner.locator('#staff-alerts >> text=alerts are recorded but not sent').count();
   // Email unsubscribe link (demo mode signs with the dev fallback secret).

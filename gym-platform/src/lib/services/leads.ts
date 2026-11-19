@@ -11,7 +11,9 @@ import { staffName } from "@/lib/domain/staff-name";
 import { addLeadActivity, isOpenLead, moveLead, recordLeadContact, stopLeadAutomations } from "./comms";
 import { mustGet, type Ctx } from "./context";
 import { bookClass } from "./bookings";
-import { alertAssignee } from "./staff-alerts";
+import { alertAssignee, alertStaff } from "./staff-alerts";
+import { isQuietHours } from "@/lib/domain/contact-rules";
+import { quietHours, staffAlerts } from "@/lib/domain/settings";
 
 export const STAGE_LABEL: Record<LeadStage, string> = { new: "New", contacted: "Contacted", trial_booked: "Trial booked", trial_done: "Trial done", joined: "Joined", lost: "Lost" };
 export const LOST_REASONS = ["Price", "Schedule doesn't work", "Too far away", "Chose another gym", "Not ready yet", "No response", "Wrong number / spam", "Other"] as const;
@@ -399,4 +401,35 @@ export async function leadReport(ctx: Ctx, days = 30): Promise<LeadReport> {
       open: recentCalls.filter((c) => c.followup_status === "open" || c.followup_status === "attempted").length,
     },
   };
+}
+
+const WAITING_LABEL: Partial<Record<FollowUpReason, string>> = { replied: "texted back", missed_call: "called", new: "is a new lead" };
+
+/**
+ * Speed to lead: when someone who texted back, called, or just came in still
+ * hasn't been contacted after the gym's reminder time, alert the desk (and
+ * the person it's assigned to) once more. Once per wait, noted in the lead's
+ * history. Not during quiet hours: overnight ones are reminded when they end.
+ * Only waits from the last 24 hours. Run from the scheduled job.
+ */
+export async function remindWaitingLeads(ctx: Ctx): Promise<number> {
+  const minutes = staffAlerts(ctx.gym.settings).waiting_minutes;
+  if (minutes == null) return 0;
+  const now = ctx.now();
+  if (isQuietHours(now, ctx.gym.timezone, quietHours(ctx.gym.settings))) return 0;
+  const due = new Date(now.getTime() - minutes * 60_000).toISOString();
+  const oldest = new Date(now.getTime() - 24 * 3_600_000).toISOString();
+  let sent = 0;
+  for (const item of await followUpQueue(ctx)) {
+    const what = WAITING_LABEL[item.reason];
+    if (!what || item.since > due || item.since < oldest) continue;
+    const acts = await ctx.store.list("lead_activities", { where: { lead_id: item.lead.id, kind: "follow_up", outcome: "waiting_reminder" } });
+    if (acts.some((a) => a.created_at >= item.since)) continue;
+    const mins = Math.round((now.getTime() - new Date(item.since).getTime()) / 60_000);
+    const waited = mins < 120 ? `${mins} min` : `${Math.round(mins / 60)} h`;
+    await alertStaff(ctx, "waiting", { who: leadDisplayName(item.lead), detail: `${what} ${waited} ago, nobody has been in touch yet`, path: `/app/leads/${item.lead.id}`, refId: item.lead.id, assignedTo: item.lead.assigned_user_id });
+    await addLeadActivity(ctx, item.lead.id, "follow_up", { outcome: "waiting_reminder", body: `Reminder sent: ${what} ${waited} ago with no contact yet.` });
+    sent++;
+  }
+  return sent;
 }

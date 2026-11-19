@@ -170,10 +170,11 @@ export async function staffAlertsAction(_prev: FormState, f: FormData): Promise<
     const phoneRaw = s(f, "alert_phone");
     const phone = phoneRaw ? normalizePhone(phoneRaw) : null;
     if (phoneRaw && !phone) throw new AppError("Enter the alert phone in full, e.g. (555) 123-4567.", 400, "BAD_PHONE");
-    const staff_alerts = { email, phone, new_lead: f.get("new_lead") === "on", missed_call: f.get("missed_call") === "on", reply: f.get("reply") === "on" };
+    const wait = s(f, "waiting_minutes");
+    const staff_alerts = { email, phone, new_lead: f.get("new_lead") === "on", missed_call: f.get("missed_call") === "on", reply: f.get("reply") === "on", waiting_minutes: wait === "off" ? null : Number(wait || 30) };
     const next = settingsSchema.parse({ ...ctx.gym.settings, staff_alerts });
     await ctx.store.update("gyms", ctx.gym.id, { settings: next });
-    await audit(ctx, "staff_alerts.settings", "gyms", ctx.gym.id, { email: !!email, phone: !!phone, new_lead: staff_alerts.new_lead, missed_call: staff_alerts.missed_call, reply: staff_alerts.reply });
+    await audit(ctx, "staff_alerts.settings", "gyms", ctx.gym.id, { email: !!email, phone: !!phone, new_lead: staff_alerts.new_lead, missed_call: staff_alerts.missed_call, reply: staff_alerts.reply, waiting_minutes: staff_alerts.waiting_minutes });
     return email || phone ? "Staff alerts saved." : "Staff alerts saved. Add an email or phone to receive them.";
   });
 }

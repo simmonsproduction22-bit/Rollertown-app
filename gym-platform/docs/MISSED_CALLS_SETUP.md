@@ -169,6 +169,13 @@ which events alert: new lead, missed call, someone texts the gym.
   STOP/START and coaches' own inboxes don't alert.
 - No alert texts during quiet hours. They are skipped, not queued; the email
   still goes, and the To do list has it in the morning.
+- **Still waiting:** if someone who texted back, called, or came in as a new
+  lead still has no contact logged after the reminder time (30 minutes by
+  default; 15 minutes to 2 hours, or off), the desk and the assignee get one
+  "Still waiting" alert, noted in the lead's history. Sent by the scheduled
+  job (`/api/cron`, every 15 minutes), so it can be up to 15 minutes late.
+  Not during quiet hours: overnight leads are reminded when they end. Only
+  waits from the last 24 hours.
 
 ## 5. Automations (manager)
 

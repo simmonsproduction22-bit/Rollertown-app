@@ -12,6 +12,7 @@ vi.mock("@/lib/env", async (orig) => {
 import { DEFAULT_STAFF_ALERTS } from "@/lib/domain/settings";
 import { logMissedCall, recordCall } from "@/lib/services/calls";
 import { createLead, receiveSms } from "@/lib/services/comms";
+import { logLeadContact, remindWaitingLeads } from "@/lib/services/leads";
 import type { Ctx } from "@/lib/services/context";
 import { makeCtx, NOW } from "./helpers";
 
@@ -116,3 +117,45 @@ describe("staff alerts", () => {
     expect(sent.email).toEqual([expect.objectContaining({ to: DEMO_USERS.manager.email, subject: expect.stringContaining("Lead assigned to you: Han"), text: expect.stringContaining(`${DEMO_USERS.front_desk.name} gave you a lead`) })]);
   });
 });
+
+describe("still-waiting reminders", () => {
+  const at = (ctx: Ctx, minutes: number): Ctx => ({ ...ctx, now: () => new Date(NOW.getTime() + minutes * 60_000) });
+  const reminders = (name: string) => toDesk().sms.filter((m) => m.body.includes("Still waiting") && m.body.includes(name));
+
+  it("reminds the desk once when a new lead goes untouched past the reminder time", async () => {
+    const ctx = await gymCtx({ waiting_minutes: 30 });
+    const lead = await createLead(ctx, { firstName: "Wren", lastName: "Hale", phone: "(555) 300-8001", source: "web_form" });
+    await remindWaitingLeads(at(ctx, 20));
+    expect(reminders("Wren Hale")).toHaveLength(0);
+    await remindWaitingLeads(at(ctx, 35));
+    expect(reminders("Wren Hale")).toHaveLength(1);
+    expect(reminders("Wren Hale")[0].body).toContain("is a new lead 35 min ago, nobody has been in touch yet");
+    // Noted on the lead, and only once.
+    await remindWaitingLeads(at(ctx, 50));
+    expect(reminders("Wren Hale")).toHaveLength(1);
+    expect((await ctx.store.list("lead_activities", { where: { lead_id: lead.id, outcome: "waiting_reminder" } }))).toHaveLength(1);
+  });
+
+  it("no reminder once someone has been in touch, when switched off, or during quiet hours", async () => {
+    const ctx = await gymCtx({ waiting_minutes: 30 });
+    const lead = await createLead(ctx, { firstName: "Ash", lastName: "Moss", phone: "(555) 300-8002", source: "web_form" });
+    const desk: Ctx = { ...at(ctx, 10), actor: { userId: "d0000000-0000-4000-8000-0000000000a3", label: "Jordan Lee", role: "front_desk" } };
+    await logLeadContact(desk, { leadId: lead.id, kind: "call", outcome: "reached", body: "Talked" });
+    await remindWaitingLeads(at(ctx, 40));
+    expect(reminders("Ash Moss")).toHaveLength(0);
+
+    const off = await gymCtx({ waiting_minutes: null });
+    await createLead(off, { firstName: "Bo", lastName: "Lind", phone: "(555) 300-8003", source: "web_form" });
+    expect(await remindWaitingLeads(at(off, 60))).toBe(0);
+
+    // 10:30pm in New York: quiet hours.
+    const night = await gymCtx({ waiting_minutes: 15 }, new Date("2026-11-11T03:30:00Z"));
+    await createLead(night, { firstName: "Kit", lastName: "Noor", phone: "(555) 300-8004", source: "web_form" });
+    const later = (m: number): Ctx => ({ ...night, now: () => new Date(Date.parse("2026-11-11T03:30:00Z") + m * 60_000) });
+    expect(await remindWaitingLeads(later(30))).toBe(0);
+    // 8:30am (EST): quiet hours over, still waiting, reminded.
+    await remindWaitingLeads(later(10 * 60));
+    expect(reminders("Kit Noor")).toHaveLength(1);
+  });
+});
+

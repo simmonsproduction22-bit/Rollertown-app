@@ -42,6 +42,8 @@ export interface StaffAlertSettings {
   new_lead: boolean;
   missed_call: boolean;
   reply: boolean;
+  /** Remind once when someone waiting (replied, called, new) hasn't been contacted after this many minutes. null: off. */
+  waiting_minutes?: number | null;
 }
 export interface MissedCallSettings {
   /** Text the caller back automatically after a missed call. */

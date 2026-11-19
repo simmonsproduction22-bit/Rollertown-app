@@ -9,7 +9,7 @@ import { addStarterAutomationsAction, callbackAction, deleteAutomationAction, le
 import type { CallEvent, Lead, LeadStage } from "@/lib/data/types";
 import { isWiredTrigger, TRIGGERS, type Trigger } from "@/lib/services/automations";
 import { formatPhone, leadDisplayName } from "@/lib/domain/contact-rules";
-import { filledReplies, leadReplies, missedCallSettings, quietHours, staffAlerts } from "@/lib/domain/settings";
+import { filledReplies, leadReplies, missedCallSettings, quietHours, staffAlerts, WAITING_MINUTES } from "@/lib/domain/settings";
 import { QuickReplies } from "@/components/quick-replies";
 import { KeepInputForm } from "@/components/keep-input-form";
 import { env } from "@/lib/env";
@@ -389,6 +389,13 @@ function StaffAlertsForm({ ctx }: { ctx: Ctx }) {
         <label className="flex items-center gap-2"><input type="checkbox" name="missed_call" defaultChecked={a.missed_call} /> Missed call</label>
         <label className="flex items-center gap-2"><input type="checkbox" name="reply" defaultChecked={a.reply} /> Someone texts the gym</label>
       </fieldset>
+      <label className="block"><span className="label">Still nobody&apos;s been in touch? Remind again after</span>
+        <select name="waiting_minutes" defaultValue={a.waiting_minutes == null ? "off" : String(a.waiting_minutes)} className="input sm:w-56">
+          {WAITING_MINUTES.map((m) => <option key={m} value={m}>{m < 60 ? `${m} minutes` : `${m / 60} hour${m > 60 ? "s" : ""}`}</option>)}
+          <option value="off">Don&apos;t remind</option>
+        </select>
+        <span className="mt-1 block text-xs text-muted">Once per lead, for a reply, a missed call or a new lead nobody has logged contact with. Not during quiet hours; overnight ones are reminded when they end.</span>
+      </label>
       {!env.outreachSendEnabled && <p className="text-xs text-warn">Sending is off on this server (OUTREACH_SEND_ENABLED), so alerts are recorded but not sent.</p>}
       <button className="min-h-11 rounded-lg bg-brand px-4 font-semibold text-brand-fg">Save alerts</button>
     </KeepInputForm>
