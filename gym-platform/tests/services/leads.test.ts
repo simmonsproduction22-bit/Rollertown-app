@@ -123,6 +123,16 @@ describe("replies and follow-up", () => {
     const c = await createLead(at(ctx, 2), { firstName: "Dee", phone: "+15552010003", source: "web_form" });
     expect(c.id).not.toBe(a.id);
   });
+
+  it("a parent signing up two kids with the same phone and email gets two leads", async () => {
+    const ctx = await makeCtx();
+    const milo = await createLead(ctx, { firstName: "Milo", phone: "555-201-0009", email: "parent@example.com", source: "web_form", interest: "Kids BJJ" }, { trigger: null });
+    const ava = await createLead(at(ctx, 1), { firstName: "Ava", phone: "(555) 201-0009", email: "parent@example.com", source: "web_form", interest: "Kids BJJ" }, { trigger: null });
+    expect(ava.id).not.toBe(milo.id);
+    // An unnamed caller on that number still joins the newest lead rather than making a third.
+    const again = await createLead(at(ctx, 2), { firstName: "Unknown", phone: "+15552010009", source: "missed_call" }, { trigger: null });
+    expect(again.id).toBe(ava.id);
+  });
 });
 
 describe("automations", () => {

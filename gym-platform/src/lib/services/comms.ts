@@ -36,12 +36,18 @@ export async function addLeadActivity(ctx: Ctx, leadId: string, kind: LeadActivi
   await ctx.store.insert("lead_activities", { gym_id: ctx.gym.id, lead_id: leadId, kind, outcome: a.outcome ?? null, body: a.body?.slice(0, 2000) ?? null, created_by: ctx.actor.userId, created_by_label: ctx.actor.label, created_at: ctx.now().toISOString() });
 }
 
-/** An open lead (not joined or lost) with this phone or email, newest first. */
-export async function findOpenLead(ctx: Ctx, who: { phone?: string | null; email?: string | null }): Promise<Lead | null> {
+/**
+ * An open lead (not joined or lost) with this phone or email, newest first.
+ * Families share a phone and email (a parent signing up two kids), so when
+ * both first names are known and differ it's a different person.
+ */
+export async function findOpenLead(ctx: Ctx, who: { phone?: string | null; email?: string | null; firstName?: string | null }): Promise<Lead | null> {
   const email = who.email?.trim().toLowerCase() || null;
   if (!who.phone && !email) return null;
+  const first = who.firstName?.trim().toLowerCase();
+  const otherPerson = (l: Lead) => !!first && first !== "unknown" && l.first_name !== "Unknown" && l.first_name.trim().toLowerCase() !== first;
   const leads = (await ctx.store.list("leads", { where: { gym_id: ctx.gym.id }, order: { column: "created_at", ascending: false } })).filter(isOpenLead);
-  return leads.find((l) => (who.phone && samePhone(l.phone, who.phone)) || (email && l.email?.toLowerCase() === email)) ?? null;
+  return leads.find((l) => ((who.phone && samePhone(l.phone, who.phone)) || (email && l.email?.toLowerCase() === email)) && !otherPerson(l)) ?? null;
 }
 
 /**
@@ -52,7 +58,7 @@ export async function findOpenLead(ctx: Ctx, who: { phone?: string | null; email
 export async function createLead(ctx: Ctx, input: z.input<typeof leadSchema>, opts: { trigger?: string | null; optedOut?: boolean } = {}): Promise<Lead & { merged?: boolean }> {
   const a = leadSchema.parse(input);
   const now = ctx.now().toISOString();
-  const existing = await findOpenLead(ctx, { phone: a.phone || null, email: a.email || null });
+  const existing = await findOpenLead(ctx, { phone: a.phone || null, email: a.email || null, firstName: a.firstName });
   if (existing) {
     const known = existing.first_name === "Unknown";
     const patch: Partial<Lead> = { next_follow_up_at: now };

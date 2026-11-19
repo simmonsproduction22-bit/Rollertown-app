@@ -125,12 +125,16 @@ export async function markTrialAttended(ctx: Ctx, memberId: string): Promise<Lea
  * A member bought a membership: any open lead for them (linked, or same email
  * or phone) is joined, which ends their sequences. Never blocks the sale.
  */
-export async function markLeadJoined(ctx: Ctx, member: { id: string; email: string | null; phone: string | null }): Promise<number> {
+export async function markLeadJoined(ctx: Ctx, member: { id: string; first_name: string; email: string | null; phone: string | null }): Promise<number> {
   try {
     const phone = normalizePhone(member.phone);
     const email = member.email?.toLowerCase() ?? null;
-    const leads = (await ctx.store.list("leads", { where: { gym_id: ctx.gym.id } })).filter(isOpenLead)
-      .filter((l) => l.member_id === member.id || (email && l.email?.toLowerCase() === email) || (phone && l.phone === phone));
+    const first = member.first_name.trim().toLowerCase();
+    // Families share phones (a parent's number on a child's lead), so a phone match also needs
+    // the same first name, or a caller whose name we never got.
+    const samePerson = (l: Lead) => l.member_id === member.id || (!!email && l.email?.toLowerCase() === email)
+      || (!!phone && l.phone === phone && (l.first_name.trim().toLowerCase() === first || l.first_name === "Unknown"));
+    const leads = (await ctx.store.list("leads", { where: { gym_id: ctx.gym.id } })).filter(isOpenLead).filter(samePerson);
     for (const l of leads) {
       if (!l.member_id) await ctx.store.update("leads", l.id, { member_id: member.id });
       await moveLead(ctx, { leadId: l.id, stage: "joined" });

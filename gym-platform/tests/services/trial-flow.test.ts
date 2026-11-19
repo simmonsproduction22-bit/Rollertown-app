@@ -58,4 +58,14 @@ describe("trial flow", () => {
     expect(after).toMatchObject({ stage: "joined", member_id: m.id });
     expect(await runs(ctx, lead.id)).toEqual(["lead_created:stopped"]);
   });
+
+  it("a parent buying a membership doesn't close their child's lead on the same phone", async () => {
+    const ctx = await makeCtx();
+    const kid = await createLead(ctx, { firstName: "Milo", phone: "(555) 610-0002", source: "web_form", interest: "Kids BJJ" }, { trigger: null });
+    const parent = await ctx.store.insert("members", { gym_id: ctx.gym.id, first_name: "Dana", last_name: "Ruiz", email: "dana.r@example.com", phone: "+15556100002", status: "lead", created_at: NOW.toISOString() });
+    const product = (await ctx.store.list("products", { where: { gym_id: ctx.gym.id, kind: "membership" } }))[0];
+    const txn = (await ctx.store.list("transactions", { where: { gym_id: ctx.gym.id } })).find((t) => !t.membership_id)!;
+    await grantProduct(ctx, { member: parent, product, txn, recurringCents: product.price_cents, quantity: 1, discountBps: 0 });
+    expect((await ctx.store.get("leads", kid.id))!.stage).toBe("new");
+  });
 });
