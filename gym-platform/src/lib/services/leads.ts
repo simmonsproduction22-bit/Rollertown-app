@@ -121,6 +121,27 @@ export async function markTrialAttended(ctx: Ctx, memberId: string): Promise<Lea
   return lead ? moveLead(ctx, { leadId: lead.id, stage: "trial_done" }) : null;
 }
 
+/**
+ * A member bought a membership: any open lead for them (linked, or same email
+ * or phone) is joined, which ends their sequences. Never blocks the sale.
+ */
+export async function markLeadJoined(ctx: Ctx, member: { id: string; email: string | null; phone: string | null }): Promise<number> {
+  try {
+    const phone = normalizePhone(member.phone);
+    const email = member.email?.toLowerCase() ?? null;
+    const leads = (await ctx.store.list("leads", { where: { gym_id: ctx.gym.id } })).filter(isOpenLead)
+      .filter((l) => l.member_id === member.id || (email && l.email?.toLowerCase() === email) || (phone && l.phone === phone));
+    for (const l of leads) {
+      if (!l.member_id) await ctx.store.update("leads", l.id, { member_id: member.id });
+      await moveLead(ctx, { leadId: l.id, stage: "joined" });
+    }
+    return leads.length;
+  } catch (e) {
+    console.error("lead join update failed", e instanceof Error ? e.message : e);
+    return 0;
+  }
+}
+
 export async function changeStage(ctx: Ctx, input: { leadId: string; stage: LeadStage; lostReason?: string }): Promise<Lead> {
   if (input.stage === "lost" && !input.lostReason?.trim()) throw new AppError("Pick why this lead was lost.", 400, "LOST_REASON");
   return moveLead(ctx, input);

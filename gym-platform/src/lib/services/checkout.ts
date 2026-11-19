@@ -4,6 +4,7 @@ import { computeSplits } from "@/lib/domain/splits";
 import type { Coach, Entitlement, Member, Membership, Product, Transaction } from "@/lib/data/types";
 import { AppError } from "@/lib/result";
 import { audit, mustGet, type Ctx } from "./context";
+import { markLeadJoined } from "./leads";
 import { emitWebhook } from "./webhooks";
 
 export const checkoutSchema = z.object({
@@ -82,6 +83,7 @@ export async function grantProduct(ctx: Ctx, a: { member: Member; product: Produ
     });
     await ctx.store.update("transactions", a.txn.id, { membership_id: membership.id });
     if (a.member.status !== "active") await ctx.store.update("members", a.member.id, { status: "active" });
+    await markLeadJoined(ctx, a.member);
     return { entitlement: null, membership };
   }
   const credits = (p.lesson_credits ?? p.class_credits ?? 0) * a.quantity;

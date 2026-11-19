@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { bookClass } from "@/lib/services/bookings";
 import { checkIn } from "@/lib/services/checkin";
+import { grantProduct } from "@/lib/services/checkout";
 import { createLead, moveLead } from "@/lib/services/comms";
 import { markTrialAttended } from "@/lib/services/leads";
 import type { Ctx } from "@/lib/services/context";
@@ -43,5 +44,18 @@ describe("trial flow", () => {
     expect(await runs(ctx, lead.id)).toContain("trial_attended:running");
     // A second visit isn't a trial any more.
     expect(await markTrialAttended(atClass, m.id)).toBeNull();
+  });
+
+  it("buying a membership marks their lead joined and ends the sequence", async () => {
+    const ctx = await makeCtx();
+    const lead = await createLead(ctx, { firstName: "Joy", email: "joy@example.com", phone: "(555) 610-0001", source: "web_form" });
+    // They walk in and are set up as a member by email, without anyone linking the lead.
+    const m = await ctx.store.insert("members", { gym_id: ctx.gym.id, first_name: "Joy", last_name: "Park", email: "Joy@Example.com", status: "lead", created_at: NOW.toISOString() });
+    const product = (await ctx.store.list("products", { where: { gym_id: ctx.gym.id, kind: "membership" } }))[0];
+    const txn = (await ctx.store.list("transactions", { where: { gym_id: ctx.gym.id } })).find((t) => !t.membership_id)!;
+    await grantProduct(ctx, { member: m, product, txn, recurringCents: product.price_cents, quantity: 1, discountBps: 0 });
+    const after = (await ctx.store.get("leads", lead.id))!;
+    expect(after).toMatchObject({ stage: "joined", member_id: m.id });
+    expect(await runs(ctx, lead.id)).toEqual(["lead_created:stopped"]);
   });
 });
