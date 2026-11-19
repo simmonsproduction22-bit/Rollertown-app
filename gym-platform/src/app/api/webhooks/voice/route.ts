@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { publicCtx } from "@/lib/ctx";
+import { webhookGymCtx } from "@/lib/ctx";
 import { verifyTwilioRequest } from "@/lib/integrations/twilio/webhook";
 import { onIncomingCall } from "@/lib/integrations/twilio/voice";
 
@@ -7,6 +7,7 @@ import { onIncomingCall } from "@/lib/integrations/twilio/voice";
 export async function POST(req: NextRequest) {
   const check = await verifyTwilioRequest(req);
   if (!check.ok) return new NextResponse(check.reason, { status: check.status });
-  const ctx = await publicCtx(req.nextUrl.searchParams.get("gym") ?? "demo-mma");
+  const ctx = await webhookGymCtx(req.nextUrl.searchParams.get("gym"));
+  if (!ctx) return new NextResponse("Unknown gym: check ?gym= in the Twilio webhook URL", { status: 404 });
   return new NextResponse(await onIncomingCall(ctx, check.params), { headers: { "Content-Type": "text/xml" } });
 }

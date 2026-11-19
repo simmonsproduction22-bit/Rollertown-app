@@ -184,4 +184,15 @@ describe("call-backs", () => {
     expect(acts.map((a) => a.kind)).toContain("reply");
     expect(acts.map((a) => a.kind)).not.toContain("opt_in");
   });
+
+  it("a retried text is stored once, and a picture shows as a note instead of a blank bubble", async () => {
+    const ctx = await gymCtx();
+    const t1 = await receiveSms(ctx, "+15553330060", "Hi there", { messageSid: "SMdup1" });
+    const t2 = await receiveSms(ctx, "+15553330060", "Hi there", { messageSid: "SMdup1" });
+    expect(t2.id).toBe(t1.id);
+    expect(await ctx.store.count("messages", { where: { thread_id: t1.id, direction: "inbound" } })).toBe(1);
+    await receiveSms(ctx, "+15553330060", "", { messageSid: "SMpic1", media: 1 });
+    const last = (await msgsIn(ctx, t1.id)).find((m) => m.provider_id === "SMpic1")!;
+    expect(last.body).toMatch(/Sent a picture or file/);
+  });
 });

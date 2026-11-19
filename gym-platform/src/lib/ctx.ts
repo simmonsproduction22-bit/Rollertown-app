@@ -66,6 +66,19 @@ export async function runMemberAction(back: string, fn: (ctx: Ctx, s: Session) =
 }
 
 /**
+ * For phone webhooks: the gym named by ?gym=<slug>, or null when it's missing
+ * or unknown (outside demo mode), so the route can refuse instead of
+ * redirecting or landing on another gym.
+ */
+export async function webhookGymCtx(slug: string | null): Promise<Ctx | null> {
+  if (!slug) return isDemoMode() ? publicCtx(DEMO_GYM_ID) : null;
+  const st = await serviceStore();
+  const gym = await st.first("gyms", { where: { slug } });
+  if (!gym) return isDemoMode() ? publicCtx(DEMO_GYM_ID, st) : null;
+  return publicCtx(gym.id, st);
+}
+
+/**
  * Same ctx on the service store, for a write the user's RLS role can't make
  * but the app has already checked (e.g. a coach's "Lesson done" writes the
  * payout ledger, which only managers may write directly). Call it only after

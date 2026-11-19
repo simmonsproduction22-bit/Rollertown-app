@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { publicCtx } from "@/lib/ctx";
+import { webhookGymCtx } from "@/lib/ctx";
 import { verifyTwilioRequest } from "@/lib/integrations/twilio/webhook";
 import { log } from "@/lib/log";
 import { AppError } from "@/lib/result";
@@ -9,9 +9,11 @@ import { receiveSms } from "@/lib/services/comms";
 export async function POST(req: NextRequest) {
   const check = await verifyTwilioRequest(req);
   if (!check.ok) return new NextResponse(check.reason, { status: check.status });
-  const ctx = await publicCtx(req.nextUrl.searchParams.get("gym") ?? "demo-mma");
+  const ctx = await webhookGymCtx(req.nextUrl.searchParams.get("gym"));
+  if (!ctx) return new NextResponse("Unknown gym: check ?gym= in the Twilio webhook URL", { status: 404 });
   try {
-    await receiveSms(ctx, check.params.From ?? "", check.params.Body ?? "");
+    const p = check.params;
+    await receiveSms(ctx, p.From ?? "", p.Body ?? "", { messageSid: p.MessageSid || null, media: Number(p.NumMedia || 0) });
   } catch (e) {
     // A message we can't use (e.g. from a short code): accept it so it isn't resent. Anything else is a real error.
     if (!(e instanceof AppError)) throw e;

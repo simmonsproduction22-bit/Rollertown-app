@@ -241,9 +241,17 @@ export async function recordLeadContact(ctx: Ctx, leadId: string, kind: "call" |
  * number. A lead who replies is a conversation now: their automated sequence
  * stops and they go to the top of the follow-up list.
  */
-export async function receiveSms(ctx: Ctx, fromRaw: string, body: string) {
+export async function receiveSms(ctx: Ctx, fromRaw: string, rawBody: string, meta: { messageSid?: string | null; media?: number } = {}) {
   const from = normalizePhone(fromRaw);
   if (!from) throw new AppError("Unrecognised sender number.", 400, "BAD_FROM");
+  // Twilio retries a webhook it didn't get a reply to: the same message is stored once.
+  if (meta.messageSid) {
+    const dup = await ctx.store.first("messages", { where: { gym_id: ctx.gym.id, provider_id: meta.messageSid } });
+    if (dup) return mustGet(ctx, "message_threads", dup.thread_id);
+  }
+  // Pictures and files aren't downloaded (they need Twilio credentials to fetch); say one came.
+  const media = meta.media ?? 0;
+  const body = [rawBody.trim(), media ? `[Sent ${media === 1 ? "a picture or file" : `${media} pictures or files`}: view it in Twilio]` : ""].filter(Boolean).join("\n") || "(empty message)";
   const stop = isStopKeyword(body);
   const [members, leads, allThreads] = await Promise.all([
     ctx.store.list("members", { where: { gym_id: ctx.gym.id } }),
@@ -282,7 +290,7 @@ export async function receiveSms(ctx: Ctx, fromRaw: string, body: string) {
     await addLeadActivity(ctx, thread.lead_id, "reply", { body: body.slice(0, 500), outcome: n ? "sequence stopped" : null });
   }
 
-  await ctx.store.insert("messages", { gym_id: ctx.gym.id, thread_id: thread.id, direction: "inbound", channel: "sms", body: body.slice(0, 1600), status: "received", created_at: ctx.now().toISOString() });
+  await ctx.store.insert("messages", { gym_id: ctx.gym.id, thread_id: thread.id, direction: "inbound", channel: "sms", body: body.slice(0, 1600), status: "received", provider_id: meta.messageSid ?? null, created_at: ctx.now().toISOString() });
   await ctx.store.update("message_threads", thread.id, { last_message_at: ctx.now().toISOString(), unread_count: thread.unread_count + 1 });
   // Coaches' own inboxes and STOP/START don't page the gym's staff.
   if (!thread.coach_id && !stop && !start) await alertStaff(ctx, "reply", { who: thread.contact_name ?? formatPhone(from), detail: body.trim().slice(0, 120), path: thread.lead_id ? `/app/leads/${thread.lead_id}` : `/app/messages?thread=${thread.id}`, refId: thread.id });
