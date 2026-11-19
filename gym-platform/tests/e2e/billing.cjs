@@ -106,6 +106,17 @@ const act = async (p, sel) => {
   await owner.goto(issueUrl);
   await owner.screenshot({ path: 'docs/screenshots/billing-issue-payments.png', fullPage: true });
 
+  // The member's profile shows what they owe, for whoever has them at the desk.
+  await desk.goto(B + '/app/payments?tab=failed');
+  await desk.locator('tbody a:has-text("Contact")').first().click();
+  await desk.waitForLoadState('networkidle');
+  await desk.click('a:has-text("Member profile")');
+  await desk.waitForLoadState('networkidle');
+  out.profileOwes = (await desk.locator('[data-member-owes] b').textContent()) ?? 'missing';
+  const coachProfile = await as('coach');
+  await coachProfile.goto(desk.url());
+  out.coachSeesOwed = await coachProfile.locator('[data-member-owes]').count();
+
   console.log(JSON.stringify(out, null, 2));
   await b.close();
 })().catch((e) => { console.error(e); process.exit(1); });

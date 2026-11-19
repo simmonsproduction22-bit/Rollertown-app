@@ -7,6 +7,7 @@ import { ago, dateFmt, dayTimeFmt, fullName, money } from "@/lib/format";
 import { cancelMembershipAction, freezeAction, refundAction, reviewAction, saveMemberAction, sellAction, sendMessageAction, retryPaymentAction } from "@/app/actions/staff";
 import { can } from "@/lib/auth/roles";
 import { isMinor } from "@/lib/services/waivers";
+import { KIND_LABEL } from "@/lib/domain/billing-issues";
 
 export default async function MemberPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: SP }) {
   const { id } = await params;
@@ -24,6 +25,8 @@ export default async function MemberPage({ params, searchParams }: { params: Pro
   const types = await ctx.store.list("class_types", { where: { gym_id: ctx.gym.id } });
   const sellable = p.products.filter((x) => x.is_active && x.kind !== "testing_fee" && x.kind !== "mat_rent");
   const minor = isMinor(m, new Date());
+  // Money they owe (desk and managers): so whoever has them in front of them can collect.
+  const owed = can(s.role, "billing.view") ? await ctx.store.list("billing_issues", { where: { gym_id: ctx.gym.id, member_id: m.id, status: "open" } }) : [];
 
   return (
     <>
@@ -37,8 +40,17 @@ export default async function MemberPage({ params, searchParams }: { params: Pro
         <Stat label="Waiver" value={p.waivers.ok ? "Signed" : p.waivers.needsResign ? "Re-sign" : "Missing"} tone={p.waivers.ok ? "ok" : "bad"} />
       </div>
 
+      {owed.length > 0 && (
+        <div className="mt-4 rounded-xl border border-bad/40 bg-bad/10 p-4 text-sm" data-member-owes>
+          <b>Owes {money(owed.reduce((a, i) => a + i.amount_cents, 0))}</b>
+          <ul className="mt-1 space-y-1">
+            {owed.map((i) => <li key={i.id}><Link href={`/app/payments/issues/${i.id}`} className="underline">{KIND_LABEL[i.kind]}: {money(i.amount_cents)}{i.membership_name ? ` (${i.membership_name})` : ""}</Link> <span className="text-xs text-muted">record a payment there</span></li>)}
+          </ul>
+        </div>
+      )}
+
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
+        <div className="space-y-6 lg:col-span-2 min-w-0">
           <Card title="Memberships & packages">
             <ul className="space-y-4">
               {p.memberships.map((ms) => (
