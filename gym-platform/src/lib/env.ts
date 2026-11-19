@@ -40,6 +40,18 @@ export function isDemoMode(): boolean {
 }
 
 /**
+ * Key for signed links (email unsubscribe, member QR codes). Demo mode falls
+ * back to a fixed value so it runs with blank keys; anywhere else a missing
+ * WEBHOOK_SIGNING_SECRET is an error, since links signed with a value that's
+ * in the source code could be forged.
+ */
+export function signingSecret(purpose: string): string {
+  if (env.webhookSigningSecret) return env.webhookSigningSecret;
+  if (isDemoMode()) return `dev-only-${purpose}-secret`;
+  throw new Error("WEBHOOK_SIGNING_SECRET is not set on the server, so signed links are turned off.");
+}
+
+/**
  * Stripe is used only with TEST MODE keys (sk_test_ / rk_test_). A live key is
  * refused outright (not silently stubbed, which would fake real charges).
  * Going live is a deliberate code change: see docs/STRIPE_RUNBOOK.md.

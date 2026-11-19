@@ -4,13 +4,12 @@
  * in mail filters don't unsubscribe people by visiting it).
  */
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { env } from "@/lib/env";
+import { env, signingSecret } from "@/lib/env";
 import { AppError } from "@/lib/result";
 import { addLeadActivity, stopLeadAutomations } from "./comms";
 import { mustGet, type Ctx } from "./context";
 
-// Set WEBHOOK_SIGNING_SECRET in production; the fallback only keeps demo mode working.
-const secret = () => env.webhookSigningSecret || "dev-only-unsubscribe-secret";
+const secret = () => signingSecret("unsubscribe");
 const sign = (leadId: string) => createHmac("sha256", secret()).update(`unsub.${leadId}`).digest("base64url").slice(0, 22);
 
 export const unsubscribeToken = (leadId: string) => `${leadId}.${sign(leadId)}`;

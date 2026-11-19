@@ -1,14 +1,14 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import type { CheckIn, ClassSession, Member } from "@/lib/data/types";
-import { env } from "@/lib/env";
+import { signingSecret } from "@/lib/env";
 import { AppError } from "@/lib/result";
 import { mustGet, type Ctx } from "./context";
 import { findClassEntitlement } from "./bookings";
 import { waiverStatus } from "./waivers";
 import { emitWebhook } from "./webhooks";
 
-const secret = () => env.webhookSigningSecret || "dev-only-qr-secret";
+const secret = () => signingSecret("qr");
 
 /** Member QR codes carry a signed, day-scoped token: "<memberId>.<yyyymmdd>.<sig>". */
 export function qrToken(memberId: string, day = new Date()): string {

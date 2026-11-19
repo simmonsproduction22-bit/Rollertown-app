@@ -31,7 +31,8 @@ export default async function MemberHome({ searchParams }: { searchParams: SP })
   ]);
   const privates = privParts.length ? (await ctx.store.list("private_bookings", { where: { id: { in: privParts.map((p) => p.booking_id) }, status: "confirmed" } })).filter((p) => p.starts_at >= nowIso) : [];
   const upcoming = bookings.map((b) => ({ b, x: sessions.find((y) => y.id === b.session_id) })).filter((r) => r.x).sort((a, b) => (a.x!.starts_at < b.x!.starts_at ? -1 : 1));
-  const qr = await QRCode.toString(qrToken(active.id), { type: "svg", margin: 1, width: 220 });
+  // No signing key on the server: show a note instead of breaking the page.
+  const qr = await (async () => { try { return await QRCode.toString(qrToken(active.id), { type: "svg", margin: 1, width: 220 }); } catch { return null; } })();
   const minor = isMinor(active, new Date());
   const tpl = waivers.missing[0];
 
@@ -56,7 +57,7 @@ export default async function MemberHome({ searchParams }: { searchParams: SP })
       )}
 
       <Card title="Check-in code">
-        <div className="mx-auto w-56 rounded-xl bg-white p-2" role="img" aria-label="Your check-in QR code" dangerouslySetInnerHTML={{ __html: qr }} />
+        {qr ? <div className="mx-auto w-56 rounded-xl bg-white p-2" role="img" aria-label="Your check-in QR code" dangerouslySetInnerHTML={{ __html: qr }} /> : <p className="text-center text-sm text-muted">QR check-in isn&apos;t set up yet. Check in at the desk.</p>}
         <p className="mt-2 text-center text-xs text-muted">Show this at the kiosk. Refreshes daily.</p>
       </Card>
 

@@ -27,6 +27,25 @@ describe("email unsubscribe", () => {
     expect(() => verifyUnsubscribeToken("garbage")).toThrow(/isn't valid/);
   });
 
+  it("outside demo mode, no signing key means no links rather than forgeable ones", async () => {
+    const { env } = await import("@/lib/env");
+    const { qrToken } = await import("@/lib/services/checkin");
+    const id = "6f1c2c1e-0000-4000-8000-000000000001";
+    const demoToken = unsubscribeToken(id);
+    const saved = { demo: process.env.DEMO_MODE, secret: env.webhookSigningSecret };
+    try {
+      process.env.DEMO_MODE = "false"; (env as { webhookSigningSecret: string }).webhookSigningSecret = "";
+      expect(() => unsubscribeToken(id)).toThrow(/WEBHOOK_SIGNING_SECRET/);
+      expect(() => qrToken(id)).toThrow(/WEBHOOK_SIGNING_SECRET/);
+      (env as { webhookSigningSecret: string }).webhookSigningSecret = "a-real-secret";
+      expect(verifyUnsubscribeToken(unsubscribeToken(id))).toBe(id);
+      expect(() => verifyUnsubscribeToken(demoToken)).toThrow(/isn't valid/);
+    } finally {
+      if (saved.demo === undefined) delete process.env.DEMO_MODE; else process.env.DEMO_MODE = saved.demo;
+      (env as { webhookSigningSecret: string }).webhookSigningSecret = saved.secret;
+    }
+  });
+
   it("every automated email says who sent it and links to unsubscribe; after that, no more emails", async () => {
     const ctx = await makeCtx();
     await emailSequence(ctx);

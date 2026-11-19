@@ -48,7 +48,7 @@ browser). Names are in `.env.example`.
 | `SMS_PROVIDER` | `twilio` to send real texts. Anything else logs texts to the console. |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` | From the Twilio console. The token also verifies incoming webhooks. |
 | `TWILIO_FROM_NUMBER` | The number texts are sent from, in +1 format. |
-| `WEBHOOK_SIGNING_SECRET` | Signs the unsubscribe links in emails (and member QR codes). **Set it in production**: without it a built-in demo value is used and links could be forged. |
+| `WEBHOOK_SIGNING_SECRET` | Signs the unsubscribe links in emails (and member QR codes). **Required outside demo mode**: without it, automated emails to leads stop with "WEBHOOK_SIGNING_SECRET is not set" on the sequence card, and members see "check in at the desk" instead of a QR code. Use a long random value; changing it invalidates links already sent. |
 | `OUTREACH_SEND_ENABLED` | **Must be `true` for any text-back, sequence step or staff alert to leave the server.** Otherwise they are recorded as "not sent" so testing never messages anyone. |
 
 Without `TWILIO_AUTH_TOKEN`, the phone webhooks refuse every request (501),
