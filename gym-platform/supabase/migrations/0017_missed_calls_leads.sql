@@ -14,7 +14,10 @@ alter table public.leads
   -- Which staff member is following this lead up (a desk user), and their name
   -- as shown when assigned, since auth users' names aren't readable here.
   add column if not exists assigned_user_id uuid references auth.users(id) on delete set null,
-  add column if not exists assigned_label text;
+  add column if not exists assigned_label text,
+  -- Set when staff merge a duplicate into another lead; its history stays on
+  -- it (history is insert-only) and shows on the lead it was merged into.
+  add column if not exists merged_into_id uuid references public.leads(id) on delete set null;
 create index if not exists leads_gym_phone_idx on public.leads(gym_id, phone);
 create index if not exists leads_followup_idx on public.leads(gym_id, next_follow_up_at)
   where stage in ('new','contacted','trial_booked','trial_done');

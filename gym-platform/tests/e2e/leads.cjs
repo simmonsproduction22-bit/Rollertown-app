@@ -157,6 +157,24 @@ const post = async (path, form) => { const r = await fetch(B + path, { method: '
   await owner.waitForSelector('[data-search-count]');
   out.pipelineSearch = await owner.locator('[data-search-count]').textContent();
   out.pipelineHit = await owner.locator('section li:has-text("Jamie")').count();
+  // Same person twice (different email and phone): merge from the lead page.
+  for (const [email, phone] of [['quinn.a@example.com', ''], ['', '(555) 444-7777']]) {
+    await owner.goto(B + '/app/messages?tab=leads');
+    await owner.fill('form:has(button:has-text("Add & start follow-up")) input[name=firstName]', 'Quinn');
+    await owner.fill('form:has(button:has-text("Add & start follow-up")) input[name=lastName]', 'Avery');
+    if (email) await owner.fill('form:has(button:has-text("Add & start follow-up")) input[name=email]', email);
+    if (phone) await owner.fill('form:has(button:has-text("Add & start follow-up")) input[name=phone]', phone);
+    await act(owner, 'button:has-text("Add & start follow-up")');
+  }
+  await owner.goto(B + '/app/messages?tab=leads&q=Quinn');
+  out.quinnBefore = await owner.locator('section li:has-text("Quinn")').count();
+  await owner.locator('section li:has-text("Quinn") a').first().click();
+  await owner.waitForLoadState('networkidle');
+  out.duplicateShown = await owner.locator('[data-duplicates] li').count();
+  out.merged = await act(owner, 'button:has-text("Merge into this lead")');
+  out.mergedHasBoth = [await owner.inputValue('input[name=email]'), await owner.inputValue('input[name=phone]')];
+  await owner.goto(B + '/app/messages?tab=leads&q=Quinn');
+  out.quinnAfter = await owner.locator('section li:has-text("Quinn")').count();
   console.log(JSON.stringify(out, null, 2));
   await b.close();
 })().catch((e) => { console.error(e); process.exit(1); });

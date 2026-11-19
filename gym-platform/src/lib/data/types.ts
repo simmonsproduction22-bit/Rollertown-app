@@ -156,7 +156,9 @@ export interface Lead { id: UUID; gym_id: UUID; first_name: string; last_name: s
   /** Replied STOP: no texts, manual or automated, until they reply START. */
   sms_opt_out: boolean; email_opt_out: boolean; last_contact_at: ISO | null; next_follow_up_at: ISO | null; contact_attempts: number;
   /** The desk user following this lead up, and their name when assigned. */
-  assigned_user_id: UUID | null; assigned_label: string | null }
+  assigned_user_id: UUID | null; assigned_label: string | null;
+  /** A duplicate staff merged into that lead (closed as lost, reason "Duplicate"). */
+  merged_into_id: UUID | null }
 export interface LeadForm { id: UUID; gym_id: UUID; name: string; fields: string[]; thank_you: string; is_active: boolean; created_at: ISO }
 export interface MessageThread { id: UUID; gym_id: UUID; coach_id: UUID | null; member_id: UUID | null; lead_id: UUID | null; contact_name: string; contact_phone: string | null; contact_email: string | null; last_message_at: ISO; unread_count: number; is_archived: boolean }
 export interface Message { id: UUID; gym_id: UUID; thread_id: UUID; direction: "inbound" | "outbound"; channel: "sms" | "email" | "in_app"; body: string; status: string; provider_id: string | null; sent_by_user: UUID | null; automation_id: UUID | null; created_at: ISO;

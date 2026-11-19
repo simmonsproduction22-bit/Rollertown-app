@@ -304,3 +304,25 @@ describe("pipeline", () => {
     expect(ids(pipelineLeads(leads, { q: "olde", now: NOW }))).toEqual([old.id]);
   });
 });
+
+describe("merging duplicate leads", () => {
+  it("an unknown caller and a web form from the same person become one lead; nothing is deleted", async () => {
+    const { mergeLeads, possibleDuplicates, pipelineLeads } = await import("@/lib/services/leads");
+    const ctx = await makeCtx();
+    const caller = await createLead(ctx, { firstName: "Unknown", phone: "(555) 300-6000", source: "missed_call" }, { trigger: null });
+    await ctx.store.update("leads", caller.id, { first_name: "Lena", last_name: "Park" });
+    const form = await createLead(ctx, { firstName: "Lena", lastName: "Park", email: "lena@example.com", source: "web_form" });
+    const threadOfCaller = await threadFor(ctx, { leadId: caller.id });
+    const callerLead = (await ctx.store.get("leads", caller.id))!;
+    expect((await possibleDuplicates(ctx, callerLead)).map((l) => l.id)).toEqual([form.id]);
+    const kept = await mergeLeads(ctx, { keepId: form.id, dropId: caller.id });
+    expect(kept).toMatchObject({ email: "lena@example.com", phone: "+15553006000", merged_into_id: null });
+    expect(await ctx.store.get("leads", caller.id)).toMatchObject({ stage: "lost", lost_reason: "Duplicate", merged_into_id: form.id });
+    expect((await ctx.store.get("message_threads", threadOfCaller.id))?.lead_id).toBe(form.id);
+    expect((await ctx.store.list("lead_activities", { where: { lead_id: caller.id } })).length).toBeGreaterThan(0); // history kept where it was
+    const leads = await ctx.store.list("leads", { where: { gym_id: ctx.gym.id } });
+    expect(pipelineLeads(leads, { all: true, now: NOW }).shown.map((l) => l.id)).not.toContain(caller.id);
+    await expect(mergeLeads(ctx, { keepId: form.id, dropId: caller.id })).rejects.toThrow(/already merged/);
+    await expect(mergeLeads(ctx, { keepId: form.id, dropId: form.id })).rejects.toThrow(/different lead/);
+  });
+});

@@ -10,7 +10,7 @@ import { logCallback, logMissedCall } from "@/lib/services/calls";
 import { addStarterAutomations, deleteAutomation, saveAutomation } from "@/lib/services/automations";
 import { sendThreadMessage, threadFor } from "@/lib/services/comms";
 import { audit } from "@/lib/services/context";
-import { assignLead, bookLeadTrial, changeStage, logLeadContact, setFollowUp, updateLeadDetails } from "@/lib/services/leads";
+import { assignLead, bookLeadTrial, changeStage, mergeLeads, logLeadContact, setFollowUp, updateLeadDetails } from "@/lib/services/leads";
 
 const s = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const back = (f: FormData, fallback: string) => s(f, "back") || fallback;
@@ -84,6 +84,13 @@ export async function leadTrialAction(f: FormData) {
   await runAction("leads.manage", back(f, "/app/messages?tab=leads"), async (ctx) => {
     const r = await bookLeadTrial(ctx, { leadId: s(f, "leadId"), sessionId: s(f, "sessionId") });
     return r.waitlisted ? "That class is full: they're on the waitlist. Moved to Trial booked." : "Trial booked. They'll sign the waiver when they arrive.";
+  });
+}
+
+export async function leadMergeAction(f: FormData) {
+  await runAction("leads.manage", back(f, "/app/messages?tab=leads"), async (ctx) => {
+    const l = await mergeLeads(ctx, { keepId: s(f, "leadId"), dropId: s(f, "dropId") });
+    return `Merged into ${l.first_name === "Unknown" ? "this lead" : l.first_name}. The duplicate is closed and its history is shown here.`;
   });
 }
 

@@ -4,11 +4,11 @@
  */
 import { z } from "zod";
 import type { Lead, LeadStage } from "@/lib/data/types";
-import { normalizePhone, samePhone } from "@/lib/domain/contact-rules";
+import { leadDisplayName, normalizePhone, samePhone } from "@/lib/domain/contact-rules";
 import { AppError } from "@/lib/result";
 import { DESK_ROLES, ROLE_LABELS } from "@/lib/auth/roles";
 import { DEMO_USERS } from "@/lib/seed/constants";
-import { addLeadActivity, isOpenLead, moveLead, recordLeadContact } from "./comms";
+import { addLeadActivity, isOpenLead, moveLead, recordLeadContact, stopLeadAutomations } from "./comms";
 import { mustGet, type Ctx } from "./context";
 import { bookClass } from "./bookings";
 
@@ -60,7 +60,9 @@ export async function followUpQueue(ctx: Ctx, opts: { who?: "mine" | "unassigned
  * digits), otherwise all open leads plus those joined or lost in the last
  * 30 days (`all` shows every closed one too).
  */
-export function pipelineLeads(leads: Lead[], o: { q?: string; all?: boolean; now: Date }): { shown: Lead[]; hiddenClosed: number } {
+export function pipelineLeads(all: Lead[], o: { q?: string; all?: boolean; now: Date }): { shown: Lead[]; hiddenClosed: number } {
+  // Merged duplicates live on through the lead they were merged into.
+  const leads = all.filter((l) => !l.merged_into_id);
   const q = (o.q ?? "").trim().toLowerCase();
   if (q) {
     const digits = q.replace(/\D/g, "");
@@ -71,6 +73,52 @@ export function pipelineLeads(leads: Lead[], o: { q?: string; all?: boolean; now
   const since = new Date(o.now.getTime() - 30 * 86_400_000).toISOString();
   const shown = leads.filter((l) => isOpenLead(l) || l.stage_changed_at >= since);
   return { shown, hiddenClosed: leads.length - shown.length };
+}
+
+/** Open leads that may be the same person: same email, same phone, or the same first and last name. */
+export async function possibleDuplicates(ctx: Ctx, lead: Lead): Promise<Lead[]> {
+  const others = (await ctx.store.list("leads", { where: { gym_id: ctx.gym.id } })).filter((l) => l.id !== lead.id && !l.merged_into_id && isOpenLead(l));
+  const name = (l: Lead) => (l.last_name && l.first_name !== "Unknown" ? `${l.first_name} ${l.last_name}`.trim().toLowerCase() : null);
+  return others.filter((l) =>
+    (lead.email && l.email?.toLowerCase() === lead.email.toLowerCase())
+    || (lead.phone && samePhone(l.phone, lead.phone))
+    || (name(lead) && name(l) === name(lead)));
+}
+
+/**
+ * Merge a duplicate lead into the one being kept. The kept lead fills in any
+ * contact details it lacks, takes over calls and conversations, and shows the
+ * duplicate's history. The duplicate is closed (lost, "Duplicate"), its
+ * sequences stop, and nothing is deleted.
+ */
+export async function mergeLeads(ctx: Ctx, input: { keepId: string; dropId: string }): Promise<Lead> {
+  if (input.keepId === input.dropId) throw new AppError("Pick a different lead.", 400, "SAME_LEAD");
+  const keep = await mustGet(ctx, "leads", input.keepId);
+  const drop = await mustGet(ctx, "leads", input.dropId);
+  if (drop.stage === "joined") throw new AppError("That lead has joined. Merge the other way round.", 409, "JOINED");
+  if (drop.merged_into_id || keep.merged_into_id) throw new AppError("One of these was already merged.", 409, "ALREADY_MERGED");
+  if (!isOpenLead(keep) && keep.stage !== "joined") throw new AppError("Keep the open lead and merge the closed one into it.", 409, "KEEP_CLOSED");
+  const now = ctx.now().toISOString();
+  const later = (a: string | null, b: string | null) => (!a ? b : !b ? a : a > b ? a : b);
+  const sooner = (a: string | null, b: string | null) => (!a ? b : !b ? a : a < b ? a : b);
+  const kept = await ctx.store.update("leads", keep.id, {
+    first_name: keep.first_name === "Unknown" ? drop.first_name : keep.first_name,
+    last_name: keep.last_name ?? drop.last_name, email: keep.email ?? drop.email, phone: keep.phone ?? drop.phone,
+    interest: keep.interest ?? drop.interest,
+    notes: [keep.notes, drop.notes].filter(Boolean).join("\n\n").slice(0, 2000) || null,
+    sms_opt_out: keep.sms_opt_out || drop.sms_opt_out, email_opt_out: keep.email_opt_out || drop.email_opt_out,
+    contact_attempts: keep.contact_attempts + drop.contact_attempts, last_contact_at: later(keep.last_contact_at, drop.last_contact_at),
+    next_follow_up_at: isOpenLead(keep) ? sooner(keep.next_follow_up_at, drop.next_follow_up_at) : keep.next_follow_up_at,
+    member_id: keep.member_id ?? drop.member_id, trial_session_id: keep.trial_session_id ?? drop.trial_session_id,
+    assigned_user_id: keep.assigned_user_id ?? drop.assigned_user_id, assigned_label: keep.assigned_user_id ? keep.assigned_label : drop.assigned_label,
+  });
+  for (const c of await ctx.store.list("call_events", { where: { gym_id: ctx.gym.id, lead_id: drop.id } })) await ctx.store.update("call_events", c.id, { lead_id: keep.id });
+  for (const t of await ctx.store.list("message_threads", { where: { gym_id: ctx.gym.id, lead_id: drop.id } })) await ctx.store.update("message_threads", t.id, { lead_id: keep.id });
+  await stopLeadAutomations(ctx, drop.id, "Merged into another lead");
+  await ctx.store.update("leads", drop.id, { stage: "lost", lost_reason: "Duplicate", stage_changed_at: now, next_follow_up_at: null, merged_into_id: keep.id });
+  await addLeadActivity(ctx, keep.id, "merged", { body: `Merged in a duplicate: ${leadDisplayName(drop)}${drop.email ? `, ${drop.email}` : ""}. Its history is included below.` });
+  await addLeadActivity(ctx, drop.id, "merged", { body: `Merged into ${leadDisplayName(kept)}.` });
+  return kept;
 }
 
 export interface StaffOption { userId: string; name: string }
@@ -301,7 +349,7 @@ export async function leadReport(ctx: Ctx, days = 30): Promise<LeadReport> {
     ctx.store.list("lead_activities", { where: { gym_id: ctx.gym.id } }),
     ctx.store.list("call_events", { where: { gym_id: ctx.gym.id, outcome: "missed" } }),
   ]);
-  const leads = allLeads.filter((l) => l.created_at >= since);
+  const leads = allLeads.filter((l) => l.created_at >= since && !l.merged_into_id);
   const byLead = new Map<string, typeof acts>();
   for (const a of acts) byLead.set(a.lead_id, [...(byLead.get(a.lead_id) ?? []), a]);
   const reachedTrial = (l: Lead) => TRIAL_OR_LATER.has(l.stage) || (byLead.get(l.id) ?? []).some((a) => a.kind === "stage" && TRIAL_OR_LATER.has(a.outcome ?? ""));
@@ -330,7 +378,7 @@ export async function leadReport(ctx: Ctx, days = 30): Promise<LeadReport> {
   const [y, m] = ym(ctx.now().toISOString()).split("-").map(Number);
   const months = Array.from({ length: 6 }, (_, i) => { const d = new Date(Date.UTC(y, m - 1 - (5 - i), 1)); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`; });
   const byMonth = months.map((month) => {
-    const ls = allLeads.filter((l) => ym(l.created_at) === month);
+    const ls = allLeads.filter((l) => ym(l.created_at) === month && !l.merged_into_id);
     const fc = ls.map(firstContactOf).filter((x): x is number => x !== null);
     const label = new Date(`${month}-15T12:00:00Z`).toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
     return { month, label, leads: ls.length, trial: ls.filter(reachedTrial).length, joined: ls.filter((l) => l.stage === "joined").length, medianFirstContactMinutes: median(fc) };

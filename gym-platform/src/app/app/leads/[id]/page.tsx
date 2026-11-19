@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { one, pageCtx, type SP } from "@/lib/ctx";
 import { Badge, Card, Field, Flash, PageHeader } from "@/components/ui";
 import { ago, dateFmt, localDate } from "@/lib/format";
-import { leadAssignAction, leadContactAction, leadTrialAction, leadDetailsAction, leadFollowUpAction, leadStageAction, leadTextAction } from "@/app/actions/leads";
+import { leadAssignAction, leadContactAction, leadMergeAction, leadTrialAction, leadDetailsAction, leadFollowUpAction, leadStageAction, leadTextAction } from "@/app/actions/leads";
 import type { LeadStage } from "@/lib/data/types";
 import { formatPhone, leadDisplayName } from "@/lib/domain/contact-rules";
 import { CALL_OUTCOME_LABEL, voicemailLength } from "@/lib/services/calls";
@@ -11,7 +11,7 @@ import { QuickReplies } from "@/components/quick-replies";
 import { filledReplies } from "@/lib/domain/settings";
 import { env } from "@/lib/env";
 import { textBlockedReason } from "@/lib/services/comms";
-import { assignableStaff, LOST_REASONS, STAGE_LABEL, trialClassOptions } from "@/lib/services/leads";
+import { assignableStaff, LOST_REASONS, possibleDuplicates, STAGE_LABEL, trialClassOptions } from "@/lib/services/leads";
 
 export const metadata = { title: "Lead" };
 const STAGES: LeadStage[] = ["new", "contacted", "trial_booked", "trial_done", "joined", "lost"];
@@ -25,15 +25,19 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
   const tz = ctx.gym.timezone;
   const lead = await ctx.store.get("leads", id);
   if (!lead || lead.gym_id !== ctx.gym.id) notFound();
-  const [acts, threads, calls, staff, trialClasses] = await Promise.all([
-    ctx.store.list("lead_activities", { where: { lead_id: lead.id }, order: { column: "created_at", ascending: false } }),
+  // Duplicates merged into this lead keep their own history; show it here too.
+  const merged = await ctx.store.list("leads", { where: { gym_id: ctx.gym.id, merged_into_id: lead.id } });
+  const [acts, threads, calls, staff, trialClasses, dupes] = await Promise.all([
+    Promise.all([lead.id, ...merged.map((m) => m.id)].map((id) => ctx.store.list("lead_activities", { where: { lead_id: id } }))).then((xs) => xs.flat()),
     ctx.store.list("message_threads", { where: { gym_id: ctx.gym.id, lead_id: lead.id } }),
     ctx.store.list("call_events", { where: { gym_id: ctx.gym.id, lead_id: lead.id }, order: { column: "created_at", ascending: false } }),
     assignableStaff(ctx),
     trialClassOptions(ctx),
+    lead.merged_into_id ? Promise.resolve([]) : possibleDuplicates(ctx, lead),
   ]);
   const thread = threads.find((t) => !t.coach_id) ?? threads[0] ?? null;
-  const msgs = thread ? await ctx.store.list("messages", { where: { thread_id: thread.id }, order: { column: "created_at", ascending: false } }) : [];
+  // Every gym conversation with them (a merged duplicate may bring its own).
+  const msgs = (await Promise.all(threads.filter((t) => !t.coach_id).map((t) => ctx.store.list("messages", { where: { thread_id: t.id } })))).flat();
   const blocked = thread ? await textBlockedReason(ctx, thread) : !lead.phone ? "No phone number for this lead." : lead.sms_opt_out ? "This lead has opted out of texts (replied STOP)." : null;
   const here = `/app/leads/${lead.id}`;
   const open = ["new", "contacted", "trial_booked", "trial_done"].includes(lead.stage);
@@ -63,6 +67,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
         {calls.some((c) => c.followup_status === "open" || c.followup_status === "attempted") && <Link href="/app/messages?tab=calls"><Badge tone="bad">Missed call to return</Badge></Link>}
         {lead.phone && <a href={`tel:${lead.phone}`} className="text-sm underline">Call {formatPhone(lead.phone)}</a>}
         {lead.member_id && <Link href={`/app/members/${lead.member_id}`} className="text-sm underline">Member profile</Link>}
+        {lead.merged_into_id && <Link href={`/app/leads/${lead.merged_into_id}`}><Badge tone="warn">Merged: open the lead it was merged into</Badge></Link>}
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">
@@ -132,6 +137,23 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
               <p className="text-xs text-muted">Logging contact with a new lead moves them to Contacted.</p>
             </form>
           </Card>
+          {dupes.length > 0 && (
+            <Card title="Might be the same person">
+              <ul className="space-y-2 text-sm" data-duplicates>
+                {dupes.map((d) => (
+                  <li key={d.id} className="rounded-lg bg-raised p-2">
+                    <Link href={`/app/leads/${d.id}`} className="font-medium underline">{leadDisplayName(d)}</Link>
+                    <div className="text-xs text-muted">{[formatPhone(d.phone), d.email, STAGE_LABEL[d.stage], d.source.replace(/_/g, " ")].filter(Boolean).join(" · ")}</div>
+                    <form action={leadMergeAction} className="mt-1">
+                      <input type="hidden" name="leadId" value={lead.id} /><input type="hidden" name="dropId" value={d.id} /><input type="hidden" name="back" value={here} />
+                      <button className="rounded border border-line px-2 py-1 text-xs font-semibold">Merge into this lead</button>
+                    </form>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-2 text-xs text-muted">Merging keeps this lead, fills in contact details it&apos;s missing, moves calls and texts here, and closes the other one. Nothing is deleted.</p>
+            </Card>
+          )}
           {open && (
             <Card title={lead.stage === "trial_booked" ? "Change their trial class" : "Book a trial class"}>
               {lead.first_name === "Unknown" ? <p className="text-sm text-muted">Add their first name (Contact) before booking.</p> : trialClasses.length === 0 ? <p className="text-sm text-muted">No classes that allow trials in the next two weeks.</p> : (

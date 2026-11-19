@@ -37,6 +37,13 @@ webhook requests in demo mode.
   Trial booked. They sign the waiver when they arrive (check-in flags it).
   Picking another class later moves the trial; the first booking is
   cancelled. Needs their first name.
+- **Duplicates:** the same phone or email already updates one lead. When
+  the same person shows up with different details (a caller, then a web
+  form), the lead page lists "Might be the same person" (same email, phone,
+  or first and last name). "Merge into this lead" keeps the page's lead,
+  fills in what it's missing, moves calls and texts to it and closes the
+  other as a duplicate. Nothing is deleted; the duplicate's history shows on
+  the kept lead, and duplicates drop out of the pipeline and Results.
 - **Assigned to:** each lead can be given to someone on the desk or
   management team (lead page → Assigned to). The first person to log a call
   or send a text picks up an unassigned lead. The To do list filters by
