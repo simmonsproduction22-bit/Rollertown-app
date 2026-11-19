@@ -106,6 +106,19 @@ const act = async (p, sel) => {
   await owner.goto(issueUrl);
   await owner.screenshot({ path: 'docs/screenshots/billing-issue-payments.png', fullPage: true });
 
+  // Owner downloads the recorded payments for the books; front desk can't.
+  await owner.goto(B + '/app/payments?tab=failed');
+  out.exportForm = await owner.locator('[data-export-recovered]').count();
+  const csv = await owner.request.get(B + '/api/payments/recovered?from=2000-01-01&to=2100-01-01');
+  const csvText = await csv.text();
+  out.csvStatus = csv.status();
+  out.csvRows = csvText.trim().split(/\r?\n/).length - 1;
+  out.csvHasReversal = csvText.includes(',Reversal,');
+  out.csvBadRange = (await owner.request.get(B + '/api/payments/recovered?from=2026-12-01&to=2026-01-01')).status();
+  out.deskCsv = (await desk.request.get(B + '/api/payments/recovered?from=2000-01-01&to=2100-01-01')).status();
+  await desk.goto(B + '/app/payments?tab=failed');
+  out.deskSeesExport = await desk.locator('[data-export-recovered]').count();
+
   // The member's profile shows what they owe, for whoever has them at the desk.
   await desk.goto(B + '/app/payments?tab=failed');
   await desk.locator('tbody a:has-text("Contact")').first().click();

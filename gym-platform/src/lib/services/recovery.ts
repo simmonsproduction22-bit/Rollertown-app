@@ -11,11 +11,14 @@
  * - waiveIssue: close without payment, with a reason.
  * - addManualIssue: for gyms whose billing system isn't connected.
  * - recoverySummary: what was recovered, for the Failed tab.
+ * - recoveryCsv: every payment staff recorded in a date range, for the books.
  */
-import type { BillingIssue, BillingIssueKind, BillingRecovery, RecoveryVia } from "@/lib/data/types";
+import type { BillingIssue, BillingIssueKind, BillingSourceName, BillingRecovery, RecoveryVia } from "@/lib/data/types";
+import { centsToDecimal, toCsv } from "@/lib/domain/payouts";
 import { money } from "@/lib/format";
 import { AppError } from "@/lib/result";
 import { audit, mustGet, type Ctx } from "./context";
+import { gymLocalDate } from "./payouts";
 
 export const VIA_LABEL: Record<RecoveryVia, string> = {
   card_on_file: "Card on file",
@@ -185,4 +188,41 @@ export async function recoverySummary(ctx: Ctx, days = 30): Promise<RecoverySumm
     waivedCents: waived.reduce((a, i) => a + i.amount_cents, 0), waivedCount: waived.length,
     promisesDue: open.filter((i) => i.followup_status === "promised_to_pay" && i.promised_on && i.promised_on <= today).length,
   };
+}
+
+const KIND_LABEL: Record<BillingIssueKind, string> = { failed_payment: "Failed payment", overdue_balance: "Overdue balance", other: "Other" };
+const SOURCE_LABEL: Record<BillingSourceName, string> = { internal: "This app", mindbody: "Mindbody", zenplanner: "Zen Planner", manual: "Entered by staff" };
+const CSV_HEAD = ["date", "member", "amount", "type", "how_paid", "owed_for", "membership", "billing_system", "note", "recorded_by", "recovery_id", "reverses_id"];
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Every payment staff recorded between two gym-local dates (inclusive), with
+ * reversals as negative rows, so the total matches what was really collected.
+ * Card retries that went through on their own are not here: they are already
+ * in the processor's payout reports.
+ */
+export async function recoveryCsv(ctx: Ctx, range: { from: string; to: string }): Promise<{ fileName: string; csv: string; rowCount: number; totalCents: number }> {
+  if (!ISO_DAY.test(range.from) || !ISO_DAY.test(range.to)) throw new AppError("Pick a start and end date.");
+  if (range.from > range.to) throw new AppError("The start date is after the end date.");
+  // Widen by a day each side in UTC, then filter on the gym-local date.
+  const pad = (d: string, days: number) => new Date(Date.parse(`${d}T00:00:00Z`) + days * 86_400_000).toISOString();
+  const rows = await ctx.store.list("billing_recoveries", { where: { gym_id: ctx.gym.id, created_at: { gte: pad(range.from, -1) } }, order: { column: "created_at", ascending: true } });
+  const inRange = rows.filter((r) => r.created_at < pad(range.to, 2)).map((r) => ({ r, day: gymLocalDate(ctx, new Date(r.created_at)) })).filter((x) => x.day >= range.from && x.day <= range.to);
+  const issueIds = [...new Set(inRange.map((x) => x.r.issue_id))];
+  const memberIds = [...new Set(inRange.map((x) => x.r.member_id))];
+  const [issues, members] = await Promise.all([
+    issueIds.length ? ctx.store.list("billing_issues", { where: { gym_id: ctx.gym.id, id: { in: issueIds } } }) : [],
+    memberIds.length ? ctx.store.list("members", { where: { gym_id: ctx.gym.id, id: { in: memberIds } } }) : [],
+  ]);
+  const out = inRange.map(({ r, day }) => {
+    const i = issues.find((x) => x.id === r.issue_id);
+    const m = members.find((x) => x.id === r.member_id);
+    return [
+      day, m ? `${m.first_name} ${m.last_name}` : "", centsToDecimal(r.amount_cents), r.reverses_id ? "Reversal" : "Payment", VIA_LABEL[r.via] ?? r.via,
+      i ? (KIND_LABEL[i.kind] ?? i.kind) : "", i?.membership_name ?? "", i ? (SOURCE_LABEL[i.source] ?? i.source) : "", r.note ?? "", r.recorded_by_label ?? "", r.id, r.reverses_id ?? "",
+    ];
+  });
+  const totalCents = inRange.reduce((a, x) => a + x.r.amount_cents, 0);
+  await audit(ctx, "billing.recoveries_exported", "gym", ctx.gym.id, { from: range.from, to: range.to, rows: out.length });
+  return { fileName: `recovered-payments-${range.from}-to-${range.to}.csv`, csv: toCsv([CSV_HEAD, ...out]), rowCount: out.length, totalCents };
 }

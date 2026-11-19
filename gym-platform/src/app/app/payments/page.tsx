@@ -9,6 +9,7 @@ import { listIssues } from "@/lib/services/outreach";
 import { can } from "@/lib/auth/roles";
 import { addIssueAction } from "@/app/actions/billing";
 import { recoverySummary } from "@/lib/services/recovery";
+import { gymLocalDate } from "@/lib/services/payouts";
 
 export const metadata = { title: "Payments" };
 
@@ -34,6 +35,7 @@ export default async function PaymentsPage({ searchParams }: { searchParams: SP 
   const issues = tab === "failed" && can(s.role, "billing.view") ? await listIssues(ctx, f) : [];
   const rec = tab === "failed" && can(s.role, "billing.view") ? await recoverySummary(ctx, 30) : null;
   const canOutreach = can(s.role, "billing.outreach");
+  const today = gymLocalDate(ctx);
   const memberOptions = [...members].sort((a, b) => `${a.last_name} ${a.first_name}`.localeCompare(`${b.last_name} ${b.first_name}`));
   const openIssues = await ctx.store.list("billing_issues", { where: { gym_id: ctx.gym.id, status: "open" } });
   const nFailed = openIssues.filter((i) => i.kind === "failed_payment").length;
@@ -81,6 +83,14 @@ export default async function PaymentsPage({ searchParams }: { searchParams: SP 
                 <Stat label={`Cleared at source (${rec.days}d)`} value={money(rec.clearedAtSourceCents)} hint={`${rec.clearedAtSourceCount} no longer owed in Mindbody / Zen Planner (likely paid there)`} />
                 <Stat label="Promises due" value={rec.promisesDue} hint={rec.waivedCount ? `${rec.waivedCount} closed without payment (${money(rec.waivedCents)})` : "promised-to-pay date reached"} tone={rec.promisesDue ? "warn" : "ok"} />
               </div>
+            )}
+            {rec && can(s.role, "reports.view") && (
+              <form action="/api/payments/recovered" method="get" className="mb-4 flex flex-wrap items-end gap-3 rounded-lg border border-line p-3 text-sm" data-export-recovered>
+                <p className="w-full text-xs text-muted">Download the payments staff recorded (cash, checks, cards at the desk), with reversals as negative rows, for your bookkeeping.</p>
+                <label className="block"><span className="text-xs text-muted">From</span><input type="date" name="from" required defaultValue={`${today.slice(0, 8)}01`} className="input" /></label>
+                <label className="block"><span className="text-xs text-muted">To</span><input type="date" name="to" required defaultValue={today} className="input" /></label>
+                <button className="min-h-11 rounded-lg border border-line px-4 font-medium">Download CSV</button>
+              </form>
             )}
             {canOutreach && (
               <details className="mb-4 rounded-lg border border-line p-3 text-sm" data-add-issue>
