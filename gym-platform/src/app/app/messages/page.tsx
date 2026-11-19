@@ -413,7 +413,7 @@ async function Results({ ctx, days }: { ctx: Ctx; days: number }) {
         <Stat label="First reply from staff" value={minutesLabel(r.medianFirstContactMinutes)} hint={r.contacted ? `typical time · ${pct(r.contactedWithinHour, r.contacted)} within an hour` : "no calls, texts or emails logged yet"} tone={r.medianFirstContactMinutes !== null && r.medianFirstContactMinutes > 60 ? "warn" : undefined} />
       </div>
       <div className="grid gap-4 lg:grid-cols-3">
-        <div className="lg:col-span-2">
+        <div className="min-w-0 lg:col-span-2">
           <Card title="Where leads come from">
             <Table head={["Source", "Leads", "Booked a trial", "Joined", "Lost", "Open"]} empty="No leads in this period.">
               {r.bySource.map((s) => (
@@ -439,6 +439,22 @@ async function Results({ ctx, days }: { ctx: Ctx; days: number }) {
           {r.neverContacted > 0 && <p className="mt-3 text-sm"><Link href="/app/messages?tab=followup" className="underline">{r.neverContacted} lead{r.neverContacted === 1 ? "" : "s"}</Link> from this period {r.neverContacted === 1 ? "has" : "have"} no call, text or email from staff yet.</p>}
         </Card>
       </div>
+      <Card className="mt-4" title="Month by month">
+        <div data-by-month>
+          <Table head={["Month", "Leads", "Booked a trial", "Joined", "First reply from staff"]}>
+            {r.byMonth.map((m) => (
+              <tr key={m.month}>
+                <td className="td font-medium">{m.label}</td>
+                <td className="td tabular-nums">{m.leads}</td>
+                <td className="td tabular-nums">{m.trial} <span className="text-xs text-muted">{pct(m.trial, m.leads)}</span></td>
+                <td className="td tabular-nums">{m.joined} <span className="text-xs text-muted">{pct(m.joined, m.leads)}</span></td>
+                <td className="td tabular-nums">{m.leads ? minutesLabel(m.medianFirstContactMinutes) : "-"}</td>
+              </tr>
+            ))}
+          </Table>
+        </div>
+        <p className="mt-2 text-xs text-muted">The last six months by when the lead came in, whatever period is picked above.</p>
+      </Card>
       <p className="mt-3 text-xs text-muted">&quot;Booked a trial&quot; counts leads that reached trial booked, trial done or joined. &quot;First reply&quot; counts calls, texts and emails by staff, not automatic texts. Recent leads may still convert.</p>
     </>
   );

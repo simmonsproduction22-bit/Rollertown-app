@@ -42,3 +42,23 @@ describe("lead results", () => {
     expect(r30.missedCalls.total).toBeGreaterThan(0);
   });
 });
+
+describe("lead results by month", () => {
+  it("lists the last six months oldest first, counting each lead in the month it came in", async () => {
+    const base = await makeCtx();
+    // Far from the seed's dates; gym time zone decides the month.
+    const now = new Date("2028-03-10T15:00:00Z");
+    const ctx: Ctx = { ...base, actor: { userId: "00000000-0000-4000-8000-0000000000d1", label: "Desk", role: "front_desk" }, now: () => now };
+    const on = (iso: string): Ctx => ({ ...ctx, now: () => new Date(iso) });
+    const jan = await createLead(on("2028-01-20T15:00:00Z"), { firstName: "J", email: "j@x.com", source: "web_form" }, { trigger: null });
+    await recordLeadContact(on("2028-01-20T15:30:00Z"), jan.id, "call", { outcome: "reached" });
+    await moveLead(on("2028-01-21T15:00:00Z"), { leadId: jan.id, stage: "joined" });
+    await createLead(on("2028-03-02T15:00:00Z"), { firstName: "M", email: "m@x.com", source: "web_form" }, { trigger: null });
+    await createLead(on("2027-08-15T15:00:00Z"), { firstName: "Old", email: "o@x.com", source: "web_form" }, { trigger: null });
+    const r = await leadReport(ctx, 30);
+    expect(r.byMonth.map((m) => m.month)).toEqual(["2027-10", "2027-11", "2027-12", "2028-01", "2028-02", "2028-03"]);
+    expect(r.byMonth.find((m) => m.month === "2028-01")).toMatchObject({ leads: 1, trial: 1, joined: 1, medianFirstContactMinutes: 30, label: "Jan 2028" });
+    expect(r.byMonth.find((m) => m.month === "2028-03")).toMatchObject({ leads: 1, joined: 0, medianFirstContactMinutes: null });
+    expect(r.byMonth.reduce((n, m) => n + m.leads, 0)).toBe(2);
+  });
+});

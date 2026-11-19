@@ -279,6 +279,8 @@ export interface LeadReport {
   medianFirstContactMinutes: number | null;
   contactedWithinHour: number; contacted: number; neverContacted: number;
   missedCalls: { total: number; returned: number; spam: number; open: number };
+  /** The last six calendar months (gym time zone), oldest first, whatever `days` is. */
+  byMonth: { month: string; label: string; leads: number; trial: number; joined: number; medianFirstContactMinutes: number | null }[];
 }
 
 const median = (xs: number[]) => {
@@ -320,7 +322,21 @@ export async function leadReport(ctx: Ctx, days = 30): Promise<LeadReport> {
     else if (isOpenLead(l) || l.stage === "lost") neverContacted++;
   }
   const recentCalls = calls.filter((c) => c.created_at >= since);
+  const firstContactOf = (l: Lead) => {
+    const first = (byLead.get(l.id) ?? []).filter((a) => HUMAN_CONTACT.has(a.kind) && a.created_by).sort((a, b) => a.created_at.localeCompare(b.created_at))[0];
+    return first ? Math.max(0, (Date.parse(first.created_at) - Date.parse(l.created_at)) / 60_000) : null;
+  };
+  const ym = (iso: string) => new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", timeZone: ctx.gym.timezone }).format(new Date(iso)).slice(0, 7);
+  const [y, m] = ym(ctx.now().toISOString()).split("-").map(Number);
+  const months = Array.from({ length: 6 }, (_, i) => { const d = new Date(Date.UTC(y, m - 1 - (5 - i), 1)); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`; });
+  const byMonth = months.map((month) => {
+    const ls = allLeads.filter((l) => ym(l.created_at) === month);
+    const fc = ls.map(firstContactOf).filter((x): x is number => x !== null);
+    const label = new Date(`${month}-15T12:00:00Z`).toLocaleDateString("en-US", { month: "short", year: "numeric", timeZone: "UTC" });
+    return { month, label, leads: ls.length, trial: ls.filter(reachedTrial).length, joined: ls.filter((l) => l.stage === "joined").length, medianFirstContactMinutes: median(fc) };
+  });
   return {
+    byMonth,
     days, since, total: row("all", leads), bySource,
     medianFirstContactMinutes: median(firstContact.map((m) => Math.max(0, m))),
     contactedWithinHour: firstContact.filter((m) => m <= 60).length, contacted: firstContact.length, neverContacted,
