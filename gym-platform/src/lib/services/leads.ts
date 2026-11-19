@@ -146,3 +146,70 @@ export async function changeStage(ctx: Ctx, input: { leadId: string; stage: Lead
   if (input.stage === "lost" && !input.lostReason?.trim()) throw new AppError("Pick why this lead was lost.", 400, "LOST_REASON");
   return moveLead(ctx, input);
 }
+
+// ---------------------------------------------------------------- results
+export const SOURCE_LABEL: Record<string, string> = { web_form: "Website form", public_page: "Trial booked online", missed_call: "Missed call", sms: "Texted the gym", manual: "Added by staff", api: "API / integration", walk_in: "Walk-in", referral: "Referral", instagram: "Instagram", facebook: "Facebook", google: "Google", tiktok: "TikTok", yelp: "Yelp" };
+const TRIAL_OR_LATER = new Set(["trial_booked", "trial_done", "joined"]);
+const HUMAN_CONTACT = new Set(["call", "text", "email"]);
+
+export interface SourceRow { source: string; label: string; leads: number; trial: number; joined: number; lost: number; open: number }
+export interface LeadReport {
+  days: number; since: string;
+  total: SourceRow; bySource: SourceRow[];
+  /** Minutes from a lead arriving to the first call, text or email from staff. */
+  medianFirstContactMinutes: number | null;
+  contactedWithinHour: number; contacted: number; neverContacted: number;
+  missedCalls: { total: number; returned: number; spam: number; open: number };
+}
+
+const median = (xs: number[]) => {
+  if (!xs.length) return null;
+  const s = [...xs].sort((a, b) => a - b), m = Math.floor(s.length / 2);
+  return Math.round(s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2);
+};
+
+/**
+ * Leads that arrived in the last `days` days: where they came from, how many
+ * booked a trial and joined, and how quickly someone got back to them.
+ * Automated texts don't count as contact; only staff calls, texts and emails do.
+ */
+export async function leadReport(ctx: Ctx, days = 30): Promise<LeadReport> {
+  const since = new Date(ctx.now().getTime() - days * 86_400_000).toISOString();
+  const [allLeads, acts, calls] = await Promise.all([
+    ctx.store.list("leads", { where: { gym_id: ctx.gym.id } }),
+    ctx.store.list("lead_activities", { where: { gym_id: ctx.gym.id } }),
+    ctx.store.list("call_events", { where: { gym_id: ctx.gym.id, outcome: "missed" } }),
+  ]);
+  const leads = allLeads.filter((l) => l.created_at >= since);
+  const byLead = new Map<string, typeof acts>();
+  for (const a of acts) byLead.set(a.lead_id, [...(byLead.get(a.lead_id) ?? []), a]);
+  const reachedTrial = (l: Lead) => TRIAL_OR_LATER.has(l.stage) || (byLead.get(l.id) ?? []).some((a) => a.kind === "stage" && TRIAL_OR_LATER.has(a.outcome ?? ""));
+
+  const row = (source: string, ls: Lead[]): SourceRow => ({
+    source, label: SOURCE_LABEL[source] ?? (source.charAt(0).toUpperCase() + source.slice(1)).replace(/_/g, " "), leads: ls.length,
+    trial: ls.filter(reachedTrial).length, joined: ls.filter((l) => l.stage === "joined").length,
+    lost: ls.filter((l) => l.stage === "lost").length, open: ls.filter(isOpenLead).length,
+  });
+  const sources = [...new Set(leads.map((l) => l.source))];
+  const bySource = sources.map((s) => row(s, leads.filter((l) => l.source === s))).sort((a, b) => b.leads - a.leads || a.label.localeCompare(b.label));
+
+  const firstContact: number[] = [];
+  let neverContacted = 0;
+  for (const l of leads) {
+    const first = (byLead.get(l.id) ?? []).filter((a) => HUMAN_CONTACT.has(a.kind) && a.created_by).sort((a, b) => a.created_at.localeCompare(b.created_at))[0];
+    if (first) firstContact.push((Date.parse(first.created_at) - Date.parse(l.created_at)) / 60_000);
+    else if (isOpenLead(l) || l.stage === "lost") neverContacted++;
+  }
+  const recentCalls = calls.filter((c) => c.created_at >= since);
+  return {
+    days, since, total: row("all", leads), bySource,
+    medianFirstContactMinutes: median(firstContact.map((m) => Math.max(0, m))),
+    contactedWithinHour: firstContact.filter((m) => m <= 60).length, contacted: firstContact.length, neverContacted,
+    missedCalls: {
+      total: recentCalls.length,
+      returned: recentCalls.filter((c) => c.callback_attempts > 0 || c.followup_status === "done").length,
+      spam: recentCalls.filter((c) => c.last_outcome === "spam").length,
+      open: recentCalls.filter((c) => c.followup_status === "open" || c.followup_status === "attempted").length,
+    },
+  };
+}

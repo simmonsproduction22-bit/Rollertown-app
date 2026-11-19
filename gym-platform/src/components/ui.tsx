@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { ComponentProps, ReactNode } from "react";
+import { Children, type ComponentProps, type ReactNode } from "react";
 
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
 
@@ -60,7 +60,8 @@ export function Table({ head, children, empty }: { head: string[]; children: Rea
         <thead className="border-b border-line"><tr>{head.map((h) => <th key={h} className="th" scope="col">{h}</th>)}</tr></thead>
         <tbody className="divide-y divide-line">{children}</tbody>
       </table>
-      {empty && <p className="p-4 text-sm text-muted">{empty}</p>}
+      {/* Only when there are no rows, whether or not the caller checked. */}
+      {empty && Children.toArray(children).length === 0 && <p className="p-4 text-sm text-muted">{empty}</p>}
     </div>
   );
 }

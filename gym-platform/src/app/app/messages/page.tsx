@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { one, pageCtx, type SP } from "@/lib/ctx";
 import { AutomationEditor } from "@/components/automation-editor";
-import { Badge, Card, Field, Flash, PageHeader, Table, Tabs, cx } from "@/components/ui";
+import { Badge, Card, Field, Flash, PageHeader, Stat, Table, Tabs, cx } from "@/components/ui";
 import { ago, dateFmt } from "@/lib/format";
 import { can } from "@/lib/auth/roles";
 import { automationToggleAction, leadAction, runAutomationsAction, sendMessageAction } from "@/app/actions/staff";
@@ -13,7 +13,7 @@ import { missedCallSettings, quietHours, staffAlerts } from "@/lib/domain/settin
 import { env } from "@/lib/env";
 import { CALL_OUTCOME_LABEL, openMissedCalls } from "@/lib/services/calls";
 import { textBlockedReason } from "@/lib/services/comms";
-import { followUpQueue, STAGE_LABEL, type FollowUpReason } from "@/lib/services/leads";
+import { followUpQueue, leadReport, STAGE_LABEL, type FollowUpReason } from "@/lib/services/leads";
 import type { Ctx } from "@/lib/services/context";
 
 export const metadata = { title: "Messages & leads" };
@@ -37,6 +37,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: SP 
   const tabs = [
     { key: "inbox", label: "SMS inbox", href: "/app/messages" },
     ...(desk ? [{ key: "followup", label: `To do${queue.length ? ` (${queue.length})` : ""}`, href: "/app/messages?tab=followup" }, { key: "calls", label: `Missed calls${openCalls.length ? ` (${openCalls.length})` : ""}`, href: "/app/messages?tab=calls" }] : []),
+    ...(desk ? [{ key: "results", label: "Results", href: "/app/messages?tab=results" }] : []),
     ...(coachOnly ? [] : [{ key: "leads", label: "Lead pipeline", href: "/app/messages?tab=leads" }, { key: "automations", label: "Automations", href: "/app/messages?tab=automations" }]),
   ];
 
@@ -49,6 +50,7 @@ export default async function MessagesPage({ searchParams }: { searchParams: SP 
       {tab === "followup" && desk && <FollowUp ctx={ctx} queue={queue} />}
       {tab === "calls" && desk && <Calls ctx={ctx} open={openCalls} canSettings={can(s.role, "settings.manage")} />}
       {tab === "leads" && !coachOnly && <Leads ctx={ctx} desk={desk} />}
+      {tab === "results" && desk && <Results ctx={ctx} days={[30, 90, 365].includes(Number(one(sp.days))) ? Number(one(sp.days)) : 30} />}
       {tab === "automations" && !coachOnly && <Automations ctx={ctx} edit={one(sp.edit)} canEdit={can(s.role, "settings.manage")} />}
     </>
   );
@@ -336,5 +338,55 @@ function StaffAlertsForm({ ctx }: { ctx: Ctx }) {
       {!env.outreachSendEnabled && <p className="text-xs text-warn">Sending is off on this server (OUTREACH_SEND_ENABLED), so alerts are recorded but not sent.</p>}
       <button className="min-h-11 rounded-lg bg-brand px-4 font-semibold text-brand-fg">Save alerts</button>
     </form>
+  );
+}
+
+const pct = (n: number, d: number) => (d ? `${Math.round((n / d) * 100)}%` : "–");
+const minutesLabel = (m: number | null) => (m === null ? "–" : m < 60 ? `${m} min` : m < 48 * 60 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} days`);
+
+async function Results({ ctx, days }: { ctx: Ctx; days: number }) {
+  const r = await leadReport(ctx, days);
+  const t = r.total;
+  return (
+    <>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-muted">Leads that came in during the last {days} days, and what happened to them so far.</p>
+        <nav className="flex gap-1 text-sm" aria-label="Period">{[30, 90, 365].map((d) => <Link key={d} href={`/app/messages?tab=results&days=${d}`} className={cx("rounded-lg border border-line px-3 py-1.5", d === days && "bg-raised font-semibold")}>{d === 365 ? "12 months" : `${d} days`}</Link>)}</nav>
+      </div>
+      <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Stat label="New leads" value={t.leads} hint={`${t.open} still open`} />
+        <Stat label="Booked a trial" value={pct(t.trial, t.leads)} hint={`${t.trial} of ${t.leads}`} />
+        <Stat label="Joined" value={pct(t.joined, t.leads)} hint={`${t.joined} of ${t.leads}`} tone={t.joined ? "ok" : undefined} />
+        <Stat label="First reply from staff" value={minutesLabel(r.medianFirstContactMinutes)} hint={r.contacted ? `typical time · ${pct(r.contactedWithinHour, r.contacted)} within an hour` : "no calls, texts or emails logged yet"} tone={r.medianFirstContactMinutes !== null && r.medianFirstContactMinutes > 60 ? "warn" : undefined} />
+      </div>
+      <div className="grid gap-4 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          <Card title="Where leads come from">
+            <Table head={["Source", "Leads", "Booked a trial", "Joined", "Lost", "Open"]} empty="No leads in this period.">
+              {r.bySource.map((s) => (
+                <tr key={s.source}>
+                  <td className="td font-medium">{s.label}</td>
+                  <td className="td tabular-nums">{s.leads}</td>
+                  <td className="td tabular-nums">{s.trial} <span className="text-xs text-muted">{pct(s.trial, s.leads)}</span></td>
+                  <td className="td tabular-nums">{s.joined} <span className="text-xs text-muted">{pct(s.joined, s.leads)}</span></td>
+                  <td className="td tabular-nums">{s.lost}</td>
+                  <td className="td tabular-nums">{s.open}</td>
+                </tr>
+              ))}
+            </Table>
+          </Card>
+        </div>
+        <Card title="Missed calls">
+          <dl className="grid grid-cols-2 gap-y-2 text-sm">
+            <dt className="text-muted">Missed</dt><dd className="tabular-nums">{r.missedCalls.total}</dd>
+            <dt className="text-muted">Called back</dt><dd className="tabular-nums">{r.missedCalls.returned} <span className="text-xs text-muted">{pct(r.missedCalls.returned, r.missedCalls.total - r.missedCalls.spam)}</span></dd>
+            <dt className="text-muted">Spam / wrong number</dt><dd className="tabular-nums">{r.missedCalls.spam}</dd>
+            <dt className="text-muted">Still to return</dt><dd className={cx("tabular-nums", r.missedCalls.open > 0 && "font-semibold text-warn")}>{r.missedCalls.open}</dd>
+          </dl>
+          {r.neverContacted > 0 && <p className="mt-3 text-sm"><Link href="/app/messages?tab=followup" className="underline">{r.neverContacted} lead{r.neverContacted === 1 ? "" : "s"}</Link> from this period {r.neverContacted === 1 ? "has" : "have"} no call, text or email from staff yet.</p>}
+        </Card>
+      </div>
+      <p className="mt-3 text-xs text-muted">&quot;Booked a trial&quot; counts leads that reached trial booked, trial done or joined. &quot;First reply&quot; counts calls, texts and emails by staff, not automatic texts. Recent leads may still convert.</p>
+    </>
   );
 }
