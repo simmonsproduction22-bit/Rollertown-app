@@ -2,6 +2,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { parseRetryDays } from "@/lib/domain/dunning";
 import { elevate, runAction } from "@/lib/ctx";
 import { can } from "@/lib/auth/roles";
 import { bookClass, cancelClassBooking, bookPrivate, cancelPrivate } from "@/lib/services/bookings";
@@ -187,6 +188,8 @@ export async function uploadMappingAction(f: FormData) {
 export async function settingsAction(f: FormData) {
   await runAction("settings.manage", back(f, "/app/settings"), async (ctx) => {
     const cur = ctx.gym.settings;
+    const retry = f.has("retry_days") ? parseRetryDays(s(f, "retry_days")) : { days: cur.dunning.retry_days };
+    if ("error" in retry) throw new AppError(retry.error);
     const next = settingsSchema.parse({
       ...cur,
       cancellation: { window_hours: n(f, "window_hours"), late_cancel_fee_cents: cents(f, "late_fee"), no_show_fee_cents: cents(f, "no_show_fee"), late_cancel_consumes_credit: f.get("consumes") === "on" },
@@ -196,9 +199,10 @@ export async function settingsAction(f: FormData) {
       booking: { open_days_ahead: n(f, "open_days"), waitlist_auto_promote: f.get("auto_promote") === "on", require_waiver: f.get("require_waiver") === "on" },
       packages: { default_expiration_days: n(f, "expiration_days") },
       fee_paid_by: s(f, "fee_paid_by") || "business",
+      dunning: { ...cur.dunning, retry_days: retry.days },
     });
     await ctx.store.update("gyms", ctx.gym.id, { settings: next, name: s(f, "name") || ctx.gym.name, google_review_url: s(f, "review_url") || null, brand_color: /^#[0-9a-f]{6}$/i.test(s(f, "brand_color")) ? s(f, "brand_color") : ctx.gym.brand_color });
-    await audit(ctx, "policy.updated", "gyms", ctx.gym.id, { cancellation: next.cancellation, refunds: next.refunds });
+    await audit(ctx, "policy.updated", "gyms", ctx.gym.id, { cancellation: next.cancellation, refunds: next.refunds, retry_days: next.dunning.retry_days });
     return "Settings saved.";
   });
 }

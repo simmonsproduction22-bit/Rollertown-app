@@ -69,6 +69,10 @@ export default async function SettingsPage({ searchParams }: { searchParams: SP 
               <div className="grid gap-3 sm:grid-cols-2"><Field label="Class reminders (hours before, comma-separated)" name="class_hours" defaultValue={st.reminders.class_hours_before.join(",")} /><Field label="Private reminders (hours before)" name="private_hours" defaultValue={st.reminders.private_hours_before.join(",")} />
                 <Field label="Alert after N days inactive" name="inactive_days" type="number" defaultValue={st.retention.inactive_days} /><Field label="Alert when credits ≤" name="low_credits" type="number" defaultValue={st.retention.package_low_credits} /><Field label="Expiring alert (days)" name="expiring_days" type="number" defaultValue={st.retention.membership_expiring_days} /></div>
             </Card>
+            <Card title="Failed card payments">
+              <Field label="Retry the card (days after it fails, comma-separated)" name="retry_days" defaultValue={st.dunning.retry_days.join(", ")} />
+              <p className="mt-2 text-xs text-muted">For cards charged in this app. Each retry that fails also sends the member a link to update their card, if they allow texts or emails. Leave it blank for no automatic retries. Recording a payment or closing the issue on Payments → Failed stops the retries.</p>
+            </Card>
             <Card title="Transaction fee">
               <p className="text-sm text-muted">Platform fee: <strong className="text-fg">{g.platform_fee_bps / 100}%</strong> per card payment. It&apos;s the only fee and is shown on every receipt.</p>
               <Select label="Who pays it?" name="fee_paid_by" defaultValue={st.fee_paid_by ?? "business"}><option value="business">Gym absorbs it (included in price)</option><option value="customer">Added at checkout as a visible line</option></Select>

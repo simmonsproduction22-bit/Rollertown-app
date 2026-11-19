@@ -130,6 +130,16 @@ const act = async (p, sel) => {
   await coachProfile.goto(desk.url());
   out.coachSeesOwed = await coachProfile.locator('[data-member-owes]').count();
 
+  // Card retry schedule (Settings → Policies).
+  await owner.goto(B + '/app/settings?tab=policies');
+  out.retryDaysDefault = await owner.inputValue('input[name=retry_days]');
+  await owner.fill('input[name=retry_days]', '3, 1');
+  out.retryDaysBad = await act(owner, 'button:has-text("Save settings")');
+  await owner.goto(B + '/app/settings?tab=policies');
+  await owner.fill('input[name=retry_days]', '2, 4, 6');
+  out.retryDaysSaved = await act(owner, 'button:has-text("Save settings")');
+  out.retryDaysAfter = await owner.inputValue('input[name=retry_days]');
+
   console.log(JSON.stringify(out, null, 2));
   await b.close();
 })().catch((e) => { console.error(e); process.exit(1); });

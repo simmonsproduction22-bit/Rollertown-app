@@ -8,7 +8,7 @@ and for whoever sets the gym up.
 
 | Source | How issues get in | What closes them |
 | --- | --- | --- |
-| This app (cards charged here) | Automatically, when a charge fails | A retry that goes through (days 1, 3, 5 and 7 after the failure; the schedule is in the gym settings, with no screen for it yet), or a payment staff record |
+| This app (cards charged here) | Automatically, when a charge fails | A retry that goes through (days 1, 3, 5 and 7 after the failure by default; change it in Settings → Policies → Failed card payments), or a payment staff record |
 | Mindbody | The scheduled sync (only once Mindbody access is verified, see `MINDBODY_SETUP.md`) | Mindbody no longer showing it owed ("Cleared in Mindbody") |
 | Zen Planner | Importing an export file (`ZENPLANNER_SETUP.md`) | The next import no longer showing it |
 | Entered by staff | "Add a member who owes money" on the Failed tab | A payment staff record, or "Close without payment" |

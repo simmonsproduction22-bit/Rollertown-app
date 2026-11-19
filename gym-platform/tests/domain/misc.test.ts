@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { expandSeries } from "@/lib/domain/recurrence";
-import { nextRetryAt } from "@/lib/domain/dunning";
+import { nextRetryAt, parseRetryDays } from "@/lib/domain/dunning";
 import { quote } from "@/lib/domain/pricing";
 import { packageLiability, totalLiability } from "@/lib/domain/liability";
 import { computeRetentionAlerts } from "@/lib/domain/retention";
@@ -23,6 +23,17 @@ describe("dunning", () => {
     expect(nextRetryAt(t0, 1, [1, 3, 5])?.toISOString()).toBe("2026-11-02T00:00:00.000Z");
     expect(nextRetryAt(t0, 3, [1, 3, 5])?.toISOString()).toBe("2026-11-06T00:00:00.000Z");
     expect(nextRetryAt(t0, 4, [1, 3, 5])).toBeNull();
+  });
+  it("reads the retry schedule staff type, and refuses one it can't follow", () => {
+    expect(parseRetryDays("1, 3, 5, 7")).toEqual({ days: [1, 3, 5, 7] });
+    expect(parseRetryDays("2 4")).toEqual({ days: [2, 4] });
+    expect(parseRetryDays("  ")).toEqual({ days: [] });
+    expect(parseRetryDays("3, 1")).toHaveProperty("error");
+    expect(parseRetryDays("1, 1")).toHaveProperty("error");
+    expect(parseRetryDays("0, 2")).toHaveProperty("error");
+    expect(parseRetryDays("1.5")).toHaveProperty("error");
+    expect(parseRetryDays("31")).toHaveProperty("error");
+    expect(parseRetryDays("1,2,3,4,5,6,7")).toHaveProperty("error");
   });
 });
 
