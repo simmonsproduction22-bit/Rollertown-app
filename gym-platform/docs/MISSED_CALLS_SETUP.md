@@ -201,6 +201,13 @@ to send, only that person's sequence stops and the error is shown on the card.
   (2a), but all numbers must be on the account in `TWILIO_ACCOUNT_SID`.
   Registering numbers is a SQL step; there is no admin screen for it.
 - **Voicemail on the forwarded phone** counts as answered (see Ring for).
+- **Voicemail playback uses the account SID and auth token.** Twilio accepts
+  them for recording media but recommends an API key for production; switch
+  `/api/voicemail/<id>` to one before launch. A 0-second recording is
+  dropped.
+- **Delivery reports are only pushed by Twilio.** Twilio suggests polling a
+  text whose status hasn't settled within 12 hours; the app doesn't, so a
+  lost callback leaves the text as "sent".
 - **Voicemails aren't transcribed**, and deleting one means deleting it in
   the Twilio console. Recordings are untested against real Twilio, like the
   rest of this.
