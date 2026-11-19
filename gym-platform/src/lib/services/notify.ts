@@ -2,6 +2,7 @@ import type { Member } from "@/lib/data/types";
 import { env } from "@/lib/env";
 import { emailProvider, render } from "@/lib/messaging/email";
 import { sendSms } from "@/lib/messaging/sms";
+import { gymSmsFrom } from "./sms-from";
 import type { Ctx } from "./context";
 
 type Category = "reminder" | "receipt" | "dunning" | "review_request" | "automation" | "alert" | "waiver" | "other";
@@ -19,7 +20,7 @@ export async function notifyMember(ctx: Ctx, member: Member, msg: { category: Ca
     let status: "queued" | "sent" | "failed" = "queued";
     let error: string | null = null;
     if (immediate) {
-      const r = j.channel === "sms" ? await sendSms(j.to, j.body) : await emailProvider().send({ to: j.to, subject: j.subject ?? ctx.gym.name, text: j.body });
+      const r = j.channel === "sms" ? await sendSms(j.to, j.body, await gymSmsFrom(ctx.store, ctx.gym.id)) : await emailProvider().send({ to: j.to, subject: j.subject ?? ctx.gym.name, text: j.body });
       status = r.status === "failed" ? "failed" : "sent";
       error = r.error ?? null;
     }

@@ -66,6 +66,9 @@ const post = async (path, form) => { const r = await fetch(B + path, { method: '
   await desk.goto(leadUrl);
   await desk.screenshot({ path: 'docs/screenshots/lead-page.png', fullPage: true });
 
+  // The gym's own number routes to it; ?gym= naming another gym is refused.
+  out.numberRoutes = (await post('/api/webhooks/sms', { From: '+15558670001', To: '+15555550100', Body: 'hi' })).status;
+  out.numberCrossed = (await post('/api/webhooks/sms?gym=some-other-gym', { From: '+15558670001', To: '+15555550100', Body: 'hi' })).status;
   // The caller texts STOP: no more texts to them, from anywhere.
   const stop = await post('/api/webhooks/sms?gym=demo-mma', { From: '+15558675309', Body: 'STOP' });
   out.smsWebhook = stop.status;

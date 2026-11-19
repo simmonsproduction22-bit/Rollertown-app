@@ -99,7 +99,15 @@ insert into call_events(gym_id, provider, provider_call_sid, from_phone, outcome
 insert into lead_activities(gym_id, lead_id, kind, body) values
   ('10000000-0000-0000-0000-00000000000a', 'a1000000-0000-0000-0000-000000000001', 'missed_call', 'original note'),
   ('10000000-0000-0000-0000-00000000000b', 'a1000000-0000-0000-0000-000000000002', 'missed_call', 'gym b note');
+insert into gym_phone_numbers(gym_id, phone) values
+  ('10000000-0000-0000-0000-00000000000a', '+15550009001'),
+  ('10000000-0000-0000-0000-00000000000b', '+15550009002');
 do $$ begin
+  begin
+    insert into gym_phone_numbers(gym_id, phone) values ('10000000-0000-0000-0000-00000000000a', '+15550009002');
+    raise exception 'FAIL: one number given to two gyms';
+  exception when unique_violation then raise notice 'ok  a phone number belongs to one gym';
+  end;
   begin
     insert into call_events(gym_id, provider, provider_call_sid, from_phone, outcome) values ('10000000-0000-0000-0000-00000000000a', 'twilio', 'CA1', '+15550000001', 'missed');
     raise exception 'FAIL: the same call recorded twice';
@@ -133,6 +141,17 @@ select pg_temp.expect('owner A sees gym A billing issues only', (select count(*)
 select pg_temp.expect('owner A sees gym A outreach only', (select count(*) from outreach_attempts), 1);
 select pg_temp.expect('owner A sees gym A calls only', (select count(*) from call_events), 1);
 select pg_temp.expect('owner A sees gym A lead history only', (select count(*) from lead_activities), 1);
+select pg_temp.expect('owner A sees gym A phone number only', (select count(*) from gym_phone_numbers), 1);
+do $$ begin
+  begin
+    insert into gym_phone_numbers(gym_id, phone) values ('10000000-0000-0000-0000-00000000000a', '+15550009003');
+    raise exception 'FAIL: owner added a sending number';
+  exception when insufficient_privilege then raise notice 'ok  owner cannot add a sending number';
+  end;
+  update gym_phone_numbers set phone = '+15550009004' where gym_id = '10000000-0000-0000-0000-00000000000a';
+  if exists (select 1 from gym_phone_numbers where phone = '+15550009004') then raise exception 'FAIL: owner changed the sending number'; end if;
+  raise notice 'ok  owner cannot change the sending number';
+end $$;
 select pg_temp.expect('owner A sees gym A templates only', (select count(*) from message_templates), 1);
 select pg_temp.expect('owner A sees gym A integration only', (select count(*) from integration_connections), 1);
 select pg_temp.expect('owner A sees gym A sync runs only', (select count(*) from sync_runs), 1);
@@ -158,6 +177,7 @@ select pg_temp.expect('member cannot read billing issues', (select count(*) from
 select pg_temp.expect('member cannot read outreach', (select count(*) from outreach_attempts), 0);
 select pg_temp.expect('member cannot read calls', (select count(*) from call_events), 0);
 select pg_temp.expect('member cannot read lead history', (select count(*) from lead_activities), 0);
+select pg_temp.expect('member cannot read phone numbers', (select count(*) from gym_phone_numbers), 0);
 select pg_temp.expect('member cannot read templates', (select count(*) from message_templates), 0);
 select pg_temp.expect('member cannot read integrations', (select count(*) from integration_connections), 0);
 update members set phone = '+15550001111' where id = '20000000-0000-0000-0000-000000000001';

@@ -68,11 +68,19 @@ export async function runMemberAction(back: string, fn: (ctx: Ctx, s: Session) =
 /**
  * For phone webhooks: the gym named by ?gym=<slug>, or null when it's missing
  * or unknown (outside demo mode), so the route can refuse instead of
- * redirecting or landing on another gym.
+ * redirecting or landing on another gym. When the number that was called or
+ * texted (`To`) is registered to a gym, that gym wins, and a ?gym= naming a
+ * different gym is refused as a crossed-wires setup.
  */
-export async function webhookGymCtx(slug: string | null): Promise<Ctx | null> {
-  if (!slug) return isDemoMode() ? publicCtx(DEMO_GYM_ID) : null;
+export async function webhookGymCtx(slug: string | null, to?: string | null): Promise<Ctx | null> {
   const st = await serviceStore();
+  const owner = to ? await st.first("gym_phone_numbers", { where: { phone: to } }) : null;
+  if (owner) {
+    const named = slug ? await st.first("gyms", { where: { slug } }) : null;
+    if (slug && named?.id !== owner.gym_id) return null;
+    return publicCtx(owner.gym_id, st);
+  }
+  if (!slug) return isDemoMode() ? publicCtx(DEMO_GYM_ID, st) : null;
   const gym = await st.first("gyms", { where: { slug } });
   if (!gym) return isDemoMode() ? publicCtx(DEMO_GYM_ID, st) : null;
   return publicCtx(gym.id, st);

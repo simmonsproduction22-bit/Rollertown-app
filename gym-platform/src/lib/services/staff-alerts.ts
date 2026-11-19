@@ -10,6 +10,7 @@ import { quietHours, staffAlerts } from "@/lib/domain/settings";
 import { env } from "@/lib/env";
 import { emailProvider } from "@/lib/messaging/email";
 import { sendSms } from "@/lib/messaging/sms";
+import { gymSmsFrom } from "./sms-from";
 import type { Ctx } from "./context";
 
 export type StaffAlertKind = "new_lead" | "missed_call" | "reply";
@@ -36,7 +37,7 @@ export async function alertStaff(ctx: Ctx, kind: StaffAlertKind, a: { who: strin
     for (const j of jobs) {
       let status: "sent" | "failed" | "cancelled" = "cancelled", error: string | null = "Not sent: OUTREACH_SEND_ENABLED is off on this server.";
       if (env.outreachSendEnabled) {
-        const r = j.channel === "sms" ? await sendSms(j.to, j.body) : await emailProvider().send({ to: j.to, subject: j.subject ?? ctx.gym.name, text: j.body });
+        const r = j.channel === "sms" ? await sendSms(j.to, j.body, await gymSmsFrom(ctx.store, ctx.gym.id)) : await emailProvider().send({ to: j.to, subject: j.subject ?? ctx.gym.name, text: j.body });
         status = r.status === "failed" ? "failed" : "sent";
         error = r.error ?? null;
       }

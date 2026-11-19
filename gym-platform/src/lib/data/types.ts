@@ -167,6 +167,9 @@ export interface ApiKey { id: UUID; gym_id: UUID; name: string; key_prefix: stri
 export interface WebhookEndpoint { id: UUID; gym_id: UUID; url: string; events: string[]; secret: string; is_active: boolean; created_at: ISO }
 export interface WebhookDelivery { id?: number; gym_id: UUID; endpoint_id: UUID; event: string; payload: unknown; status_code: number | null; attempt: number; delivered_at: ISO | null; created_at: ISO }
 
+/** A gym's own Twilio number. Written by the platform only (no staff write policy). */
+export interface GymPhoneNumber { id: UUID; gym_id: UUID; phone: string; label: string | null; created_at: ISO }
+
 /** Table name → row type. The Store is typed by this map. */
 export interface Tables {
   gyms: Gym; locations: Location; rooms: Room; families: Family; members: Member; guardians: Guardian; coaches: Coach;
@@ -177,7 +180,7 @@ export interface Tables {
   products: Product; memberships: Membership; membership_holds: MembershipHold; entitlements: Entitlement; credit_ledger: CreditLedger;
   payment_methods: PaymentMethod; transactions: Transaction; transaction_items: TransactionItem; splits: Split; refunds: Refund;
   payouts: Payout; mat_rent_charges: MatRentCharge; coach_ledger_entries: CoachLedgerEntry; coach_payout_periods: CoachPayoutPeriod; dunning_attempts: DunningAttempt; card_migrations: CardMigration;
-  card_migration_records: CardMigrationRecord; stripe_events: StripeEvent; integration_connections: IntegrationConnection; sync_runs: SyncRun; billing_issues: BillingIssue; message_templates: MessageTemplate; outreach_attempts: OutreachAttempt; call_events: CallEvent; lead_activities: LeadActivity; inventory_items: InventoryItem;
+  card_migration_records: CardMigrationRecord; stripe_events: StripeEvent; integration_connections: IntegrationConnection; sync_runs: SyncRun; billing_issues: BillingIssue; message_templates: MessageTemplate; outreach_attempts: OutreachAttempt; call_events: CallEvent; lead_activities: LeadActivity; gym_phone_numbers: GymPhoneNumber; inventory_items: InventoryItem;
   waiver_templates: WaiverTemplate; waiver_signatures: WaiverSignature; rank_systems: RankSystem; ranks: Rank; member_ranks: MemberRank;
   promotions: Promotion; techniques: Technique; testing_events: TestingEvent; testing_registrations: TestingRegistration;
   fighters: Fighter; fight_events: FightEvent; fights: Fight; weigh_ins: WeighIn; fight_camps: FightCamp; fighter_documents: FighterDocument;

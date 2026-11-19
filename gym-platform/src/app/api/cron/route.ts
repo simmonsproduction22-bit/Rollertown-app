@@ -6,6 +6,7 @@ import { loadGym, type Ctx } from "@/lib/services/context";
 import { runDueAutomations } from "@/lib/services/comms";
 import { retryFailedPayment } from "@/lib/services/dunning";
 import { sendSms } from "@/lib/messaging/sms";
+import { gymSmsFrom } from "@/lib/services/sms-from";
 import { emailProvider } from "@/lib/messaging/email";
 import { materializeSessions } from "@/lib/services/onboarding";
 import { getMindbodyConnection, runBillingSync } from "@/lib/services/billing-sync";
@@ -27,7 +28,7 @@ export async function GET(req: NextRequest) {
   for (const g of await store.list("gyms")) {
     const ctx: Ctx = { store, gym: await loadGym(store, g.id), actor: { userId: null, label: "cron", role: "system" }, payments: payments(), now: () => now };
     for (const o of (await store.list("notifications_outbox", { where: { gym_id: g.id, status: "queued" } })).filter((x) => x.send_after <= now.toISOString())) {
-      const r = o.channel === "sms" ? await sendSms(o.to_address, o.body) : await emailProvider().send({ to: o.to_address, subject: o.subject ?? g.name, text: o.body });
+      const r = o.channel === "sms" ? await sendSms(o.to_address, o.body, await gymSmsFrom(ctx.store, ctx.gym.id)) : await emailProvider().send({ to: o.to_address, subject: o.subject ?? g.name, text: o.body });
       await store.update("notifications_outbox", o.id, { status: r.status === "failed" ? "failed" : "sent", sent_at: now.toISOString(), error: r.error ?? null });
       summary.reminders++;
     }

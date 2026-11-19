@@ -84,3 +84,21 @@ create policy call_events_desk_update on public.call_events for update to authen
   using (app.is_desk(gym_id)) with check (app.is_desk(gym_id));
 create policy lead_activities_desk_read on public.lead_activities for select to authenticated using (app.is_desk(gym_id));
 create policy lead_activities_desk_insert on public.lead_activities for insert to authenticated with check (app.is_desk(gym_id));
+
+-- Each gym's own texting/calling number. A number belongs to one gym only, and
+-- only the platform (service role) adds or changes them: gym managers can edit
+-- their gym's settings, so a number kept there could be set to another gym's
+-- and text as them. Texts go out from the gym's number, or the deployment's
+-- TWILIO_FROM_NUMBER when the gym has none.
+create table public.gym_phone_numbers (
+  id          uuid primary key default gen_random_uuid(),
+  gym_id      uuid not null references public.gyms(id) on delete cascade,
+  phone       text not null unique check (phone ~ '^\+[1-9][0-9]{7,14}$'),
+  label       text,
+  created_at  timestamptz not null default now()
+);
+create index gym_phone_numbers_gym_idx on public.gym_phone_numbers(gym_id);
+alter table public.gym_phone_numbers enable row level security;
+alter table public.gym_phone_numbers force row level security;
+create policy gym_phone_numbers_staff_read on public.gym_phone_numbers for select to authenticated using (app.is_staff(gym_id));
+-- No insert/update/delete policies: service role only.

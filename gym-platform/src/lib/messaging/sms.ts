@@ -11,22 +11,23 @@ export interface SmsResult {
 /** Twilio-style SMS abstraction. Swap providers without touching callers. */
 export interface SmsProvider {
   readonly name: string;
-  send(to: string, body: string): Promise<SmsResult>;
+  /** `from` is the gym's own number; without one, TWILIO_FROM_NUMBER. */
+  send(to: string, body: string, from?: string): Promise<SmsResult>;
 }
 
 const E164 = /^\+[1-9]\d{7,14}$/;
 
 class ConsoleSms implements SmsProvider {
   readonly name = "console";
-  async send(to: string, body: string): Promise<SmsResult> {
-    log.info("sms.stub", { to, body });
+  async send(to: string, body: string, from?: string): Promise<SmsResult> {
+    log.info("sms.stub", { to, from: from ?? env.twilioFrom, body });
     return { providerId: `stub_${crypto.randomUUID().slice(0, 8)}`, status: "sent" };
   }
 }
 
 class TwilioSms implements SmsProvider {
   readonly name = "twilio";
-  async send(to: string, body: string): Promise<SmsResult> {
+  async send(to: string, body: string, from?: string): Promise<SmsResult> {
     const url = `https://api.twilio.com/2010-04-01/Accounts/${env.twilioSid}/Messages.json`;
     const res = await fetch(url, {
       method: "POST",
@@ -34,7 +35,7 @@ class TwilioSms implements SmsProvider {
         Authorization: `Basic ${Buffer.from(`${env.twilioSid}:${env.twilioToken}`).toString("base64")}`,
         "Content-Type": "application/x-www-form-urlencoded",
       },
-      body: new URLSearchParams({ To: to, From: env.twilioFrom, Body: body }),
+      body: new URLSearchParams({ To: to, From: from || env.twilioFrom, Body: body }),
     });
     const json = (await res.json()) as { sid?: string; message?: string };
     if (!res.ok) {
@@ -49,8 +50,9 @@ export function smsProvider(): SmsProvider {
   return env.smsProvider === "twilio" && env.twilioSid && env.twilioToken ? new TwilioSms() : new ConsoleSms();
 }
 
-export async function sendSms(to: string, body: string): Promise<SmsResult> {
+export async function sendSms(to: string, body: string, from?: string): Promise<SmsResult> {
+  if (from && !E164.test(from)) return { providerId: "", status: "failed", error: "Invalid sending number" };
   if (!E164.test(to)) return { providerId: "", status: "failed", error: "Invalid phone number" };
   if (body.length === 0 || body.length > 1600) return { providerId: "", status: "failed", error: "Message must be 1–1600 characters" };
-  return smsProvider().send(to, body);
+  return smsProvider().send(to, body, from);
 }

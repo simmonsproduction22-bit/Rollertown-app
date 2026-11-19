@@ -47,7 +47,7 @@ browser). Names are in `.env.example`.
 | `NEXT_PUBLIC_APP_URL` | The public URL Twilio calls, e.g. `https://app.example.com`. Used in webhook URLs, links in texts and signature checks. |
 | `SMS_PROVIDER` | `twilio` to send real texts. Anything else logs texts to the console. |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` | From the Twilio console. The token also verifies incoming webhooks. |
-| `TWILIO_FROM_NUMBER` | The number texts are sent from, in +1 format. |
+| `TWILIO_FROM_NUMBER` | The shared number texts are sent from, in +1 format, for any gym without its own number (see 2a). |
 | `WEBHOOK_SIGNING_SECRET` | Signs the unsubscribe links in emails (and member QR codes). **Required outside demo mode**: without it, automated emails to leads stop with "WEBHOOK_SIGNING_SECRET is not set" on the sequence card, and members see "check in at the desk" instead of a QR code. Use a long random value; changing it invalidates links already sent. |
 | `OUTREACH_SEND_ENABLED` | **Must be `true` for any text-back, sequence step or staff alert to leave the server.** Otherwise they are recorded as "not sent" so testing never messages anyone. |
 
@@ -66,6 +66,33 @@ In the Twilio console, open the phone number's settings:
 The exact URLs for a gym are shown in the app under Messages & leads → Missed
 calls → Missed-call settings → "Connecting your Twilio number". The gym slug
 is the one in the gym's public page URL (`/g/<slug>`).
+
+## 2a. Give each gym its own number
+
+With more than one gym on a deployment, each needs its own Twilio number,
+otherwise texts from every gym come from `TWILIO_FROM_NUMBER` and replies
+can only be routed to one of them. Buy the number in the same Twilio account
+(Twilio only sends from numbers on the account), point its webhooks at that
+gym (step 2), then register it. **Only the platform can do this**: gym
+managers can't add or change numbers, so one gym can't text as another. Run
+in the Supabase SQL editor (service role):
+
+```sql
+insert into public.gym_phone_numbers (gym_id, phone, label)
+select id, '+15551234567', 'Front desk line' from public.gyms where slug = '<gym slug>';
+```
+
+A number can belong to only one gym. Once registered:
+
+- every text that gym sends (text-backs, sequences, staff texts, alerts,
+  reminders) goes out from it;
+- calls and texts to it go to that gym even if the webhook URL has no `?gym=`;
+- if a webhook URL's `?gym=` names a different gym than the number belongs
+  to, the request is refused (404), so crossed wiring shows up in Twilio's
+  error log instead of landing leads in the wrong gym.
+
+The number in use is shown under Missed-call settings → "Connecting your
+Twilio number".
 
 ## 3. Missed-call settings (manager)
 
@@ -138,9 +165,9 @@ to send, only that person's sequence stops and the error is shown on the card.
 - **Not run against real Twilio.** Do a test with a staff phone first: call the
   number and let it ring out, check the text-back arrives and the call is
   listed, reply to the text, text STOP and START.
-- **One sending number per deployment** (`TWILIO_FROM_NUMBER`). Every gym's
-  texts come from it. Per-gym numbers need a column on `gyms` and a change in
-  `sendSms`.
+- **One Twilio account per deployment.** Each gym can have its own number
+  (2a), but all numbers must be on the account in `TWILIO_ACCOUNT_SID`.
+  Registering numbers is a SQL step; there is no admin screen for it.
 - **Voicemail on the forwarded phone** counts as answered (see Ring for).
 - **No voicemail recording** in the app. The caller hears a message and the
   call ends.

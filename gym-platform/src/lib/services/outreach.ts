@@ -19,6 +19,7 @@ import { env } from "@/lib/env";
 import { dateFmt, money } from "@/lib/format";
 import { emailProvider } from "@/lib/messaging/email";
 import { sendSms } from "@/lib/messaging/sms";
+import { gymSmsFrom } from "./sms-from";
 import { AppError } from "@/lib/result";
 import { audit, mustGet, type Ctx } from "./context";
 import { contactFor } from "./notify";
@@ -102,7 +103,7 @@ export async function sendOutreach(ctx: Ctx, input: {
   let status: OutreachAttempt["status"] = "not_sent";
   let error: string | null = "Sending is turned off on this server (OUTREACH_SEND_ENABLED). Nothing was sent.";
   if (env.outreachSendEnabled) {
-    const res = input.channel === "sms" ? await sendSms(to, body) : await emailProvider().send({ to, subject: subject ?? ctx.gym.name, text: body });
+    const res = input.channel === "sms" ? await sendSms(to, body, await gymSmsFrom(ctx.store, ctx.gym.id)) : await emailProvider().send({ to, subject: subject ?? ctx.gym.name, text: body });
     status = res.status === "failed" ? "failed" : "sent";
     error = res.error ?? null;
     await ctx.store.insert("notifications_outbox", { gym_id: ctx.gym.id, channel: input.channel, to_address: to, subject, body, category: "dunning", ref_id: issue.id, send_after: ctx.now().toISOString(), sent_at: status === "sent" ? ctx.now().toISOString() : null, status, error, created_at: ctx.now().toISOString() });

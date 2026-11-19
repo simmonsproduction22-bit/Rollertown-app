@@ -137,10 +137,11 @@ async function FollowUp({ ctx, queue, who }: { ctx: Ctx; queue: Awaited<ReturnTy
 
 async function Calls({ ctx, open, canSettings }: { ctx: Ctx; open: CallEvent[]; canSettings: boolean }) {
   const tz = ctx.gym.timezone;
-  const [recent, leads, members] = await Promise.all([
+  const [recent, leads, members, numbers] = await Promise.all([
     ctx.store.list("call_events", { where: { gym_id: ctx.gym.id }, order: { column: "created_at", ascending: false }, limit: 30 }),
     ctx.store.list("leads", { where: { gym_id: ctx.gym.id } }),
     ctx.store.list("members", { where: { gym_id: ctx.gym.id } }),
+    ctx.store.list("gym_phone_numbers", { where: { gym_id: ctx.gym.id } }),
   ]);
   const who = (c: CallEvent) => {
     const m = c.member_id ? members.find((x) => x.id === c.member_id) : null;
@@ -213,6 +214,7 @@ async function Calls({ ctx, open, canSettings }: { ctx: Ctx; open: CallEvent[]; 
                 <li>In Twilio, open your phone number&apos;s settings.</li>
                 <li>Voice, &quot;A call comes in&quot;: Webhook, POST, <code className="break-all">{base}/api/webhooks/voice?gym={ctx.gym.slug}</code></li>
                 <li>Messaging, &quot;A message comes in&quot;: Webhook, POST, <code className="break-all">{base}/api/webhooks/sms?gym={ctx.gym.slug}</code></li>
+                <li>Texts go out from: {numbers.length ? <b>{numbers.map((n) => formatPhone(n.phone)).join(", ")}</b> : env.twilioFrom ? <>the shared number {formatPhone(env.twilioFrom)} (no number of this gym&apos;s own is registered)</> : <Badge tone="warn">no number set</Badge>}. Registering a gym&apos;s own number is done by the platform, not here.</li>
                 <li>Twilio status here: {env.twilioSid && env.twilioToken ? <Badge tone="ok">credentials set</Badge> : <Badge tone="warn">not set</Badge>} (server environment variables). Full steps: docs/MISSED_CALLS_SETUP.md.</li>
               </ol>
             </details>
