@@ -38,7 +38,14 @@ async function returnCredit(ctx: Ctx, entId: string, refId: string): Promise<voi
 
 export const bookClassSchema = z.object({ sessionId: z.string().uuid(), memberId: z.string().uuid(), trial: z.boolean().default(false), source: z.string().max(30).default("app") });
 
-export async function bookClass(ctx: Ctx, input: z.input<typeof bookClassSchema>): Promise<ClassBooking> {
+/**
+ * `opts.waiverAtCheckIn`: staff booking a trial for someone on the phone; they
+ * sign the waiver when they arrive (check-in flags a missing one).
+ * `opts.movingTrial`: staff moved their trial to another class, so a trial
+ * booking they cancelled in advance doesn't count as used. Both are set only
+ * by server code, never from a form.
+ */
+export async function bookClass(ctx: Ctx, input: z.input<typeof bookClassSchema>, opts: { waiverAtCheckIn?: boolean; movingTrial?: boolean } = {}): Promise<ClassBooking> {
   const args = bookClassSchema.parse(input);
   const session = await mustGet(ctx, "class_sessions", args.sessionId);
   const member = await mustGet(ctx, "members", args.memberId);
@@ -47,7 +54,7 @@ export async function bookClass(ctx: Ctx, input: z.input<typeof bookClassSchema>
   if (new Date(session.starts_at) < ctx.now()) throw new AppError("This class has already started.");
   const daysAhead = (new Date(session.starts_at).getTime() - ctx.now().getTime()) / 86_400_000;
   if (daysAhead > ctx.gym.settings.booking.open_days_ahead) throw new AppError(`Booking opens ${ctx.gym.settings.booking.open_days_ahead} days before class.`);
-  if (ctx.gym.settings.booking.require_waiver && !(await waiverStatus(ctx, member.id)).ok) throw new AppError("Please sign the current waiver before booking.", 409, "WAIVER_REQUIRED");
+  if (ctx.gym.settings.booking.require_waiver && !opts.waiverAtCheckIn && !(await waiverStatus(ctx, member.id)).ok) throw new AppError("Please sign the current waiver before booking.", 409, "WAIVER_REQUIRED");
   if (["frozen", "cancelled", "alumni"].includes(member.status)) throw new AppError(member.status === "alumni" ? "Your membership has ended. Talk to the front desk to rejoin." : `Membership is ${member.status}. Talk to the front desk to reactivate.`);
   const existing = await ctx.store.first("class_bookings", { where: { session_id: session.id, member_id: member.id } });
   if (existing && !["cancelled", "late_cancelled"].includes(existing.status)) throw new AppError("Already booked.");
@@ -59,7 +66,9 @@ export async function bookClass(ctx: Ctx, input: z.input<typeof bookClassSchema>
     if (!membershipId && !entitlement) throw new AppError("No active membership or class credits. Buy a pack or drop-in first.", 402, "NO_CREDITS");
   } else {
     if (!type.allow_trial) throw new AppError("Trials aren't available for this class.");
-    const priorTrials = await ctx.store.count("class_bookings", { where: { member_id: member.id, is_trial: true } });
+    const priorTrials = opts.movingTrial
+      ? (await ctx.store.list("class_bookings", { where: { member_id: member.id, is_trial: true } })).filter((b) => b.status !== "cancelled").length
+      : await ctx.store.count("class_bookings", { where: { member_id: member.id, is_trial: true } });
     if (priorTrials > 0) throw new AppError("Free trial already used.");
   }
 

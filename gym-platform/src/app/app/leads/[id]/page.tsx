@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { one, pageCtx, type SP } from "@/lib/ctx";
 import { Badge, Card, Field, Flash, PageHeader } from "@/components/ui";
 import { ago, dateFmt, localDate } from "@/lib/format";
-import { leadAssignAction, leadContactAction, leadDetailsAction, leadFollowUpAction, leadStageAction, leadTextAction } from "@/app/actions/leads";
+import { leadAssignAction, leadContactAction, leadTrialAction, leadDetailsAction, leadFollowUpAction, leadStageAction, leadTextAction } from "@/app/actions/leads";
 import type { LeadStage } from "@/lib/data/types";
 import { formatPhone, leadDisplayName } from "@/lib/domain/contact-rules";
 import { CALL_OUTCOME_LABEL, voicemailLength } from "@/lib/services/calls";
@@ -11,7 +11,7 @@ import { QuickReplies } from "@/components/quick-replies";
 import { filledReplies } from "@/lib/domain/settings";
 import { env } from "@/lib/env";
 import { textBlockedReason } from "@/lib/services/comms";
-import { assignableStaff, LOST_REASONS, STAGE_LABEL } from "@/lib/services/leads";
+import { assignableStaff, LOST_REASONS, STAGE_LABEL, trialClassOptions } from "@/lib/services/leads";
 
 export const metadata = { title: "Lead" };
 const STAGES: LeadStage[] = ["new", "contacted", "trial_booked", "trial_done", "joined", "lost"];
@@ -25,11 +25,12 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
   const tz = ctx.gym.timezone;
   const lead = await ctx.store.get("leads", id);
   if (!lead || lead.gym_id !== ctx.gym.id) notFound();
-  const [acts, threads, calls, staff] = await Promise.all([
+  const [acts, threads, calls, staff, trialClasses] = await Promise.all([
     ctx.store.list("lead_activities", { where: { lead_id: lead.id }, order: { column: "created_at", ascending: false } }),
     ctx.store.list("message_threads", { where: { gym_id: ctx.gym.id, lead_id: lead.id } }),
     ctx.store.list("call_events", { where: { gym_id: ctx.gym.id, lead_id: lead.id }, order: { column: "created_at", ascending: false } }),
     assignableStaff(ctx),
+    trialClassOptions(ctx),
   ]);
   const thread = threads.find((t) => !t.coach_id) ?? threads[0] ?? null;
   const msgs = thread ? await ctx.store.list("messages", { where: { thread_id: thread.id }, order: { column: "created_at", ascending: false } }) : [];
@@ -131,6 +132,18 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
               <p className="text-xs text-muted">Logging contact with a new lead moves them to Contacted.</p>
             </form>
           </Card>
+          {open && (
+            <Card title={lead.stage === "trial_booked" ? "Change their trial class" : "Book a trial class"}>
+              {lead.first_name === "Unknown" ? <p className="text-sm text-muted">Add their first name (Contact) before booking.</p> : trialClasses.length === 0 ? <p className="text-sm text-muted">No classes that allow trials in the next two weeks.</p> : (
+                <form action={leadTrialAction} className="space-y-2 text-sm">
+                  <input type="hidden" name="leadId" value={lead.id} /><input type="hidden" name="back" value={here} />
+                  <select name="sessionId" required className="input" aria-label="Class" defaultValue=""><option value="" disabled>Pick a class</option>{trialClasses.map((c) => <option key={c.id} value={c.id}>{c.label}{c.full ? " (full: waitlist)" : ""}</option>)}</select>
+                  <button className="rounded bg-brand px-3 py-2 text-xs font-semibold text-brand-fg">Book trial</button>
+                  <p className="text-xs text-muted">Adds them to the class as a free trial and moves them to Trial booked. They sign the waiver when they arrive.</p>
+                </form>
+              )}
+            </Card>
+          )}
           <Card title="Text them" action={thread ? <Link className="text-sm underline" href={`/app/messages?thread=${thread.id}`}>Open in inbox</Link> : undefined}>
             {blocked ? <p className="text-sm text-muted">{blocked}</p> : (
               <form action={leadTextAction} className="space-y-2">

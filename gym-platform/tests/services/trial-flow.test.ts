@@ -4,7 +4,7 @@ import { bookClass } from "@/lib/services/bookings";
 import { checkIn } from "@/lib/services/checkin";
 import { grantProduct } from "@/lib/services/checkout";
 import { createLead, moveLead } from "@/lib/services/comms";
-import { markTrialAttended } from "@/lib/services/leads";
+import { bookLeadTrial, markTrialAttended, trialClassOptions } from "@/lib/services/leads";
 import type { Ctx } from "@/lib/services/context";
 import { makeCtx, NOW } from "./helpers";
 
@@ -67,5 +67,41 @@ describe("trial flow", () => {
     const txn = (await ctx.store.list("transactions", { where: { gym_id: ctx.gym.id } })).find((t) => !t.membership_id)!;
     await grantProduct(ctx, { member: parent, product, txn, recurringCents: product.price_cents, quantity: 1, discountBps: 0 });
     expect((await ctx.store.get("leads", kid.id))!.stage).toBe("new");
+  });
+});
+
+describe("staff book a trial from the lead page", () => {
+  it("makes their member record, books without a waiver yet, moves the lead, and can move the trial to another class", async () => {
+    const ctx = await makeCtx();
+    expect(ctx.gym.settings.booking.require_waiver).toBe(true);
+    const lead = await createLead(ctx, { firstName: "Ivo", lastName: "Kern", phone: "(555) 300-7000", source: "missed_call" }, { trigger: null });
+    const options = await trialClassOptions(ctx);
+    expect(options.length).toBeGreaterThan(1);
+    const r = await bookLeadTrial(ctx, { leadId: lead.id, sessionId: options[0].id });
+    expect(r.lead).toMatchObject({ stage: "trial_booked", trial_session_id: options[0].id });
+    const member = (await ctx.store.get("members", r.lead.member_id!))!;
+    expect(member).toMatchObject({ first_name: "Ivo", last_name: "Kern", phone: "+15553007000", email: null, status: "trial" });
+    const first = await ctx.store.first("class_bookings", { where: { member_id: member.id, session_id: options[0].id } });
+    expect(first).toMatchObject({ is_trial: true, source: "front_desk" });
+    await expect(bookLeadTrial(ctx, { leadId: lead.id, sessionId: options[0].id })).rejects.toThrow(/already booked into that class/);
+    // Moving it: the first booking is cancelled, the new one is the trial.
+    await bookLeadTrial(ctx, { leadId: lead.id, sessionId: options[1].id });
+    const bookings = await ctx.store.list("class_bookings", { where: { member_id: member.id } });
+    expect(bookings.map((b) => `${b.session_id === options[0].id ? "first" : "second"}:${b.status}`).sort()).toEqual(["first:cancelled", "second:" + (options[1].full ? "waitlisted" : "booked")]);
+    expect((await ctx.store.get("leads", lead.id))?.trial_session_id).toBe(options[1].id);
+    const notes = (await ctx.store.list("lead_activities", { where: { lead_id: lead.id, kind: "note" } })).map((a) => a.body);
+    expect(notes.some((n) => n?.startsWith("Booked a trial:"))).toBe(true);
+    expect(notes.some((n) => n?.startsWith("Moved their trial to"))).toBe(true);
+    // One member record, however many times they're booked.
+    expect(await ctx.store.count("members", { where: { gym_id: ctx.gym.id, phone: "+15553007000" } })).toBe(1);
+  });
+  it("needs a name, and an open lead", async () => {
+    const ctx = await makeCtx();
+    const [opt] = await trialClassOptions(ctx);
+    const unknown = await createLead(ctx, { firstName: "Unknown", phone: "(555) 300-7001", source: "missed_call" }, { trigger: null });
+    await expect(bookLeadTrial(ctx, { leadId: unknown.id, sessionId: opt.id })).rejects.toThrow(/first name/);
+    const lost = await createLead(ctx, { firstName: "Pat", email: "pat.l@example.com", source: "manual" }, { trigger: null });
+    await moveLead(ctx, { leadId: lost.id, stage: "lost", lostReason: "Price" });
+    await expect(bookLeadTrial(ctx, { leadId: lost.id, sessionId: opt.id })).rejects.toThrow(/closed/);
   });
 });

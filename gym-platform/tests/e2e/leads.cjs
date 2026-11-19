@@ -72,6 +72,12 @@ const post = async (path, form) => { const r = await fetch(B + path, { method: '
   out.mineWith = [...new Set(await desk.locator('tbody tr td:nth-child(5)').allTextContents())];
   out.mineEmpty = await desk.locator("text=Nothing of yours waiting.").count();
   await desk.goto(leadUrl);
+  // Book them into a trial class while on the phone.
+  await desk.selectOption('select[name=sessionId]', { index: 1 });
+  out.trialBooked = await act(desk, 'button:has-text("Book trial")');
+  out.trialStage = await desk.locator('text=Trial booked').first().count();
+  out.trialInHistory = await desk.locator('li:has-text("Booked a trial:")').count();
+  out.changeTrialCard = await desk.locator('h2:has-text("Change their trial class")').count();
   await desk.screenshot({ path: 'docs/screenshots/lead-page.png', fullPage: true });
 
   // The gym's own number routes to it; ?gym= naming another gym is refused.

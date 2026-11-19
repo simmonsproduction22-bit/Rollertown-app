@@ -25,6 +25,12 @@ webhook requests in demo mode.
 - **Lead page** (`/app/leads/<id>`): contact details, stage (lost needs a
   reason), next follow-up date, log a call or note, send a text, and the full
   history of calls, texts and notes.
+- **Book a trial from the lead page:** pick a class (next two weeks, classes
+  that allow trials) while you're on the phone. The app makes their member
+  record, books the free trial, notes it in the history and moves them to
+  Trial booked. They sign the waiver when they arrive (check-in flags it).
+  Picking another class later moves the trial; the first booking is
+  cancelled. Needs their first name.
 - **Assigned to:** each lead can be given to someone on the desk or
   management team (lead page → Assigned to). The first person to log a call
   or send a text picks up an unassigned lead. The To do list filters by
