@@ -12,13 +12,14 @@
  */
 import { z } from "zod";
 import type { CallEvent, CallOutcome, Lead } from "@/lib/data/types";
-import { fillSimple, normalizePhone, samePhone } from "@/lib/domain/contact-rules";
+import { fillSimple, formatPhone, leadDisplayName, normalizePhone, samePhone } from "@/lib/domain/contact-rules";
 import { missedCallSettings } from "@/lib/domain/settings";
 import { env } from "@/lib/env";
 import { sendSms } from "@/lib/messaging/sms";
 import { AppError } from "@/lib/result";
 import { addLeadActivity, createLead, findOpenLead, recordLeadContact, startAutomations, textBlockedReason, threadFor } from "./comms";
 import { audit, mustGet, type Ctx } from "./context";
+import { alertStaff } from "./staff-alerts";
 
 export const TEXT_BACK_COOLDOWN_HOURS = 12;
 
@@ -69,6 +70,11 @@ export async function recordCall(ctx: Ctx, input: RecordCallInput): Promise<Call
   const tb = await textBack(ctx, { from, threadId: thread?.id ?? null, firstName: member?.first_name ?? (lead && lead.first_name !== "Unknown" ? lead.first_name : null) });
   const call = await ctx.store.insert("call_events", { ...base, lead_id: lead?.id ?? null, thread_id: thread?.id ?? null, text_back_status: tb.status, text_back_note: tb.note, followup_status: "open", callback_attempts: 0, last_outcome: null, handled_by: null, handled_by_label: null, handled_at: null });
   if (createdLead && lead) await startAutomations(ctx, "missed_call", { leadId: lead.id });
+  // A call staff logged by hand doesn't need an alert; one from the phone system does.
+  if (input.provider === "twilio") {
+    const who = member ? `${member.first_name} ${member.last_name}`.trim() + " (member)" : lead ? leadDisplayName(lead) : "Hidden caller ID";
+    await alertStaff(ctx, "missed_call", { who, detail: from ? `${formatPhone(from)}${tb.status === "sent" ? ", texted back" : ""}` : "no number to call back", path: lead ? `/app/leads/${lead.id}` : "/app/messages?tab=calls", refId: call.id });
+  }
   return call;
 }
 

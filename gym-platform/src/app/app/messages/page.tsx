@@ -5,11 +5,11 @@ import { Badge, Card, Field, Flash, PageHeader, Table, Tabs, cx } from "@/compon
 import { ago, dateFmt } from "@/lib/format";
 import { can } from "@/lib/auth/roles";
 import { automationToggleAction, leadAction, runAutomationsAction, sendMessageAction } from "@/app/actions/staff";
-import { addStarterAutomationsAction, callbackAction, deleteAutomationAction, leadStageAction, logMissedCallAction, missedCallSettingsAction, saveAutomationAction } from "@/app/actions/leads";
+import { addStarterAutomationsAction, callbackAction, deleteAutomationAction, leadStageAction, logMissedCallAction, missedCallSettingsAction, saveAutomationAction, staffAlertsAction } from "@/app/actions/leads";
 import type { CallEvent, Lead, LeadStage } from "@/lib/data/types";
 import { isWiredTrigger, TRIGGERS, type Trigger } from "@/lib/services/automations";
 import { formatPhone, leadDisplayName } from "@/lib/domain/contact-rules";
-import { missedCallSettings, quietHours } from "@/lib/domain/settings";
+import { missedCallSettings, quietHours, staffAlerts } from "@/lib/domain/settings";
 import { env } from "@/lib/env";
 import { CALL_OUTCOME_LABEL, openMissedCalls } from "@/lib/services/calls";
 import { textBlockedReason } from "@/lib/services/comms";
@@ -181,6 +181,7 @@ async function Calls({ ctx, open, canSettings }: { ctx: Ctx; open: CallEvent[]; 
           </form>
         </Card>
         {canSettings ? (
+          <>
           <Card title="Missed-call settings">
             <form action={missedCallSettingsAction} className="space-y-3 text-sm">
               <label className="flex items-start gap-2"><input type="checkbox" name="text_back_enabled" defaultChecked={mc.text_back_enabled} className="mt-1" /><span><b>Text missed callers back automatically</b><span className="block text-xs text-muted">Once per number every 12 hours. Never to someone who replied STOP.</span></span></label>
@@ -206,6 +207,10 @@ async function Calls({ ctx, open, canSettings }: { ctx: Ctx; open: CallEvent[]; 
               </ol>
             </details>
           </Card>
+          <Card title="Staff alerts">
+            <StaffAlertsForm ctx={ctx} />
+          </Card>
+          </>
         ) : (
           <Card title="Missed-call settings"><p className="text-sm text-muted">Text-back is {mc.text_back_enabled ? "on" : "off"}. An owner or manager can change it.</p></Card>
         )}
@@ -313,3 +318,23 @@ async function Automations({ ctx, edit, canEdit }: { ctx: Ctx; edit?: string; ca
 }
 
 const waitLabel = (h: number) => (h === 0 ? "right away" : h % 24 === 0 ? `day ${h / 24}` : `after ${h}h`);
+
+function StaffAlertsForm({ ctx }: { ctx: Ctx }) {
+  const a = staffAlerts(ctx.gym.settings);
+  return (
+    <form action={staffAlertsAction} className="space-y-3 text-sm" id="staff-alerts">
+      <p className="text-xs text-muted">Get a text or email the moment someone is waiting on you. Leads and calls staff enter themselves don&apos;t send alerts.</p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Email alerts to" name="alert_email" type="email" defaultValue={a.email ?? ""} placeholder="frontdesk@yourgym.com" />
+        <Field label="Text alerts to" name="alert_phone" type="tel" defaultValue={formatPhone(a.phone)} placeholder="(555) 123-4567" hint="Not during quiet hours." />
+      </div>
+      <fieldset className="flex flex-wrap gap-4">
+        <label className="flex items-center gap-2"><input type="checkbox" name="new_lead" defaultChecked={a.new_lead} /> New lead</label>
+        <label className="flex items-center gap-2"><input type="checkbox" name="missed_call" defaultChecked={a.missed_call} /> Missed call</label>
+        <label className="flex items-center gap-2"><input type="checkbox" name="reply" defaultChecked={a.reply} /> Someone texts the gym</label>
+      </fieldset>
+      {!env.outreachSendEnabled && <p className="text-xs text-warn">Sending is off on this server (OUTREACH_SEND_ENABLED), so alerts are recorded but not sent.</p>}
+      <button className="min-h-11 rounded-lg bg-brand px-4 font-semibold text-brand-fg">Save alerts</button>
+    </form>
+  );
+}

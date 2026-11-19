@@ -80,6 +80,15 @@ const post = async (path, form) => { const r = await fetch(B + path, { method: '
   out.settingsNoStop = await act(owner, 'button:has-text("Save"):below(textarea[name=text_back])');
   await owner.fill('textarea[name=text_back]', 'Hi from {gym_name}! Sorry we missed you. Reply STOP to opt out.');
   out.settingsSaved = await act(owner, 'button:has-text("Save"):below(textarea[name=text_back])');
+  // Staff alerts: a bad phone is refused, then saved.
+  await owner.fill('#staff-alerts input[name=alert_email]', 'desk@example.com');
+  await owner.fill('#staff-alerts input[name=alert_phone]', '555-0199');
+  out.alertsBadPhone = await act(owner, '#staff-alerts button');
+  await owner.fill('#staff-alerts input[name=alert_email]', 'desk@example.com');
+  await owner.fill('#staff-alerts input[name=alert_phone]', '(555) 555-0199');
+  out.alertsSaved = await act(owner, '#staff-alerts button');
+  out.alertsPhoneShown = await owner.locator('#staff-alerts input[name=alert_phone]').inputValue();
+  out.alertsSendOffNote = await owner.locator('#staff-alerts >> text=alerts are recorded but not sent').count();
   console.log(JSON.stringify(out, null, 2));
   await b.close();
 })().catch((e) => { console.error(e); process.exit(1); });

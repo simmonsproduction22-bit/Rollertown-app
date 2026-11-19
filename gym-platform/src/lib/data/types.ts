@@ -30,6 +30,16 @@ export interface GymSettings {
   missed_calls?: MissedCallSettings;
   /** Automated texts and emails wait until this window ends (gym's local time, 24h clock). */
   quiet_hours?: { start: number; end: number };
+  /** Tell the gym's staff when a lead, missed call or reply comes in. */
+  staff_alerts?: StaffAlertSettings;
+}
+export interface StaffAlertSettings {
+  email: string | null;
+  /** E.164. No alert texts during quiet hours (they are skipped, not queued); emails always go. */
+  phone: string | null;
+  new_lead: boolean;
+  missed_call: boolean;
+  reply: boolean;
 }
 export interface MissedCallSettings {
   /** Text the caller back automatically after a missed call. */

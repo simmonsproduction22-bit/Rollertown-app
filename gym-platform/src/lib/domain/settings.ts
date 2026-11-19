@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { GymSettings, MissedCallSettings } from "@/lib/data/types";
+import type { GymSettings, MissedCallSettings, StaffAlertSettings } from "@/lib/data/types";
 
 export const DEFAULT_SETTINGS: GymSettings = {
   cancellation: { window_hours: 12, late_cancel_fee_cents: 1500, no_show_fee_cents: 2000, late_cancel_consumes_credit: true },
@@ -25,6 +25,9 @@ export const DEFAULT_QUIET_HOURS = { start: 21, end: 8 };
 
 export const missedCallSettings = (s: GymSettings): MissedCallSettings => ({ ...DEFAULT_MISSED_CALLS, ...(s.missed_calls ?? {}) });
 export const quietHours = (s: GymSettings) => s.quiet_hours ?? DEFAULT_QUIET_HOURS;
+/** No addresses until a manager adds them, so nothing is sent by default. */
+export const DEFAULT_STAFF_ALERTS: StaffAlertSettings = { email: null, phone: null, new_lead: true, missed_call: true, reply: true };
+export const staffAlerts = (s: GymSettings): StaffAlertSettings => ({ ...DEFAULT_STAFF_ALERTS, ...s.staff_alerts });
 
 const hours = z.array(z.number().int().min(0).max(168)).max(4);
 const channels = z.array(z.enum(["email", "sms"])).max(2);
@@ -59,6 +62,7 @@ export const settingsSchema = z.object({
     ring_seconds: z.number().int().min(5).max(60),
   }).optional(),
   quiet_hours: z.object({ start: z.number().int().min(0).max(23), end: z.number().int().min(0).max(23) }).optional(),
+  staff_alerts: z.object({ email: z.string().email().nullable(), phone: z.string().regex(/^\+[1-9]\d{6,14}$/).nullable(), new_lead: z.boolean(), missed_call: z.boolean(), reply: z.boolean() }).optional(),
 });
 
 export function withDefaults(s: Partial<GymSettings> | null | undefined): GymSettings {

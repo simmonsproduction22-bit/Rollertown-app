@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Lead, LeadActivityKind, LeadStage, MessageThread } from "@/lib/data/types";
-import { isQuietHours, isStartKeyword, isStopKeyword, leadDisplayName, normalizePhone, samePhone } from "@/lib/domain/contact-rules";
+import { formatPhone, isQuietHours, isStartKeyword, isStopKeyword, leadDisplayName, normalizePhone, samePhone } from "@/lib/domain/contact-rules";
 import { quietHours } from "@/lib/domain/settings";
 import { emailProvider } from "@/lib/messaging/email";
 import { log } from "@/lib/log";
@@ -12,7 +12,11 @@ import { AppError } from "@/lib/result";
 import { audit, mustGet, type Ctx } from "./context";
 import { fillTemplate, notifyMember } from "./notify";
 import { rankViews } from "./ranks";
+import { alertStaff } from "./staff-alerts";
 import { emitWebhook } from "./webhooks";
+
+/** Came from the public form, the API or a webhook, not a signed-in staff member. */
+const fromOutside = (ctx: Ctx) => ctx.actor.userId === null;
 
 const phone = z.string().trim().transform((v) => {
   const digits = v.replace(/[^\d+]/g, "");
@@ -59,12 +63,15 @@ export async function createLead(ctx: Ctx, input: z.input<typeof leadSchema>, op
     if (!existing.interest && a.interest) patch.interest = a.interest;
     const updated = await ctx.store.update("leads", existing.id, patch);
     await addLeadActivity(ctx, existing.id, "merged", { body: `Got in touch again (${a.source})${a.interest && a.interest !== existing.interest ? `: ${a.interest}` : ""}.` });
+    if (fromOutside(ctx) && a.source !== "missed_call" && a.source !== "sms") await alertStaff(ctx, "new_lead", { who: leadDisplayName(updated), detail: `got in touch again via ${a.source.replace(/_/g, " ")}`, path: `/app/leads/${existing.id}`, refId: existing.id });
     return { ...updated, merged: true };
   }
   const lead = await ctx.store.insert("leads", { gym_id: ctx.gym.id, first_name: a.firstName, last_name: a.lastName ?? null, email: a.email || null, phone: a.phone || null, interest: a.interest ?? null, source: a.source, stage: "new", sms_opt_out: opts.optedOut ?? false, last_contact_at: null, next_follow_up_at: now, contact_attempts: 0, created_at: now, stage_changed_at: now });
   const trigger = opts.trigger === undefined ? "lead_created" : opts.trigger;
   if (trigger) await startAutomations(ctx, trigger, { leadId: lead.id });
   await emitWebhook(ctx, "lead.created", { lead_id: lead.id });
+  // Missed calls and texts send their own alert; staff entering a lead themselves don't need one.
+  if (fromOutside(ctx) && a.source !== "missed_call" && a.source !== "sms") await alertStaff(ctx, "new_lead", { who: leadDisplayName(lead), detail: [a.source.replace(/_/g, " "), a.interest].filter(Boolean).join(", "), path: `/app/leads/${lead.id}`, refId: lead.id });
   return lead;
 }
 
@@ -248,6 +255,8 @@ export async function receiveSms(ctx: Ctx, fromRaw: string, body: string) {
 
   await ctx.store.insert("messages", { gym_id: ctx.gym.id, thread_id: thread.id, direction: "inbound", channel: "sms", body: body.slice(0, 1600), status: "received", created_at: ctx.now().toISOString() });
   await ctx.store.update("message_threads", thread.id, { last_message_at: ctx.now().toISOString(), unread_count: thread.unread_count + 1 });
+  // Coaches' own inboxes and STOP/START don't page the gym's staff.
+  if (!thread.coach_id && !stop && !start) await alertStaff(ctx, "reply", { who: thread.contact_name ?? formatPhone(from), detail: body.trim().slice(0, 120), path: thread.lead_id ? `/app/leads/${thread.lead_id}` : `/app/messages?thread=${thread.id}`, refId: thread.id });
   return thread;
 }
 
