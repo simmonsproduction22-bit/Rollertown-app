@@ -146,7 +146,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: SP 
         </Card>
       )}
       {tab === "roles" && (
-        <div className="mt-6 grid gap-6 lg:grid-cols-2">
+        <div className="mt-6 grid gap-6 lg:grid-cols-2 [&>*]:min-w-0">
           <Card title="Invite someone">
             <form action={inviteAction} className="space-y-3">
               <Field label="Email" name="email" type="email" required autoComplete="off" />
