@@ -217,7 +217,7 @@ export async function recordLeadContact(ctx: Ctx, leadId: string, kind: "call" |
 export async function receiveSms(ctx: Ctx, fromRaw: string, body: string) {
   const from = normalizePhone(fromRaw);
   if (!from) throw new AppError("Unrecognised sender number.", 400, "BAD_FROM");
-  const stop = isStopKeyword(body), start = isStartKeyword(body);
+  const stop = isStopKeyword(body);
   const [members, leads, allThreads] = await Promise.all([
     ctx.store.list("members", { where: { gym_id: ctx.gym.id } }),
     ctx.store.list("leads", { where: { gym_id: ctx.gym.id } }),
@@ -225,6 +225,8 @@ export async function receiveSms(ctx: Ctx, fromRaw: string, body: string) {
   ]);
   const myMembers = members.filter((m) => samePhone(m.phone, from));
   const myLeads = leads.filter((l) => samePhone(l.phone, from));
+  // START/YES only means "opt me back in" from someone who opted out; otherwise "Yes" is an answer to a question.
+  const start = isStartKeyword(body) && (myMembers.some((m) => !m.sms_opt_in) || myLeads.some((l) => l.sms_opt_out));
 
   let thread = allThreads.filter((t) => samePhone(t.contact_phone, from)).sort((a, b) => (a.last_message_at < b.last_message_at ? 1 : -1))[0];
   if (!thread) {

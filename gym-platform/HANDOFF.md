@@ -4,7 +4,7 @@ All-in-one gym software for martial arts, MMA, BJJ, Muay Thai and boxing gyms an
 
 - **Repo:** `simmonsproduction22-bit/Rollertown-app`, branch `claude/gracious-tesla-4eyc6n`, folder `gym-platform/`. Not merged to main; no pull request open.
 - **Stack:** Next.js 15 (App Router), React 19, TypeScript, Tailwind 3, Supabase (Postgres, Auth, RLS, Storage), Stripe Connect and Stripe Billing (test mode only), Twilio-style SMS, Resend-style email, zod, vitest, Playwright.
-- **Status:** complete draft, round 2 done, plus payment recovery with an optional Mindbody source (built and tested on mocks; see `docs/MINDBODY_SETUP.md`) and a Zen Planner connection by exported CSV report (ready to use; see `docs/ZENPLANNER_SETUP.md`). Every screen works in demo mode on seeded data with no keys. Stripe test-mode code paths are written and unit-tested against a fake provider, but they haven't been run against a real Stripe test account yet. Start with `docs/STRIPE_RUNBOOK.md`.
+- **Status:** complete draft, round 2 done, plus payment recovery with an optional Mindbody source (built and tested on mocks; see `docs/MINDBODY_SETUP.md`) a Zen Planner connection by exported CSV report (ready to use; see `docs/ZENPLANNER_SETUP.md`), and missed calls with lead follow-up (built and tested with Twilio-shaped requests; see `docs/MISSED_CALLS_SETUP.md`). Every screen works in demo mode on seeded data with no keys. Stripe test-mode code paths are written and unit-tested against a fake provider, but they haven't been run against a real Stripe test account yet. Start with `docs/STRIPE_RUNBOOK.md`.
 
 Screenshots are in `docs/screenshots/`.
 
@@ -14,20 +14,20 @@ Screenshots are in `docs/screenshots/`.
 cd gym-platform
 npm install
 npm run dev          # http://localhost:3000, demo mode when Supabase keys are blank
-npm test             # 186 vitest tests
+npm test             # 225 vitest tests
 npm run typecheck
-DATABASE_URL=postgres://... scripts/verify-schema.sh   # migrations 0001–0016 + 68 RLS checks on an empty Postgres
+DATABASE_URL=postgres://... scripts/verify-schema.sh   # migrations 0001–0017 + 81 RLS checks on an empty Postgres
 ```
 
 Go to `/login` and pick a role. Key routes: `/app` (staff), `/m` (member phone app), `/kiosk`, `/g/demo-mma` (public page with Buy), `/onboarding`.
 
-Browser checks: `node tests/e2e/smoke.cjs`, `node tests/e2e/round2.cjs` `node tests/e2e/billing.cjs` and `node tests/e2e/zenplanner.cjs` (set `BASE_URL`, server running).
+Browser checks: `node tests/e2e/smoke.cjs`, `round2.cjs`, `billing.cjs`, `zenplanner.cjs`, `leads.cjs` and `automations.cjs` in `tests/e2e/` (set `BASE_URL`, server running).
 
 ## Done and verified
 
-Verified by: 186 vitest tests; 68 row-level-security checks on real Postgres 16 (72 tables, all with RLS forced); the full seed loading under every constraint; `next build` passing; and Playwright runs of trial booking, refunds, member booking, the Simple dashboard, the Alumni tab, Coach payouts, the plan editor, the card migration Start flow, public-page Buy, payment recovery and the Zen Planner preview/import (demo).
+Verified by: 225 vitest tests; 81 row-level-security checks on real Postgres 16 (74 tables, all with RLS forced); the full seed loading under every constraint; `next build` passing; and Playwright runs of trial booking, refunds, member booking, the Simple dashboard, the Alumni tab, Coach payouts, the plan editor, the card migration Start flow, public-page Buy, payment recovery, the Zen Planner preview/import, missed calls and lead follow-up, and the automation editor (demo).
 
-- **Database:** migrations `0001`–`0014`, every table with RLS enabled and forced. Roles: owner, manager, front desk, head coach, staff coach, independent coach, member, guardian, anonymous storefront. Tests confirm gyms can't see each other's data.
+- **Database:** migrations `0001`–`0017`, every table with RLS enabled and forced. Roles: owner, manager, front desk, head coach, staff coach, independent coach, member, guardian, anonymous storefront. Tests confirm gyms can't see each other's data.
 - **Security (round 2):** members can only change their own contact fields (`0010` trigger allowlist). They can no longer write bookings directly. Member self-service runs on the service store, but only after ownership and gym checks. Staff actions that took a bare ID now go through `mustGet`, which checks `gym_id`.
 - **Money:** Stripe Connect separate charges and transfers. Exactly **one transfer per sale, to the gym**. The coach's share goes to the gym too. Splits are in `src/lib/domain/splits.ts` and always total to the cent. Refunds reverse per transfer, proportionally.
 - **Coach payouts (gym-managed):** coaches have no Stripe accounts. A completed private lesson ("Lesson done") writes `coach_ledger_entries`: the coach's share, minus mat rent once per lesson. Refunds claw back unpaid entries or add a negative adjustment. Owners see who is owed on `/app/payouts`, export a CSV, pay the coach outside the app, then "Mark paid" for a weekly or biweekly period. Coaches see their own ledger read-only.
@@ -39,6 +39,7 @@ Verified by: 186 vitest tests; 68 row-level-security checks on real Postgres 16 
 - **Payment recovery (Payments → Failed):** one list of billing issues per member, with confirmed **failed payments** (a declined charge) kept separate from **overdue balances** (money owed, no decline on record). Columns: member, type, membership, amount owed, failed date, billing status, phone, email, last contact, follow-up. Filters by type, follow-up, source, open/resolved and search. "Retry now" stays for this app's own failed charges. Each member has a contact page: verified contact info, send a text or email from a template (editable before sending), log a call, follow-up status and staff notes, full contact history. No automatic sends. Opt-outs, the guardian rule for minors, a 24-hour per-channel cooldown (manager override, logged) and an idempotency key are enforced in `src/lib/services/outreach.ts`. **Sending is off unless `OUTREACH_SEND_ENABLED=true`**; otherwise attempts are recorded as "not sent". Templates live in Settings → Templates (managers).
 - **Billing sync (`src/lib/services/billing-sync.ts`):** a source-agnostic engine. The internal source (this app's failed transactions) syncs every cron run; a paid charge resolves its issue. The **Mindbody source** (`src/lib/integrations/mindbody/`) is read-only, server-only, with retries, backoff, paging caps and secret redaction. Sync never deletes, never touches notes or follow-ups, links members by Mindbody id then unambiguous email, only ever turns consent off, resolves only on a complete read, and allows one run at a time. Settings → Integrations has the connection, mode (off / dry run / live), Sync now, recent runs and the API checks table. **Live Mindbody sync is blocked in code** until the API assumptions in `capabilities.ts` are verified on a sandbox.
 - **Zen Planner (`src/lib/integrations/zenplanner/csv-source.ts`, `src/lib/services/zenplanner-import.ts`):** staff upload a declined-payments or past-due-balances CSV exported from Zen Planner in Settings → Integrations. Columns are guessed and can be changed; Preview is a dry run and Import only accepts the exact file just previewed (hash match, 2 hours). Card-number files are refused. Matching goes by Zen Planner person ID, then unique email. "Complete file" resolves missing issues of that kind only. No Zen Planner API is used: the official one (Daxko Partners, OAuth 2.0) is partner-gated and unread; see the doc.
+- **Missed calls and lead follow-up (Messages & leads; `src/lib/services/calls.ts`, `leads.ts`, `comms.ts`, `staff-alerts.ts`, `automations.ts`; migration `0017`):** Twilio voice webhooks ring the gym's forwarding number, then record the call as answered or missed (deduplicated by CallSid, signature-checked). A missed call from someone new becomes a lead; a member is matched instead. Optional text-back, once per number per 12 hours. A Missed calls list with call-back outcomes (including spam, which quiets that number), a manual "log a missed call" for gyms without Twilio, a To do list ranked replied → called → new → follow-up due, a lead page (contact, stage with required lost reason, follow-up date, log a call or note, text, history), duplicate leads merged by phone or email, and staff alerts by email or text. STOP/START handling for members and leads, quiet hours for automations, and opted-out contacts can't be texted. Automations have an editor (owners/managers) with checks, three plain starter sequences, and only triggers the app fires. **Every text, sequence step and alert is recorded but not sent unless `OUTREACH_SEND_ENABLED=true`.**
 - **Scheduling, waivers, check-in, martial arts, growth, reports, data in and out, onboarding:** unchanged from round 1. Recurring classes, waitlists, privates, versioned waivers, QR check-in, rank systems, belt testing, fight team, leads, automations, SMS inbox, CSV import and ZIP export, REST API, signed outgoing webhooks, and the onboarding wizard.
 - **Seed:** "Demo MMA Academy": 2 locations, 3 coaches (one independent), 40 members (2 alumni, 1 trial, 1 lead, plus frozen and past-due examples), 22 weekly classes, about 1,100 bookings, 176 transactions, a coach ledger with paid periods, and an in-progress card migration.
 
@@ -65,6 +66,7 @@ Verified by: 186 vitest tests; 68 row-level-security checks on real Postgres 16 
 ## Stubbed or partial
 
 - **Zen Planner report formats are unconfirmed.** The column guesses are common names, not a known Zen Planner format; try a real export with Preview first. Imports are snapshots (nothing updates between uploads), a balance may overlap a listed declined payment, and Zen Planner opt-outs aren't imported.
+- **Twilio has never been called for real.** Voice and SMS webhooks were tested with Twilio-shaped requests in demo mode and unit tests. One sending number per deployment (`TWILIO_FROM_NUMBER`). Voicemail on the forwarded phone counts as answered; no voicemail recording. Full list in `docs/MISSED_CALLS_SETUP.md`.
 - **Mindbody has never been called for real.** Endpoints, field names, paging, the declined-status values and the balance sign are assumptions (all listed in `capabilities.ts`, all mapped in `adapter.ts`). Tested only against mocked responses. Membership type isn't fetched for Mindbody members yet. Webhooks aren't used. Credentials are one set per deployment.
 
 - SMS and email run on console stubs until keys are set. Stripe uses the stub until a test key is set; the stub declines any payment method ID containing `decline`.
@@ -78,17 +80,19 @@ Verified by: 186 vitest tests; 68 row-level-security checks on real Postgres 16 
 ## Needs work, in priority order
 
 1. **First real run** on a hosted Supabase project and a Stripe test account: follow `docs/STRIPE_RUNBOOK.md` end to end.
-2. **Zen Planner:** run Preview on a real export from a pilot gym and adjust the column guesses in `ZP_FIELDS` if needed. For live sync, get Daxko Partners API access (see `docs/ZENPLANNER_SETUP.md`).
-3. **Mindbody sandbox validation:** follow `docs/MINDBODY_SETUP.md` §3, mark checks verified, then try live on one gym.
-4. **Enforce plan class caps** at booking. Add a second webhook secret for Connect account events.
-5. **Auth:** per-location staff scoping, a multi-gym switcher, changing or removing roles.
-6. **Shared rate limiting** (Redis or Upstash) and a CAPTCHA on public forms.
-7. **Kiosk and phone app:** camera QR, offline kiosk, service worker, push notifications.
-8. **Curriculum and testing:** video uploads; belt-testing payment in the app.
-9. **CI and lint:** vitest, typecheck, `verify-schema.sh` and Playwright on every pull request. ESLint isn't configured yet.
-10. **Accessibility:** axe audit and screen-reader pass; light theme.
-11. **Starter tier:** define what Starter includes, then gate with one helper (see above).
-12. **Pick a product name.** Everything still says `[ProductName]`.
+2. **Twilio:** connect one test number and follow `docs/MISSED_CALLS_SETUP.md` (ring out, text-back, reply, STOP/START). Then per-gym sending numbers.
+3. **Zen Planner:** run Preview on a real export from a pilot gym and adjust the column guesses in `ZP_FIELDS` if needed. For live sync, get Daxko Partners API access (see `docs/ZENPLANNER_SETUP.md`).
+4. **Mindbody sandbox validation:** follow `docs/MINDBODY_SETUP.md` §3, mark checks verified, then try live on one gym.
+5. **Enforce plan class caps** at booking. Add a second webhook secret for Connect account events.
+6. **Auth:** per-location staff scoping, a multi-gym switcher, changing or removing roles.
+7. **Shared rate limiting** (Redis or Upstash) and a CAPTCHA on public forms.
+8. **Kiosk and phone app:** camera QR, offline kiosk, service worker, push notifications.
+9. **Curriculum and testing:** video uploads; belt-testing payment in the app.
+10. **CI and lint:** vitest, typecheck, `verify-schema.sh` and Playwright on every pull request. ESLint isn't configured yet.
+11. **Accessibility:** axe audit and screen-reader pass; light theme.
+12. **Starter tier:** define what Starter includes, then gate with one helper (see above).
+13. **Lead reporting:** where leads come from and how many join, by source and month; lead owner assignment.
+14. **Pick a product name.** Everything still says `[ProductName]`.
 
 ## Rules the code follows (keep these)
 
@@ -99,7 +103,7 @@ Verified by: 186 vitest tests; 68 row-level-security checks on real Postgres 16 
 - **Business logic** lives in `src/lib/services/*` as functions taking a `Ctx`. Pure rules live in `src/lib/domain/*` with unit tests.
 - **Money paths:** `openTransaction` → charge → `settleTransaction` / `failTransaction` (`src/lib/services/checkout.ts`). Webhooks settle the same rows. `grantProduct` is idempotent.
 - **Server actions** use `runAction(capability, backUrl, fn)` (or `runMemberAction` for members). `redirect()` must be called outside try/catch.
-- **A new table** needs: a numbered migration (`0017+`) with RLS enabled and forced plus policies; a row type and entry in `Tables`; a place in `TABLE_ORDER`; demo defaults in `defaults.ts`; secret columns excluded from export in `data-io.ts`; and checks in `supabase/test/rls_test.sql`.
+- **A new table** needs: a numbered migration (`0018+`) with RLS enabled and forced plus policies; a row type and entry in `Tables`; a place in `TABLE_ORDER`; demo defaults in `defaults.ts`; secret columns excluded from export in `data-io.ts`; and checks in `supabase/test/rls_test.sql`.
 - **Tests** mock `server-only` at the top: `vi.mock("server-only", () => ({}))`.
 
 ## Env names (fill in yourself; never commit)

@@ -174,4 +174,14 @@ describe("call-backs", () => {
     expect(sent.sms).toHaveLength(1);
     expect(await ctx.store.count("leads", { where: { phone: "+15553330040" } })).toBe(1);
   });
+
+  it("a lead answering \"Yes\" is a reply, not an opt-in keyword", async () => {
+    const ctx = await gymCtx();
+    await onIncomingCall(ctx, call("+15553330050"));
+    const [c] = await ctx.store.list("call_events", { where: { from_phone: "+15553330050" } });
+    await receiveSms(at(ctx, 1), "+15553330050", "Yes");
+    const acts = await ctx.store.list("lead_activities", { where: { lead_id: c.lead_id! } });
+    expect(acts.map((a) => a.kind)).toContain("reply");
+    expect(acts.map((a) => a.kind)).not.toContain("opt_in");
+  });
 });

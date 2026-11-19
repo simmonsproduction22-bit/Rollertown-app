@@ -1,0 +1,135 @@
+# Missed calls, texting and lead follow-up: setup
+
+This covers connecting a gym's phone number so missed calls turn into leads and
+get a text back, how two-way texting and STOP work, staff alerts, and
+automated sequences. **None of it has been run against a real Twilio account
+yet.** Everything below was tested with mocked providers and Twilio-shaped
+webhook requests in demo mode.
+
+## What a gym gets
+
+- **Missed calls** (Messages & leads → Missed calls): every missed call is
+  listed until someone calls back. A caller the gym doesn't know becomes a
+  lead (shown as "Unknown caller (555) …" until a name is added). A member who
+  calls is matched to their profile and no lead is made.
+- **Text-back:** after a missed call, the caller gets one text (at most one per
+  number every 12 hours). Off by default. Turn it on in Missed-call settings.
+- **Call-backs:** log the outcome in the list: reached, no answer, voicemail,
+  texted, no call-back needed, or spam / wrong number. "No answer" and
+  "voicemail" keep it on the list. "Spam" closes the lead it created, and later
+  calls from that number are recorded but get no lead, text or alert.
+- **No phone integration?** Use "Log a missed call" to enter calls seen on the
+  desk phone. Everything else works the same.
+- **To do list:** open leads that need a person now, most urgent first: they
+  replied, they called, brand new and never contacted, then follow-ups due.
+- **Lead page** (`/app/leads/<id>`): contact details, stage (lost needs a
+  reason), next follow-up date, log a call or note, send a text, and the full
+  history of calls, texts and notes.
+- **Staff alerts:** an email and/or text to the desk when a new lead, missed
+  call or text comes in.
+- **Automations:** sequences of texts and emails that start on a trigger.
+
+## 1. Server settings
+
+Set these as environment variables on the server (never in code or the
+browser). Names are in `.env.example`.
+
+| Variable | What it does |
+| --- | --- |
+| `NEXT_PUBLIC_APP_URL` | The public URL Twilio calls, e.g. `https://app.example.com`. Used in webhook URLs, links in texts and signature checks. |
+| `SMS_PROVIDER` | `twilio` to send real texts. Anything else logs texts to the console. |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` | From the Twilio console. The token also verifies incoming webhooks. |
+| `TWILIO_FROM_NUMBER` | The number texts are sent from, in +1 format. |
+| `OUTREACH_SEND_ENABLED` | **Must be `true` for any text-back, sequence step or staff alert to leave the server.** Otherwise they are recorded as "not sent" so testing never messages anyone. |
+
+Without `TWILIO_AUTH_TOKEN`, the phone webhooks refuse every request (501),
+except in demo mode.
+
+## 2. Connect the gym's Twilio number
+
+In the Twilio console, open the phone number's settings:
+
+1. **Voice → A call comes in:** Webhook, HTTP POST,
+   `https://<your app>/api/webhooks/voice?gym=<gym slug>`
+2. **Messaging → A message comes in:** Webhook, HTTP POST,
+   `https://<your app>/api/webhooks/sms?gym=<gym slug>`
+
+The exact URLs for a gym are shown in the app under Messages & leads → Missed
+calls → Missed-call settings → "Connecting your Twilio number". The gym slug
+is the one in the gym's public page URL (`/g/<slug>`).
+
+## 3. Missed-call settings (manager)
+
+Messages & leads → Missed calls → Missed-call settings:
+
+- **Ring this number first:** the desk phone or a cell, in full. When set, a
+  call rings it for "Ring for" seconds. If nobody answers, the call is missed
+  and the caller hears a short message. When empty, every call is treated as
+  missed right away.
+- **Ring for (seconds):** keep this **shorter than that phone's own voicemail
+  pickup**. If the forwarded phone's voicemail answers, Twilio reports the call
+  as answered and it won't show as missed.
+- **Text-back message:** may use `{gym_name}` and `{first_name}`, and must say
+  how to opt out ("Reply STOP to opt out.").
+- **Quiet hours:** automated sequence steps wait until quiet hours end (gym time
+  zone). A text-back answers a call the person just made, so it goes right
+  away.
+
+## 4. Staff alerts (manager)
+
+Missed calls tab → Staff alerts. Add an email, a phone, or both, and choose
+which events alert: new lead, missed call, someone texts the gym.
+
+- Only things that came from outside alert (web form, API, Twilio). Leads or
+  calls staff enter themselves don't.
+- Texts into the gym alert at most once per conversation every 30 minutes.
+  STOP/START and coaches' own inboxes don't alert.
+- No alert texts during quiet hours. They are skipped, not queued; the email
+  still goes, and the To do list has it in the morning.
+
+## 5. Automations (manager)
+
+Messages & leads → Automations. "Add starter sequences" adds three plain ones
+(new lead, trial booked, after the trial), **paused**, with no offers or
+prices. Read and edit them, then turn them on.
+
+Only triggers the app actually fires can be chosen: a new lead (form, manual,
+API), someone new calls and nobody answers, a lead books a trial, a lead is
+marked trial done, a member becomes alumni. Sequences on any other trigger
+are flagged as never running.
+
+Templates use `{{first_name}}`, `{{gym_name}}` and `{{link}}` (the gym's public
+page). The first text in a sequence must include STOP. A lead leaves their
+sequence when they reply, text STOP, join or are marked lost. If a step fails
+to send, only that person's sequence stops and the error is shown on the card.
+
+## Texting rules the code enforces
+
+- Phone numbers are stored in +1 format; "(555) 123-4567" and "555-123-4567"
+  match the same person.
+- **STOP** (also STOPALL, UNSUBSCRIBE, CANCEL, END, QUIT, OPTOUT, REVOKE)
+  only counts when it is the whole message, so "stop by Thursday?" is a normal
+  reply. **START** (also UNSTOP, YES) opts someone back in only if they had
+  opted out; otherwise "Yes" is an ordinary reply. STOP opts out every member and lead with that number. Staff can't text
+  someone who has opted out; the app shows why instead of a send box.
+- A lead who replies leaves their sequence and goes to the top of the To do
+  list.
+- Someone new who texts the gym becomes a lead with no automated sequence.
+
+## Known limits
+
+- **Not run against real Twilio.** Do a test with a staff phone first: call the
+  number and let it ring out, check the text-back arrives and the call is
+  listed, reply to the text, text STOP and START.
+- **One sending number per deployment** (`TWILIO_FROM_NUMBER`). Every gym's
+  texts come from it. Per-gym numbers need a column on `gyms` and a change in
+  `sendSms`.
+- **Voicemail on the forwarded phone** counts as answered (see Ring for).
+- **No voicemail recording** in the app. The caller hears a message and the
+  call ends.
+- **A rare double text-back:** if Twilio delivers the same missed call twice at
+  the same instant, both could text before the duplicate call record is
+  rejected. Normal retries arrive seconds apart and are handled.
+- **US/Canada formatting assumed** for numbers typed without a country code.
+- **A failed save of staff-alert or missed-call settings loses what was typed**
+  (the page reloads with the error). The automation editor keeps it.
