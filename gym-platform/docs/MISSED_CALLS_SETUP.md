@@ -75,6 +75,12 @@ In the Twilio console, open the phone number's settings:
 2. **Messaging → A message comes in:** Webhook, HTTP POST,
    `https://<your app>/api/webhooks/sms?gym=<gym slug>`
 
+Delivery reports need nothing in the console: each text the app sends asks
+Twilio to report back to `/api/webhooks/sms/status`. A text that doesn't
+arrive shows as failed with a plain reason (landline, number not in
+service, blocked as spam, blocked by the person). A failed missed-call
+text-back shows "text failed" on the call, so the desk phones instead.
+
 The exact URLs for a gym are shown in the app under Messages & leads → Missed
 calls → Missed-call settings → "Connecting your Twilio number". The gym slug
 is the one in the gym's public page URL (`/g/<slug>`).

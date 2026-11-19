@@ -159,7 +159,9 @@ export interface Lead { id: UUID; gym_id: UUID; first_name: string; last_name: s
   assigned_user_id: UUID | null; assigned_label: string | null }
 export interface LeadForm { id: UUID; gym_id: UUID; name: string; fields: string[]; thank_you: string; is_active: boolean; created_at: ISO }
 export interface MessageThread { id: UUID; gym_id: UUID; coach_id: UUID | null; member_id: UUID | null; lead_id: UUID | null; contact_name: string; contact_phone: string | null; contact_email: string | null; last_message_at: ISO; unread_count: number; is_archived: boolean }
-export interface Message { id: UUID; gym_id: UUID; thread_id: UUID; direction: "inbound" | "outbound"; channel: "sms" | "email" | "in_app"; body: string; status: string; provider_id: string | null; sent_by_user: UUID | null; automation_id: UUID | null; created_at: ISO }
+export interface Message { id: UUID; gym_id: UUID; thread_id: UUID; direction: "inbound" | "outbound"; channel: "sms" | "email" | "in_app"; body: string; status: string; provider_id: string | null; sent_by_user: UUID | null; automation_id: UUID | null; created_at: ISO;
+  /** Why the carrier didn't deliver it (from Twilio's status callback). */
+  error?: string | null }
 export interface AutomationStep { delay_hours: number; channel: "sms" | "email"; template: string }
 export interface Automation { id: UUID; gym_id: UUID; name: string; trigger: string; steps: AutomationStep[]; is_active: boolean; created_at: ISO }
 export interface AutomationRun { id: UUID; gym_id: UUID; automation_id: UUID; member_id: UUID | null; lead_id: UUID | null; step_index: number; next_run_at: ISO | null; status: "running" | "completed" | "stopped"; created_at: ISO; last_error: string | null }

@@ -80,6 +80,7 @@ const post = async (path, form) => { const r = await fetch(B + path, { method: '
   out.changeTrialCard = await desk.locator('h2:has-text("Change their trial class")').count();
   await desk.screenshot({ path: 'docs/screenshots/lead-page.png', fullPage: true });
 
+  out.statusCallback = (await post('/api/webhooks/sms/status?gym=demo-mma', { MessageSid: 'SMunknown', MessageStatus: 'undelivered', ErrorCode: '30006', From: '+15555550100' })).status;
   // The gym's own number routes to it; ?gym= naming another gym is refused.
   out.numberRoutes = (await post('/api/webhooks/sms', { From: '+15558670001', To: '+15555550100', Body: 'hi' })).status;
   out.numberCrossed = (await post('/api/webhooks/sms?gym=some-other-gym', { From: '+15558670001', To: '+15555550100', Body: 'hi' })).status;

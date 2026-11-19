@@ -44,7 +44,7 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
   // One history: logged activity plus the texts in their conversation.
   const timeline = [
     ...acts.filter((a) => a.kind !== "text" && a.kind !== "reply").map((a) => ({ at: a.created_at, key: a.id, label: KIND_LABEL[a.kind] ?? a.kind, outcome: a.outcome ? OUTCOME[a.outcome] ?? a.outcome.replace(/_/g, " ") : null, body: a.body, by: a.created_by_label === "public" ? null : a.created_by_label })),
-    ...msgs.map((m) => ({ at: m.created_at, key: m.id, label: m.direction === "inbound" ? "They texted" : m.automation_id ? "Automated text" : m.sent_by_user ? "Text" : "Automatic text-back", outcome: m.status === "not_sent" ? "NOT SENT (sending is off)" : m.status === "failed" ? "failed" : null, body: m.body, by: null as string | null })),
+    ...msgs.map((m) => ({ at: m.created_at, key: m.id, label: m.direction === "inbound" ? "They texted" : m.automation_id ? "Automated text" : m.sent_by_user ? "Text" : "Automatic text-back", outcome: m.status === "not_sent" ? "NOT SENT (sending is off)" : m.status === "failed" ? `FAILED${m.error ? `: ${m.error}` : ""}` : m.status === "delivered" ? "delivered" : null, body: m.body, by: null as string | null })),
   ].sort((a, b) => b.at.localeCompare(a.at));
 
   return (

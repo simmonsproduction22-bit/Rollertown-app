@@ -6,7 +6,7 @@ import { emailProvider } from "@/lib/messaging/email";
 import { log } from "@/lib/log";
 import { env } from "@/lib/env";
 import { sendSms } from "@/lib/messaging/sms";
-import { gymSmsFrom } from "./sms-from";
+import { gymSmsFrom, smsStatusCallback } from "./sms-from";
 import { computeRetentionAlerts } from "@/lib/domain/retention";
 import { formatCents } from "@/lib/domain/money";
 import { AppError } from "@/lib/result";
@@ -215,7 +215,7 @@ export async function sendThreadMessage(ctx: Ctx, input: z.input<typeof sendMess
   const t = await mustGet(ctx, "message_threads", a.threadId);
   const blocked = await textBlockedReason(ctx, t);
   if (blocked) throw new AppError(blocked, 400, "OPTED_OUT");
-  const r = await sendSms(t.contact_phone!, a.body, await gymSmsFrom(ctx.store, ctx.gym.id));
+  const r = await sendSms(t.contact_phone!, a.body, await gymSmsFrom(ctx.store, ctx.gym.id), smsStatusCallback(ctx));
   const msg = await ctx.store.insert("messages", { gym_id: ctx.gym.id, thread_id: t.id, direction: "outbound", channel: "sms", body: a.body, status: r.status === "failed" ? "failed" : "sent", provider_id: r.providerId || null, sent_by_user: ctx.actor.userId, automation_id: a.automationId ?? null, created_at: ctx.now().toISOString() });
   await ctx.store.update("message_threads", t.id, { last_message_at: msg.created_at, unread_count: 0 });
   if (r.status === "failed") throw new AppError(r.error ?? "SMS failed to send");

@@ -24,6 +24,9 @@ create index if not exists leads_followup_idx on public.leads(gym_id, next_follo
 alter table public.messages drop constraint if exists messages_status_check;
 alter table public.messages add constraint messages_status_check
   check (status in ('queued','sent','delivered','failed','received','not_sent'));
+-- Why a text wasn't delivered (Twilio status callback), shown to staff.
+alter table public.messages add column if not exists error text;
+create index if not exists messages_provider_idx on public.messages(gym_id, provider_id) where provider_id is not null;
 
 -- Why an automation run stopped (e.g. the text failed), shown to staff.
 alter table public.automation_runs add column if not exists last_error text;

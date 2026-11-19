@@ -16,7 +16,7 @@ import { fillSimple, formatPhone, leadDisplayName, normalizePhone, samePhone } f
 import { missedCallSettings } from "@/lib/domain/settings";
 import { env } from "@/lib/env";
 import { sendSms } from "@/lib/messaging/sms";
-import { gymSmsFrom } from "./sms-from";
+import { gymSmsFrom, smsStatusCallback } from "./sms-from";
 import { AppError } from "@/lib/result";
 import { addLeadActivity, createLead, findOpenLead, isOpenLead, moveLead, recordLeadContact, startAutomations, textBlockedReason, threadFor } from "./comms";
 import { audit, mustGet, type Ctx } from "./context";
@@ -123,7 +123,7 @@ async function textBack(ctx: Ctx, a: { from: string | null; threadId: string | n
     await ctx.store.update("message_threads", thread.id, { last_message_at: now });
     return { status: "not_sent", note: "Sending is turned off on this server (OUTREACH_SEND_ENABLED)." };
   }
-  const r = await sendSms(thread.contact_phone!, body, await gymSmsFrom(ctx.store, ctx.gym.id));
+  const r = await sendSms(thread.contact_phone!, body, await gymSmsFrom(ctx.store, ctx.gym.id), smsStatusCallback(ctx));
   await record(r.status === "failed" ? "failed" : "sent", r.providerId || null);
   await ctx.store.update("message_threads", thread.id, { last_message_at: now });
   return r.status === "failed" ? { status: "failed", note: r.error ?? "The text failed to send." } : { status: "sent", note: null };

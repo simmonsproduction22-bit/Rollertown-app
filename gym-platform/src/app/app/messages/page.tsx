@@ -94,7 +94,7 @@ async function Inbox({ ctx, role, coachId, threadId }: { ctx: Ctx; role: string;
           {msgs.map((m) => (
             <li key={m.id} className={cx("max-w-[80%] rounded-2xl px-3 py-2 text-sm", m.direction === "outbound" ? (m.status === "not_sent" || m.status === "failed" ? "self-end border border-dashed border-warn/60 bg-warn/10" : "self-end bg-brand text-brand-fg") : "self-start bg-raised")}>
               {m.body}
-              <div className="mt-1 text-[10px] opacity-70">{dateFmt(m.created_at, tz, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}{m.automation_id ? " · automated" : ""}{m.status === "not_sent" ? " · NOT SENT (sending is off on this server)" : m.status === "failed" ? " · FAILED" : ""}</div>
+              <div className="mt-1 text-[10px] opacity-70">{dateFmt(m.created_at, tz, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}{m.automation_id ? " · automated" : ""}{m.status === "not_sent" ? " · NOT SENT (sending is off on this server)" : m.status === "failed" ? ` · FAILED${m.error ? `: ${m.error}` : ""}` : m.status === "delivered" ? " · delivered" : ""}</div>
             </li>
           ))}
         </ol>
