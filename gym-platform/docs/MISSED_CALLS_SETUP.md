@@ -47,7 +47,8 @@ webhook requests in demo mode.
 - **Assigned to:** each lead can be given to someone on the desk or
   management team (lead page → Assigned to). The first person to log a call
   or send a text picks up an unassigned lead. The To do list filters by
-  Everyone, Mine and Unassigned and shows who has each lead. Coaches can't be
+  Everyone, Mine and Unassigned and shows who has each lead. Giving a lead
+  to someone else emails them (to their invite address). Coaches can't be
   assigned: they don't see the To do list.
 - **Staff alerts:** an email and/or text to the desk when a new lead, missed
   call or text comes in.

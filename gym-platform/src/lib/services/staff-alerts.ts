@@ -66,3 +66,26 @@ export async function alertStaff(ctx: Ctx, kind: StaffAlertKind, a: { who: strin
     return 0;
   }
 }
+
+/** Email a desk user that a lead was just handed to them (not when they took it themselves). Never throws. */
+export async function alertAssignee(ctx: Ctx, userId: string, a: { who: string; path: string; refId: string }): Promise<boolean> {
+  try {
+    if (userId === ctx.actor.userId) return false;
+    const to = await assigneeEmail(ctx, userId);
+    if (!to) return false;
+    const now = ctx.now().toISOString();
+    const subject = `[${ctx.gym.name}] Lead assigned to you: ${a.who}`.slice(0, 200);
+    const body = `${ctx.actor.label} gave you a lead to follow up: ${a.who}.\n\nOpen it: ${env.appUrl}${a.path}`;
+    let status: "sent" | "failed" | "cancelled" = "cancelled", error: string | null = "Not sent: OUTREACH_SEND_ENABLED is off on this server.";
+    if (env.outreachSendEnabled) {
+      const r = await emailProvider().send({ to, subject, text: body });
+      status = r.status === "failed" ? "failed" : "sent";
+      error = r.error ?? null;
+    }
+    await ctx.store.insert("notifications_outbox", { gym_id: ctx.gym.id, channel: "email", to_address: to, subject, body, category: "alert", ref_id: a.refId, send_after: now, sent_at: status === "sent" ? now : null, status, error, created_at: now });
+    return status === "sent";
+  } catch (e) {
+    console.error("assignee alert failed", e instanceof Error ? e.message : e);
+    return false;
+  }
+}

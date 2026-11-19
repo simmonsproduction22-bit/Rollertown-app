@@ -11,6 +11,7 @@ import { DEMO_USERS } from "@/lib/seed/constants";
 import { addLeadActivity, isOpenLead, moveLead, recordLeadContact, stopLeadAutomations } from "./comms";
 import { mustGet, type Ctx } from "./context";
 import { bookClass } from "./bookings";
+import { alertAssignee } from "./staff-alerts";
 
 export const STAGE_LABEL: Record<LeadStage, string> = { new: "New", contacted: "Contacted", trial_booked: "Trial booked", trial_done: "Trial done", joined: "Joined", lost: "Lost" };
 export const LOST_REASONS = ["Price", "Schedule doesn't work", "Too far away", "Chose another gym", "Not ready yet", "No response", "Wrong number / spam", "Other"] as const;
@@ -152,6 +153,7 @@ export async function assignLead(ctx: Ctx, input: { leadId: string; userId: stri
   if ((to?.userId ?? null) === lead.assigned_user_id) return lead;
   const updated = await ctx.store.update("leads", lead.id, { assigned_user_id: to?.userId ?? null, assigned_label: to?.name ?? null });
   await addLeadActivity(ctx, lead.id, "assigned", { body: to ? `Assigned to ${to.name}` : "Unassigned" });
+  if (to) await alertAssignee(ctx, to.userId, { who: leadDisplayName(lead), path: `/app/leads/${lead.id}`, refId: lead.id });
   return updated;
 }
 

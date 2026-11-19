@@ -102,4 +102,17 @@ describe("staff alerts", () => {
     await recordCall(off, { provider: "twilio", callSid: "CAassign2", from: "+15553008000", outcome: "missed" });
     expect(sent.email).toHaveLength(0);
   });
+
+  it("handing a lead to someone emails them; taking it yourself doesn't", async () => {
+    const { DEMO_USERS } = await import("@/lib/seed/constants");
+    const { assignLead } = await import("@/lib/services/leads");
+    const base = await gymCtx({ email: null, phone: null });
+    const desk: Ctx = { ...base, actor: { userId: DEMO_USERS.front_desk.id, label: DEMO_USERS.front_desk.name, role: "front_desk" } };
+    const lead = await createLead(desk, { firstName: "Han", email: "han@example.com", source: "manual" }, { trigger: null });
+    sent.email.length = 0;
+    await assignLead(desk, { leadId: lead.id, userId: DEMO_USERS.front_desk.id });
+    expect(sent.email).toHaveLength(0);
+    await assignLead(desk, { leadId: lead.id, userId: DEMO_USERS.manager.id });
+    expect(sent.email).toEqual([expect.objectContaining({ to: DEMO_USERS.manager.email, subject: expect.stringContaining("Lead assigned to you: Han"), text: expect.stringContaining(`${DEMO_USERS.front_desk.name} gave you a lead`) })]);
+  });
 });
