@@ -98,6 +98,8 @@ export async function saveVoicemail(ctx: Ctx, a: { callSid: string; url: string;
   if (!call) throw new AppError("No call found for this voicemail.", 404, "NOT_FOUND");
   if (call.voicemail_url) return call;
   const seconds = Number.isFinite(a.seconds) && a.seconds > 0 ? Math.round(a.seconds) : 0;
+  // Twilio doesn't document what it sends for silence; a 0-second message isn't worth listing.
+  if (seconds === 0) throw new AppError("Empty voicemail.", 400, "EMPTY_RECORDING");
   const updated = await ctx.store.update("call_events", call.id, { voicemail_url: url, voicemail_seconds: seconds });
   if (call.lead_id) await addLeadActivity(ctx, call.lead_id, "missed_call", { body: `Left a voicemail (${voicemailLength(seconds)}).` });
   return updated;

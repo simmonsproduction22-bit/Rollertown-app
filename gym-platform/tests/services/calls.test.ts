@@ -226,7 +226,8 @@ describe("voicemail", () => {
     await onIncomingCall(ctx, c);
     await expect(onVoicemail(ctx, { ...c, RecordingUrl: "https://evil.example.com/rec.mp3", RecordingDuration: "5" })).rejects.toThrow(/Twilio recording/);
     await expect(onVoicemail(ctx, { ...c, RecordingUrl: `https://api.twilio.com.evil.com/2010-04-01/Accounts/AC${"a".repeat(32)}/Recordings/RE${"b".repeat(32)}` })).rejects.toThrow(/Twilio recording/);
-    await expect(onVoicemail(ctx, { ...call("+15553330094"), RecordingUrl: REC })).rejects.toThrow(/No call found/);
+    await expect(onVoicemail(ctx, { ...call("+15553330094"), RecordingUrl: REC, RecordingDuration: "5" })).rejects.toThrow(/No call found/);
+    await expect(onVoicemail(ctx, { ...c, RecordingUrl: REC, RecordingDuration: "0" })).rejects.toThrow(/Empty voicemail/);
     expect((await ctx.store.first("call_events", { where: { provider_call_sid: c.CallSid } }))?.voicemail_url).toBeNull();
   });
 });
