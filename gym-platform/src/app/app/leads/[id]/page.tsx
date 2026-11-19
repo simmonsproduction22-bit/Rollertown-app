@@ -99,7 +99,8 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
           </Card>
         </div>
 
-        <div className="space-y-4">
+        {/* On a phone the things you do right after an alert come first. */}
+        <div className="order-first space-y-4 lg:order-none">
           <Card title="Log a call or note">
             <form action={leadContactAction} className="space-y-2 text-sm">
               <input type="hidden" name="leadId" value={lead.id} /><input type="hidden" name="back" value={here} />
