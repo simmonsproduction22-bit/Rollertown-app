@@ -14,6 +14,9 @@ export const env = {
   twilioSid: process.env.TWILIO_ACCOUNT_SID ?? "",
   twilioToken: process.env.TWILIO_AUTH_TOKEN ?? "",
   twilioFrom: process.env.TWILIO_FROM_NUMBER ?? "",
+  /** Optional Twilio API key (SK...) and secret, used instead of the auth token to fetch voicemail audio. */
+  twilioApiKeySid: process.env.TWILIO_API_KEY_SID ?? "",
+  twilioApiKeySecret: process.env.TWILIO_API_KEY_SECRET ?? "",
   emailProvider: process.env.EMAIL_PROVIDER ?? "console",
   resendKey: process.env.RESEND_API_KEY ?? "",
   emailFrom: process.env.EMAIL_FROM ?? "no-reply@example.com",

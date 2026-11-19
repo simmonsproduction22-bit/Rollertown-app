@@ -66,6 +66,7 @@ browser). Names are in `.env.example`.
 | `NEXT_PUBLIC_APP_URL` | The public URL Twilio calls, e.g. `https://app.example.com`. Used in webhook URLs, links in texts and signature checks. |
 | `SMS_PROVIDER` | `twilio` to send real texts. Anything else logs texts to the console. |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` | From the Twilio console. The token also verifies incoming webhooks. |
+| `TWILIO_API_KEY_SID`, `TWILIO_API_KEY_SECRET` | Optional. A Twilio API key used to fetch voicemail audio instead of the auth token. |
 | `TWILIO_FROM_NUMBER` | The shared number texts are sent from, in +1 format, for any gym without its own number (see 2a). |
 | `WEBHOOK_SIGNING_SECRET` | Signs the unsubscribe links in emails (and member QR codes). **Required outside demo mode**: without it, automated emails to leads stop with "WEBHOOK_SIGNING_SECRET is not set" on the sequence card, and members see "check in at the desk" instead of a QR code. Use a long random value; changing it invalidates links already sent. |
 | `OUTREACH_SEND_ENABLED` | **Must be `true` for any text-back, sequence step or staff alert to leave the server.** Otherwise they are recorded as "not sent" so testing never messages anyone. |
@@ -208,10 +209,9 @@ to send, only that person's sequence stops and the error is shown on the card.
   (2a), but all numbers must be on the account in `TWILIO_ACCOUNT_SID`.
   Registering numbers is a SQL step; there is no admin screen for it.
 - **Voicemail on the forwarded phone** counts as answered (see Ring for).
-- **Voicemail playback uses the account SID and auth token.** Twilio accepts
-  them for recording media but recommends an API key for production; switch
-  `/api/voicemail/<id>` to one before launch. A 0-second recording is
-  dropped.
+- **Voicemail playback** uses `TWILIO_API_KEY_SID` and `TWILIO_API_KEY_SECRET`
+  when set (Twilio's recommendation for fetching media), otherwise the
+  account SID and auth token. A 0-second recording is dropped.
 - **Delivery reports are only pushed by Twilio.** Twilio suggests polling a
   text whose status hasn't settled within 12 hours; the app doesn't, so a
   lost callback leaves the text as "sent".

@@ -23,7 +23,9 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   }
   if (!env.twilioSid || !env.twilioToken) return new NextResponse("Playing voicemail needs the server's Twilio credentials (TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN).", { status: 501 });
   if (!TWILIO_RECORDING_URL.test(url) || !url.includes(`/Accounts/${env.twilioSid}/`)) return new NextResponse("This recording isn't on this server's Twilio account.", { status: 404 });
-  const res = await fetch(`${url}.mp3`, { headers: { Authorization: `Basic ${Buffer.from(`${env.twilioSid}:${env.twilioToken}`).toString("base64")}` } });
+  // An API key if one is set (Twilio's recommendation for media), else the account's auth token.
+  const user = env.twilioApiKeySid && env.twilioApiKeySecret ? `${env.twilioApiKeySid}:${env.twilioApiKeySecret}` : `${env.twilioSid}:${env.twilioToken}`;
+  const res = await fetch(`${url}.mp3`, { headers: { Authorization: `Basic ${Buffer.from(user).toString("base64")}` } });
   if (!res.ok || !res.body) {
     log.warn("voicemail.fetch_failed", { status: res.status });
     return new NextResponse("Couldn't get the recording from Twilio.", { status: 502 });
