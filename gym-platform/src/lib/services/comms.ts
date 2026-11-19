@@ -87,6 +87,8 @@ export async function moveLead(ctx: Ctx, input: { leadId: string; stage: LeadSta
   const lostReason = stage === "lost" ? (input.lostReason?.trim().slice(0, 200) || "Not specified") : null;
   const updated = await ctx.store.update("leads", lead.id, { stage, member_id: memberId, lost_reason: lostReason, stage_changed_at: ctx.now().toISOString(), ...(["joined", "lost"].includes(stage) ? { next_follow_up_at: null } : {}) });
   await addLeadActivity(ctx, lead.id, "stage", { outcome: stage, body: `${lead.stage.replace("_", " ")} → ${stage.replace("_", " ")}${lostReason ? ` (${lostReason})` : ""}` });
+  // Booked or did a trial: the "come try a class" sequences have done their job.
+  if (stage === "trial_booked" || stage === "trial_done") await stopLeadAutomations(ctx, lead.id, `Moved to ${stage.replace("_", " ")}`, ["lead_created", "missed_call", ...(stage === "trial_done" ? ["trial_booked"] : [])]);
   if (stage === "trial_booked") await startAutomations(ctx, "trial_booked", { leadId: lead.id });
   if (stage === "trial_done") await startAutomations(ctx, "trial_attended", { leadId: lead.id });
   if (["joined", "lost"].includes(stage)) await stopLeadAutomations(ctx, lead.id, null);
@@ -94,8 +96,13 @@ export async function moveLead(ctx: Ctx, input: { leadId: string; stage: LeadSta
 }
 
 /** Stops every running sequence for a lead (they replied, joined, were lost or opted out). */
-export async function stopLeadAutomations(ctx: Ctx, leadId: string, why: string | null): Promise<number> {
-  const runs = await ctx.store.list("automation_runs", { where: { lead_id: leadId, status: "running" } });
+export async function stopLeadAutomations(ctx: Ctx, leadId: string, why: string | null, onlyTriggers?: string[]): Promise<number> {
+  let runs = await ctx.store.list("automation_runs", { where: { lead_id: leadId, status: "running" } });
+  if (onlyTriggers) {
+    const autos = await ctx.store.list("automations", { where: { gym_id: ctx.gym.id } });
+    const ids = new Set(autos.filter((a) => onlyTriggers.includes(a.trigger)).map((a) => a.id));
+    runs = runs.filter((r) => ids.has(r.automation_id));
+  }
   for (const run of runs) await ctx.store.update("automation_runs", run.id, { status: "stopped", next_run_at: null, last_error: why });
   return runs.length;
 }

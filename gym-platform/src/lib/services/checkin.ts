@@ -34,6 +34,8 @@ export interface CheckInResult {
   readonly checkIn: CheckIn;
   readonly member: Member;
   readonly session: ClassSession | null;
+  /** This check-in was for a booked trial class (the lead can move to "trial done"). */
+  readonly trialAttended: boolean;
   readonly className: string | null;
   readonly warnings: string[];
 }
@@ -67,8 +69,10 @@ export async function checkIn(ctx: Ctx, input: z.input<typeof checkInSchema>): P
     .find((c) => c.session_id === (session?.id ?? null));
   if (dup) throw new AppError(`${member.first_name} is already checked in.`);
 
+  let trialAttended = false;
   if (session) {
     const booking = bookings.find((b) => b.session_id === session.id);
+    trialAttended = !!booking?.is_trial && ["booked", "waitlisted"].includes(booking.status);
     if (booking && ["booked", "waitlisted"].includes(booking.status)) {
       await ctx.store.update("class_bookings", booking.id, { status: "attended", waitlist_position: null });
     } else if (!booking || ["cancelled", "late_cancelled"].includes(booking.status)) {
@@ -87,5 +91,5 @@ export async function checkIn(ctx: Ctx, input: z.input<typeof checkInSchema>): P
   if (ctx.store.kind === "memory") await ctx.store.update("members", member.id, { last_attended_at: ci.checked_in_at });
   const className = session ? (await ctx.store.get("class_types", session.class_type_id))?.name ?? null : null;
   await emitWebhook(ctx, "checkin.created", { check_in_id: ci.id, member_id: member.id, session_id: session?.id ?? null });
-  return { checkIn: ci, member, session, className, warnings };
+  return { checkIn: ci, member, session, className, warnings, trialAttended };
 }

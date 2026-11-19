@@ -111,6 +111,16 @@ export async function setFollowUp(ctx: Ctx, input: { leadId: string; followUpOn:
   return updated;
 }
 
+/**
+ * A trial class was attended (check-in): their open lead moves to "trial done",
+ * which starts the after-the-trial sequence. Needs a ctx that can write leads.
+ */
+export async function markTrialAttended(ctx: Ctx, memberId: string): Promise<Lead | null> {
+  const leads = await ctx.store.list("leads", { where: { gym_id: ctx.gym.id, member_id: memberId } });
+  const lead = leads.filter((l) => l.stage === "new" || l.stage === "contacted" || l.stage === "trial_booked").sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+  return lead ? moveLead(ctx, { leadId: lead.id, stage: "trial_done" }) : null;
+}
+
 export async function changeStage(ctx: Ctx, input: { leadId: string; stage: LeadStage; lostReason?: string }): Promise<Lead> {
   if (input.stage === "lost" && !input.lostReason?.trim()) throw new AppError("Pick why this lead was lost.", 400, "LOST_REASON");
   return moveLead(ctx, input);

@@ -10,6 +10,7 @@ import { refundTransaction } from "@/lib/services/refunds";
 import { checkIn } from "@/lib/services/checkin";
 import { promote, recordTestingResult } from "@/lib/services/ranks";
 import { createLead, moveLead, requestReview, runDueAutomations, sendThreadMessage, setAutomationActive, threadFor } from "@/lib/services/comms";
+import { markTrialAttended } from "@/lib/services/leads";
 import { retryFailedPayment } from "@/lib/services/dunning";
 import { posSale, restockItem, saveMember, updateCoachTerms } from "@/lib/services/people";
 import { cancelMembership, freezeMembership } from "@/lib/services/memberships";
@@ -73,6 +74,8 @@ export async function bookPrivateStaffAction(f: FormData) {
 export async function staffCheckInAction(f: FormData) {
   await runAction("checkin.kiosk", back(f, "/kiosk"), async (ctx) => {
     const r = await checkIn(ctx, { memberId: s(f, "memberId"), method: (s(f, "method") || "staff") as "kiosk" });
+    // Coaches can check people in but not edit leads; moving the lead is a system step after an authorized check-in.
+    if (r.trialAttended) await markTrialAttended(await elevate(ctx), r.member.id);
     return `✓ ${r.member.first_name} checked in${r.className ? ` to ${r.className}` : ""}.${r.warnings.length ? ` ⚠ ${r.warnings.join(" · ")}` : ""}`;
   });
 }

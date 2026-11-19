@@ -1,13 +1,14 @@
 "use server";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { runAction, runMemberAction, publicCtx, withParam } from "@/lib/ctx";
+import { elevate, runAction, runMemberAction, publicCtx, withParam } from "@/lib/ctx";
 import { AppError, fail } from "@/lib/result";
 import { bookClass, bookPrivate, cancelClassBooking, cancelPrivate } from "@/lib/services/bookings";
 import { purchaseProduct } from "@/lib/services/checkout";
 import { signWaiver } from "@/lib/services/waivers";
 import { checkIn, verifyQrToken } from "@/lib/services/checkin";
-import { createLead } from "@/lib/services/comms";
+import { createLead, moveLead } from "@/lib/services/comms";
+import { markTrialAttended } from "@/lib/services/leads";
 import { updateMyProfile } from "@/lib/services/people";
 import { findOrCreateGuest as guest, startPublicCheckout, type PublicCheckoutStart } from "@/lib/services/public-checkout";
 import type { Ctx } from "@/lib/services/context";
@@ -95,6 +96,7 @@ export async function signWaiverAction(f: FormData) {
 export async function kioskQrAction(f: FormData) {
   await runAction("checkin.kiosk", "/kiosk", async (ctx) => {
     const r = await checkIn(ctx, { memberId: verifyQrToken(s(f, "token")), method: "qr" });
+    if (r.trialAttended) await markTrialAttended(await elevate(ctx), r.member.id);
     return `✓ ${r.member.first_name} checked in${r.className ? ` to ${r.className}` : ""}.${r.warnings.length ? ` ⚠ ${r.warnings.join(" · ")}` : ""}`;
   });
 }
@@ -135,8 +137,10 @@ export async function publicBookAction(f: FormData) {
         });
       }
       await bookClass(ctx, { sessionId: s(f, "sessionId"), memberId: member.id, trial: true, source: "public_page" });
-      const lead = await createLead(ctx, { firstName: member.first_name, lastName: member.last_name, email: member.email ?? "", phone: s(f, "phone"), interest: "Trial class", source: "public_page" });
-      await ctx.store.update("leads", lead.id, { stage: "trial_booked", member_id: member.id, trial_session_id: s(f, "sessionId") });
+      // They already booked: no "come try a class" sequence. Moving the stage starts the trial-booked one.
+      const lead = await createLead(ctx, { firstName: member.first_name, lastName: member.last_name, email: member.email ?? "", phone: s(f, "phone"), interest: "Trial class", source: "public_page" }, { trigger: null });
+      await ctx.store.update("leads", lead.id, { member_id: member.id, trial_session_id: s(f, "sessionId") });
+      await moveLead(ctx, { leadId: lead.id, stage: "trial_booked" });
       target = withParam(backUrl, "msg", "You're booked for a free trial! Check your email for details.");
     } else {
       const lt = await ctx.store.get("lesson_types", s(f, "lessonTypeId"));

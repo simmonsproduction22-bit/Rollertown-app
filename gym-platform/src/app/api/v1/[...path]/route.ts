@@ -5,6 +5,7 @@ import { ok } from "@/lib/result";
 import { bookClass } from "@/lib/services/bookings";
 import { checkIn } from "@/lib/services/checkin";
 import { createLead } from "@/lib/services/comms";
+import { markTrialAttended } from "@/lib/services/leads";
 
 /** Public REST API v1. See /app/developers for docs. */
 type Params = { params: Promise<{ path: string[] }> };
@@ -47,7 +48,9 @@ export async function POST(req: NextRequest, { params }: Params) {
       }
       case "checkins": {
         const b = z.object({ member_id: z.string().uuid() }).parse(body);
-        return json(ok((await checkIn(ctx, { memberId: b.member_id, method: "api" })).checkIn), 201);
+        const r = await checkIn(ctx, { memberId: b.member_id, method: "api" });
+        if (r.trialAttended) await markTrialAttended(ctx, r.member.id);
+        return json(ok(r.checkIn), 201);
       }
       case "leads": {
         const b = z.object({ first_name: z.string(), last_name: z.string().optional(), email: z.string().optional(), phone: z.string().optional(), interest: z.string().optional() }).parse(body);
