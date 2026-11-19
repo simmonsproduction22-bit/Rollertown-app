@@ -25,11 +25,13 @@ export interface FollowUpItem { lead: Lead; reason: FollowUpReason; since: strin
  */
 export async function followUpQueue(ctx: Ctx, opts: { who?: "mine" | "unassigned" } = {}): Promise<FollowUpItem[]> {
   const now = ctx.now().toISOString();
-  const [leads, acts, sessions] = await Promise.all([
+  const [leads, acts] = await Promise.all([
     ctx.store.list("leads", { where: { gym_id: ctx.gym.id } }),
     ctx.store.list("lead_activities", { where: { gym_id: ctx.gym.id } }),
-    ctx.store.list("class_sessions", { where: { gym_id: ctx.gym.id } }),
   ]);
+  // Only the trial classes of leads still "trial booked", not the whole schedule.
+  const trialIds = [...new Set(leads.filter((l) => l.stage === "trial_booked" && l.trial_session_id).map((l) => l.trial_session_id!))];
+  const sessions = trialIds.length ? await ctx.store.list("class_sessions", { where: { gym_id: ctx.gym.id, id: { in: trialIds } } }) : [];
   // A check-in moves a trial lead to "trial done", so one still "trial booked"
   // an hour after their class started most likely didn't come.
   const trialStart = (l: Lead) => (l.stage === "trial_booked" && l.trial_session_id ? sessions.find((x) => x.id === l.trial_session_id)?.starts_at : undefined);
@@ -228,17 +230,17 @@ export async function setFollowUp(ctx: Ctx, input: { leadId: string; followUpOn:
 export async function trialClassOptions(ctx: Ctx): Promise<{ id: string; label: string; full: boolean }[]> {
   const now = ctx.now();
   const until = new Date(now.getTime() + Math.min(14, ctx.gym.settings.booking.open_days_ahead) * 86_400_000).toISOString();
-  const [sessions, types, bookings] = await Promise.all([
-    ctx.store.list("class_sessions", { where: { gym_id: ctx.gym.id }, order: { column: "starts_at", ascending: true } }),
+  const [all, types] = await Promise.all([
+    ctx.store.list("class_sessions", { where: { gym_id: ctx.gym.id, starts_at: { gt: now.toISOString() } }, order: { column: "starts_at", ascending: true } }),
     ctx.store.list("class_types", { where: { gym_id: ctx.gym.id } }),
-    ctx.store.list("class_bookings", { where: { gym_id: ctx.gym.id } }),
   ]);
+  const sessions = all.filter((x) => !x.is_cancelled && x.starts_at <= until && types.find((t) => t.id === x.class_type_id)?.allow_trial).slice(0, 60);
+  // Bookings for just these classes, not the gym's whole history.
+  const bookings = sessions.length ? await ctx.store.list("class_bookings", { where: { gym_id: ctx.gym.id, session_id: { in: sessions.map((x) => x.id) }, status: { in: ["booked", "attended"] } } }) : [];
   const fmt = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: ctx.gym.timezone });
   return sessions
-    .filter((x) => !x.is_cancelled && x.starts_at > now.toISOString() && x.starts_at <= until && types.find((t) => t.id === x.class_type_id)?.allow_trial)
-    .slice(0, 60)
     .map((x) => {
-      const taken = bookings.filter((b) => b.session_id === x.id && ["booked", "attended"].includes(b.status)).length;
+      const taken = bookings.filter((b) => b.session_id === x.id).length;
       return { id: x.id, label: `${fmt.format(new Date(x.starts_at))} · ${types.find((t) => t.id === x.class_type_id)!.name}`, full: taken >= x.capacity };
     });
 }
@@ -260,9 +262,10 @@ export async function bookLeadTrial(ctx: Ctx, input: { leadId: string; sessionId
     ?? null;
   if (!member) member = await ctx.store.insert("members", { gym_id: ctx.gym.id, first_name: lead.first_name.slice(0, 60), last_name: lead.last_name || "-", email: lead.email, phone: lead.phone, status: "trial", created_at: ctx.now().toISOString() });
   // Moving an upcoming trial to another class: cancel that booking first.
-  const sessions = await ctx.store.list("class_sessions", { where: { gym_id: ctx.gym.id } });
-  const upcoming = (await ctx.store.list("class_bookings", { where: { member_id: member.id, is_trial: true } }))
-    .filter((b) => (b.status === "booked" || b.status === "waitlisted") && (sessions.find((x) => x.id === b.session_id)?.starts_at ?? "") > ctx.now().toISOString());
+  const held = (await ctx.store.list("class_bookings", { where: { member_id: member.id, is_trial: true } }))
+    .filter((b) => b.status === "booked" || b.status === "waitlisted");
+  const heldSessions = held.length ? await ctx.store.list("class_sessions", { where: { gym_id: ctx.gym.id, id: { in: held.map((b) => b.session_id) } } }) : [];
+  const upcoming = held.filter((b) => (heldSessions.find((x) => x.id === b.session_id)?.starts_at ?? "") > ctx.now().toISOString());
   if (upcoming.some((b) => b.session_id === input.sessionId)) throw new AppError("They're already booked into that class.", 409, "ALREADY_BOOKED");
   for (const b of upcoming) await ctx.store.update("class_bookings", b.id, { status: "cancelled", cancelled_at: ctx.now().toISOString(), waitlist_position: null });
   const booking = await bookClass(ctx, { sessionId: input.sessionId, memberId: member.id, trial: true, source: "front_desk" }, { waiverAtCheckIn: true, movingTrial: upcoming.length > 0 });
