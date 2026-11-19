@@ -23,12 +23,18 @@ const post = async (path, form) => { const r = await fetch(B + path, { method: '
   const after = await post('/api/webhooks/voice/after-dial?gym=demo-mma', { CallSid: 'CAe2e1', From: '+15558675309', To: '+15555550100', DialCallStatus: 'no-answer' });
   out.afterDial = after.body.includes('<Say>') && after.body.includes('<Hangup/>');
   await post('/api/webhooks/voice/after-dial?gym=demo-mma', { CallSid: 'CAe2e1', From: '+15558675309', To: '+15555550100', DialCallStatus: 'no-answer' }); // Twilio retry
+  // The caller leaves a voicemail; a link that isn't Twilio's is refused politely.
+  const rec = `https://api.twilio.com/2010-04-01/Accounts/AC${'1'.repeat(32)}/Recordings/RE${'2'.repeat(32)}`;
+  out.voicemailForged = (await post('/api/webhooks/voice/voicemail?gym=demo-mma', { CallSid: 'CAe2e1', To: '+15555550100', RecordingUrl: 'https://evil.example.com/x', RecordingDuration: '9' })).body.includes('Goodbye');
+  out.voicemailSaved = (await post('/api/webhooks/voice/voicemail?gym=demo-mma', { CallSid: 'CAe2e1', To: '+15555550100', RecordingUrl: rec, RecordingDuration: '21' })).body.includes('we got your message');
 
   const desk = await as('front_desk');
   await desk.goto(B + '/app');
   out.dashboard = (await desk.locator('a[href="/app/messages?tab=calls"]').first().textContent())?.trim();
   await desk.goto(B + '/app/messages?tab=calls');
   out.webhookCallListed = await desk.locator('tbody tr:has-text("(555) 867-5309")').count();
+  out.voicemailRow = await desk.locator('tbody tr:has-text("(555) 867-5309") [data-voicemail]').first().textContent();
+  out.voicemailPlayAnon = (await fetch(B + '/api/voicemail/x')).status;
   out.webhookTextBack = (await desk.locator('tbody tr:has-text("(555) 867-5309") td:nth-child(3)').first().textContent())?.trim();
   await desk.fill('input[name=phone]', '(555) 444-1212'); await desk.fill('input[name=firstName]', 'Pia'); await desk.fill('form:has(input[name=phone]) input[name=notes]', 'Asked about kids BJJ');
   out.logMissed = await act(desk, 'button:has-text("Log missed call")');
@@ -94,7 +100,9 @@ const post = async (path, form) => { const r = await fetch(B + path, { method: '
   await owner.fill('textarea[name=text_back]', 'Hi from {gym_name}! Sorry we missed you.');
   out.settingsNoStop = await act(owner, 'button:has-text("Save"):below(textarea[name=text_back])');
   await owner.fill('textarea[name=text_back]', 'Hi from {gym_name}! Sorry we missed you. Reply STOP to opt out.');
+  await owner.check('input[name=voicemail_enabled]');
   out.settingsSaved = await act(owner, 'button:has-text("Save"):below(textarea[name=text_back])');
+  out.voicemailPrompt = (await post('/api/webhooks/voice/after-dial?gym=demo-mma', { CallSid: 'CAe2e9', From: '+15558670009', To: '+15555550100', DialCallStatus: 'busy' })).body.includes('<Record action=');
   // Staff alerts: a bad phone is refused, then saved.
   await owner.fill('#staff-alerts input[name=alert_email]', 'desk@example.com');
   await owner.fill('#staff-alerts input[name=alert_phone]', '555-0199');

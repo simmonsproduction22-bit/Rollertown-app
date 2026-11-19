@@ -19,6 +19,7 @@ export const DEFAULT_MISSED_CALLS: MissedCallSettings = {
   text_back: "Hi, this is {gym_name}. Sorry we missed your call! How can we help? Reply here and we'll get right back to you. Reply STOP to opt out.",
   forward_to: null,
   ring_seconds: 20,
+  voicemail_enabled: false,
 };
 /** 9pm to 8am, gym's local time: no automated texts or emails. */
 export const DEFAULT_QUIET_HOURS = { start: 21, end: 8 };
@@ -72,6 +73,7 @@ export const settingsSchema = z.object({
     text_back: z.string().trim().min(1).max(320),
     forward_to: z.string().regex(/^\+[1-9]\d{7,14}$/).nullable(),
     ring_seconds: z.number().int().min(5).max(60),
+    voicemail_enabled: z.boolean().optional(),
   }).optional(),
   quiet_hours: z.object({ start: z.number().int().min(0).max(23), end: z.number().int().min(0).max(23) }).optional(),
   lead_replies: z.array(z.object({ name: z.string().trim().min(1).max(40), body: z.string().trim().min(1).max(480) })).max(8).optional(),

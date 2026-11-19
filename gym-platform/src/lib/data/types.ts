@@ -50,6 +50,8 @@ export interface MissedCallSettings {
   /** Where the gym's phone number rings first (E.164). Empty: every call goes straight to missed. */
   forward_to: string | null;
   ring_seconds: number;
+  /** After a missed call, let the caller leave a voicemail (recorded by Twilio). Off by default. */
+  voicemail_enabled?: boolean;
 }
 
 export interface Gym {
@@ -196,7 +198,9 @@ export interface CallEvent {
   outcome: "missed" | "answered"; dial_status: string | null; lead_id: UUID | null; member_id: UUID | null; thread_id: UUID | null;
   text_back_status: "none" | "sent" | "not_sent" | "skipped" | "failed"; text_back_note: string | null;
   followup_status: CallFollowup; callback_attempts: number; last_outcome: CallOutcome | null;
-  handled_by: UUID | null; handled_by_label: string | null; handled_at: ISO | null; notes: string | null; created_at: ISO;
+  handled_by: UUID | null; handled_by_label: string | null; handled_at: ISO | null; notes: string | null;
+  /** Twilio recording (api.twilio.com only), played through /api/voicemail/<call id>. */
+  voicemail_url: string | null; voicemail_seconds: number | null; created_at: ISO;
 }
 export type LeadActivityKind = "note" | "call" | "text" | "email" | "stage" | "missed_call" | "reply" | "opt_out" | "opt_in" | "merged" | "follow_up" | "assigned";
 export interface LeadActivity { id: UUID; gym_id: UUID; lead_id: UUID; kind: LeadActivityKind; outcome: string | null; body: string | null; created_by: UUID | null; created_by_label: string | null; created_at: ISO }

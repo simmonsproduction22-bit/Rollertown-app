@@ -14,7 +14,7 @@ Screenshots are in `docs/screenshots/`.
 cd gym-platform
 npm install
 npm run dev          # http://localhost:3000, demo mode when Supabase keys are blank
-npm test             # 242 vitest tests
+npm test             # 244 vitest tests
 npm run typecheck
 DATABASE_URL=postgres://... scripts/verify-schema.sh   # migrations 0001–0017 + 86 RLS checks on an empty Postgres
 ```
@@ -25,7 +25,7 @@ Browser checks: `node tests/e2e/smoke.cjs`, `round2.cjs`, `billing.cjs`, `zenpla
 
 ## Done and verified
 
-Verified by: 242 vitest tests; 86 row-level-security checks on real Postgres 16 (75 tables, all with RLS forced); the full seed loading under every constraint; `next build` passing; and Playwright runs of trial booking, refunds, member booking, the Simple dashboard, the Alumni tab, Coach payouts, the plan editor, the card migration Start flow, public-page Buy, payment recovery, the Zen Planner preview/import, missed calls and lead follow-up, and the automation editor (demo).
+Verified by: 244 vitest tests; 86 row-level-security checks on real Postgres 16 (75 tables, all with RLS forced); the full seed loading under every constraint; `next build` passing; and Playwright runs of trial booking, refunds, member booking, the Simple dashboard, the Alumni tab, Coach payouts, the plan editor, the card migration Start flow, public-page Buy, payment recovery, the Zen Planner preview/import, missed calls and lead follow-up, and the automation editor (demo).
 
 - **Database:** migrations `0001`–`0017`, every table with RLS enabled and forced. Roles: owner, manager, front desk, head coach, staff coach, independent coach, member, guardian, anonymous storefront. Tests confirm gyms can't see each other's data.
 - **Security (round 2):** members can only change their own contact fields (`0010` trigger allowlist). They can no longer write bookings directly. Member self-service runs on the service store, but only after ownership and gym checks. Staff actions that took a bare ID now go through `mustGet`, which checks `gym_id`.
@@ -66,7 +66,7 @@ Verified by: 242 vitest tests; 86 row-level-security checks on real Postgres 16 
 ## Stubbed or partial
 
 - **Zen Planner report formats are unconfirmed.** The column guesses are common names, not a known Zen Planner format; try a real export with Preview first. Imports are snapshots (nothing updates between uploads), a balance may overlap a listed declined payment, and Zen Planner opt-outs aren't imported.
-- **Twilio has never been called for real.** Voice and SMS webhooks were tested with Twilio-shaped requests in demo mode and unit tests. Each gym can have its own number (`gym_phone_numbers`, registered by the platform in SQL); gyms without one use `TWILIO_FROM_NUMBER`. Voicemail on the forwarded phone counts as answered; no voicemail recording. Full list in `docs/MISSED_CALLS_SETUP.md`.
+- **Twilio has never been called for real.** Voice and SMS webhooks were tested with Twilio-shaped requests in demo mode and unit tests. Each gym can have its own number (`gym_phone_numbers`, registered by the platform in SQL); gyms without one use `TWILIO_FROM_NUMBER`. Voicemail on the forwarded phone counts as answered. Optional in-app voicemail (Twilio <Record>, played through a staff-only route); no transcription. Full list in `docs/MISSED_CALLS_SETUP.md`.
 - **Mindbody has never been called for real.** Endpoints, field names, paging, the declined-status values and the balance sign are assumptions (all listed in `capabilities.ts`, all mapped in `adapter.ts`). Tested only against mocked responses. Membership type isn't fetched for Mindbody members yet. Webhooks aren't used. Credentials are one set per deployment.
 
 - SMS and email run on console stubs until keys are set. Stripe uses the stub until a test key is set; the stub declines any payment method ID containing `decline`.

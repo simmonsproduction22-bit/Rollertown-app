@@ -6,7 +6,7 @@ import { ago, dateFmt, localDate } from "@/lib/format";
 import { leadAssignAction, leadContactAction, leadDetailsAction, leadFollowUpAction, leadStageAction, leadTextAction } from "@/app/actions/leads";
 import type { LeadStage } from "@/lib/data/types";
 import { formatPhone, leadDisplayName } from "@/lib/domain/contact-rules";
-import { CALL_OUTCOME_LABEL } from "@/lib/services/calls";
+import { CALL_OUTCOME_LABEL, voicemailLength } from "@/lib/services/calls";
 import { QuickReplies } from "@/components/quick-replies";
 import { filledReplies } from "@/lib/domain/settings";
 import { env } from "@/lib/env";
@@ -156,6 +156,12 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
               ))}
             </ol>
           )}
+          {calls.filter((c) => c.voicemail_url).map((c) => (
+            <div key={c.id} className="mt-4 text-sm" data-voicemail>
+              <b>Voicemail</b> · {when(c.created_at)} · {voicemailLength(c.voicemail_seconds)}
+              {env.twilioSid && env.twilioToken ? <audio controls preload="none" src={`/api/voicemail/${c.id}`} className="mt-1 block h-8 w-64 max-w-full" /> : <span className="block text-xs text-muted">Playing it needs the server&apos;s Twilio credentials.</span>}
+            </div>
+          ))}
           {calls.length > 0 && <p className="mt-4 text-xs text-muted">Calls: {calls.map((c) => `${when(c.created_at)} ${c.outcome}${c.last_outcome ? ` (${CALL_OUTCOME_LABEL[c.last_outcome].toLowerCase()})` : ""}`).join(" · ")}</p>}
         </Card>
       </div>

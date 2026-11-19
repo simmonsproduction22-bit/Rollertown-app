@@ -12,7 +12,7 @@ vi.mock("@/lib/env", async (orig) => {
   };
 });
 import { DEFAULT_MISSED_CALLS } from "@/lib/domain/settings";
-import { onDialFinished, onIncomingCall } from "@/lib/integrations/twilio/voice";
+import { onDialFinished, onIncomingCall, onVoicemail } from "@/lib/integrations/twilio/voice";
 import { twimlSayAndHangUp } from "@/lib/integrations/twilio/twiml";
 import { twilioSignature, verifyTwilioRequest } from "@/lib/integrations/twilio/webhook";
 import { logCallback, logMissedCall, openMissedCalls, recordCall } from "@/lib/services/calls";
@@ -194,5 +194,39 @@ describe("call-backs", () => {
     await receiveSms(ctx, "+15553330060", "", { messageSid: "SMpic1", media: 1 });
     const last = (await msgsIn(ctx, t1.id)).find((m) => m.provider_id === "SMpic1")!;
     expect(last.body).toMatch(/Sent a picture or file/);
+  });
+});
+
+describe("voicemail", () => {
+  const REC = `https://api.twilio.com/2010-04-01/Accounts/AC${"a".repeat(32)}/Recordings/RE${"b".repeat(32)}`;
+  it("is off by default; when on, a missed caller is asked to leave a message, and it lands on the call and the lead", async () => {
+    const off = await gymCtx({ text_back_enabled: false });
+    expect(await onIncomingCall(off, call("+15553330090"))).not.toContain("<Record");
+    const ctx = await gymCtx({ text_back_enabled: false, voicemail_enabled: true });
+    const c = call("+15553330091");
+    const xml = await onIncomingCall(ctx, c);
+    expect(xml).toContain("leave a message after the tone");
+    expect(xml).toContain('<Record action="https://gym.example.com/api/webhooks/voice/voicemail?gym=demo-mma" method="POST" maxLength="120"');
+    // Forwarded and not answered: same prompt.
+    const fwd = await gymCtx({ forward_to: "+15555550101", voicemail_enabled: true });
+    expect(await onDialFinished(fwd, call("+15553330092", { DialCallStatus: "no-answer" }))).toContain("<Record");
+
+    expect(await onVoicemail(ctx, { ...c, RecordingUrl: REC, RecordingDuration: "42" })).toContain("we got your message");
+    const [row] = await ctx.store.list("call_events", { where: { provider_call_sid: c.CallSid } });
+    expect(row).toMatchObject({ voicemail_url: REC, voicemail_seconds: 42, followup_status: "open" });
+    const acts = await ctx.store.list("lead_activities", { where: { lead_id: row.lead_id! } });
+    expect(acts.map((a) => a.body)).toContain("Left a voicemail (0:42).");
+    // Twilio retries: still one voicemail, one history entry.
+    await onVoicemail(ctx, { ...c, RecordingUrl: REC, RecordingDuration: "42" });
+    expect((await ctx.store.list("lead_activities", { where: { lead_id: row.lead_id! } })).filter((a) => a.body?.startsWith("Left a voicemail"))).toHaveLength(1);
+  });
+  it("keeps only Twilio recording links, and only for a call it knows", async () => {
+    const ctx = await gymCtx({ voicemail_enabled: true });
+    const c = call("+15553330093");
+    await onIncomingCall(ctx, c);
+    await expect(onVoicemail(ctx, { ...c, RecordingUrl: "https://evil.example.com/rec.mp3", RecordingDuration: "5" })).rejects.toThrow(/Twilio recording/);
+    await expect(onVoicemail(ctx, { ...c, RecordingUrl: `https://api.twilio.com.evil.com/2010-04-01/Accounts/AC${"a".repeat(32)}/Recordings/RE${"b".repeat(32)}` })).rejects.toThrow(/Twilio recording/);
+    await expect(onVoicemail(ctx, { ...call("+15553330094"), RecordingUrl: REC })).rejects.toThrow(/No call found/);
+    expect((await ctx.store.first("call_events", { where: { provider_call_sid: c.CallSid } }))?.voicemail_url).toBeNull();
   });
 });

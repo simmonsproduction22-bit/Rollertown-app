@@ -49,6 +49,11 @@ create table public.call_events (
   handled_by_label text,
   handled_at       timestamptz,
   notes            text,
+  -- A voicemail the caller left (Twilio <Record>). Only Twilio API URLs are
+  -- kept; staff play it through the app, which fetches it with the server's
+  -- Twilio credentials.
+  voicemail_url    text check (voicemail_url is null or voicemail_url ~ '^https://api\.twilio\.com/'),
+  voicemail_seconds int check (voicemail_seconds is null or voicemail_seconds >= 0),
   created_at       timestamptz not null default now()
 );
 -- Providers retry webhooks: one row per call.

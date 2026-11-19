@@ -83,6 +83,26 @@ export async function recordCall(ctx: Ctx, input: RecordCallInput): Promise<Call
   return call;
 }
 
+export const TWILIO_RECORDING_URL = /^https:\/\/api\.twilio\.com\/2010-04-01\/Accounts\/AC[0-9a-f]{32}\/Recordings\/RE[0-9a-f]{32}$/i;
+export const voicemailLength = (s: number | null) => `${Math.floor((s ?? 0) / 60)}:${String((s ?? 0) % 60).padStart(2, "0")}`;
+
+/**
+ * A missed caller left a voicemail (Twilio <Record action>). Only a Twilio
+ * recording URL is kept, since the app later fetches it with its Twilio
+ * credentials. Retries are ignored.
+ */
+export async function saveVoicemail(ctx: Ctx, a: { callSid: string; url: string; seconds: number }): Promise<CallEvent> {
+  const url = a.url.trim().replace(/\.(mp3|wav)$/i, "");
+  if (!TWILIO_RECORDING_URL.test(url)) throw new AppError("Not a Twilio recording link.", 400, "BAD_RECORDING");
+  const call = a.callSid ? await ctx.store.first("call_events", { where: { gym_id: ctx.gym.id, provider_call_sid: a.callSid } }) : null;
+  if (!call) throw new AppError("No call found for this voicemail.", 404, "NOT_FOUND");
+  if (call.voicemail_url) return call;
+  const seconds = Number.isFinite(a.seconds) && a.seconds > 0 ? Math.round(a.seconds) : 0;
+  const updated = await ctx.store.update("call_events", call.id, { voicemail_url: url, voicemail_seconds: seconds });
+  if (call.lead_id) await addLeadActivity(ctx, call.lead_id, "missed_call", { body: `Left a voicemail (${voicemailLength(seconds)}).` });
+  return updated;
+}
+
 async function textBack(ctx: Ctx, a: { from: string | null; threadId: string | null; firstName: string | null }): Promise<{ status: CallEvent["text_back_status"]; note: string | null }> {
   const settings = missedCallSettings(ctx.gym.settings);
   if (!a.from || !a.threadId) return { status: "none", note: "Caller ID hidden: no number to text." };

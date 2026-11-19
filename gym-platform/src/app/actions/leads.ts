@@ -45,11 +45,11 @@ export async function missedCallSettingsAction(f: FormData) {
     const qs = Number(s(f, "quiet_start")), qe = Number(s(f, "quiet_end"));
     const next = settingsSchema.parse({
       ...ctx.gym.settings,
-      missed_calls: { ...missedCallSettings(ctx.gym.settings), text_back_enabled: f.get("text_back_enabled") === "on", text_back: text, forward_to: forward, ring_seconds: Number(s(f, "ring_seconds") || 20) },
+      missed_calls: { ...missedCallSettings(ctx.gym.settings), text_back_enabled: f.get("text_back_enabled") === "on", voicemail_enabled: f.get("voicemail_enabled") === "on", text_back: text, forward_to: forward, ring_seconds: Number(s(f, "ring_seconds") || 20) },
       quiet_hours: { start: qs, end: qe },
     });
     await ctx.store.update("gyms", ctx.gym.id, { settings: next });
-    await audit(ctx, "missed_calls.settings", "gyms", ctx.gym.id, { text_back_enabled: next.missed_calls!.text_back_enabled, forward_to: forward, quiet_hours: next.quiet_hours });
+    await audit(ctx, "missed_calls.settings", "gyms", ctx.gym.id, { text_back_enabled: next.missed_calls!.text_back_enabled, voicemail_enabled: next.missed_calls!.voicemail_enabled, forward_to: forward, quiet_hours: next.quiet_hours });
     return "Missed-call settings saved.";
   });
 }

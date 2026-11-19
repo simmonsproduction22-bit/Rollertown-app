@@ -12,7 +12,7 @@ import { formatPhone, leadDisplayName } from "@/lib/domain/contact-rules";
 import { filledReplies, leadReplies, missedCallSettings, quietHours, staffAlerts } from "@/lib/domain/settings";
 import { QuickReplies } from "@/components/quick-replies";
 import { env } from "@/lib/env";
-import { CALL_OUTCOME_LABEL, openMissedCalls } from "@/lib/services/calls";
+import { CALL_OUTCOME_LABEL, openMissedCalls, voicemailLength } from "@/lib/services/calls";
 import { textBlockedReason } from "@/lib/services/comms";
 import { followUpQueue, leadReport, STAGE_LABEL, type FollowUpReason } from "@/lib/services/leads";
 import type { Ctx } from "@/lib/services/context";
@@ -106,6 +106,17 @@ async function Inbox({ ctx, role, coachId, threadId }: { ctx: Ctx; role: string;
 }
 
 /** Tap to call from a phone. */
+/** A voicemail the caller left; the audio comes through the app (staff only), never straight from Twilio. */
+function Voicemail({ c }: { c: CallEvent }) {
+  if (!c.voicemail_url) return null;
+  return (
+    <div className="mt-1" data-voicemail>
+      <div className="text-xs font-semibold">Voicemail · {voicemailLength(c.voicemail_seconds)}</div>
+      {env.twilioSid && env.twilioToken ? <audio controls preload="none" src={`/api/voicemail/${c.id}`} className="mt-1 h-8 w-56 max-w-full" /> : <div className="text-xs text-muted">Playing it needs the server&apos;s Twilio credentials.</div>}
+    </div>
+  );
+}
+
 function Tel({ phone, className }: { phone: string | null; className?: string }) {
   return phone ? <a href={`tel:${phone}`} className={cx("underline decoration-dotted", className)}>{formatPhone(phone)}</a> : null;
 }
@@ -161,7 +172,7 @@ async function Calls({ ctx, open, canSettings }: { ctx: Ctx; open: CallEvent[]; 
         <Table head={["Caller", "Called", "Text-back", "Call-backs", "Log what happened"]} empty={open.length ? undefined : "Every missed call has been handled."}>
           {open.map((c) => (
             <tr key={c.id}>
-              <td className="td">{who(c)}<div className="text-sm"><Tel phone={c.from_phone} /></div>{c.notes && <div className="mt-1 whitespace-pre-line text-xs">{c.notes}</div>}</td>
+              <td className="td">{who(c)}<div className="text-sm"><Tel phone={c.from_phone} /></div>{c.notes && <div className="mt-1 whitespace-pre-line text-xs">{c.notes}</div>}<Voicemail c={c} /></td>
               <td className="td whitespace-nowrap text-sm">{when(c.created_at)}<div className="text-xs text-muted">{ago(c.created_at, ctx.now())}{c.provider === "manual" ? " · logged by hand" : ""}</div></td>
               <td className="td"><Badge tone={TB[c.text_back_status].tone}>{TB[c.text_back_status].label}</Badge>{c.text_back_note && <div className="mt-1 max-w-56 text-xs text-muted">{c.text_back_note}</div>}{c.thread_id && <div><Link className="text-xs underline" href={`/app/messages?thread=${c.thread_id}`}>Conversation</Link></div>}</td>
               <td className="td text-sm">{c.callback_attempts ? <>{c.callback_attempts} · {CALL_OUTCOME_LABEL[c.last_outcome!]}<div className="text-xs text-muted">{c.handled_by_label} {c.handled_at ? ago(c.handled_at, ctx.now()) : ""}</div></> : <span className="text-muted">none yet</span>}</td>
@@ -196,6 +207,7 @@ async function Calls({ ctx, open, canSettings }: { ctx: Ctx; open: CallEvent[]; 
           <Card title="Missed-call settings">
             <form action={missedCallSettingsAction} className="space-y-3 text-sm">
               <label className="flex items-start gap-2"><input type="checkbox" name="text_back_enabled" defaultChecked={mc.text_back_enabled} className="mt-1" /><span><b>Text missed callers back automatically</b><span className="block text-xs text-muted">Once per number every 12 hours. Never to someone who replied STOP.</span></span></label>
+              <label className="flex items-start gap-2"><input type="checkbox" name="voicemail_enabled" defaultChecked={mc.voicemail_enabled} className="mt-1" /><span><b>Let missed callers leave a voicemail</b><span className="block text-xs text-muted">Up to 2 minutes, recorded by Twilio and played here on the Missed calls list. Twilio phone numbers only.</span></span></label>
               <label className="block"><span className="label">Text-back message</span><textarea name="text_back" rows={3} maxLength={320} defaultValue={mc.text_back} className="input py-2" /><span className="mt-1 block text-xs text-muted">You can use {"{gym_name}"} and {"{first_name}"}. Keep the opt-out line.</span></label>
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="Ring this number first" name="forward_to" type="tel" defaultValue={mc.forward_to ?? ""} placeholder="(555) 123-4567" hint="Your desk or cell. Empty: every call is treated as missed." />
@@ -224,7 +236,7 @@ async function Calls({ ctx, open, canSettings }: { ctx: Ctx; open: CallEvent[]; 
           </Card>
           </>
         ) : (
-          <Card title="Missed-call settings"><p className="text-sm text-muted">Text-back is {mc.text_back_enabled ? "on" : "off"}. An owner or manager can change it.</p></Card>
+          <Card title="Missed-call settings"><p className="text-sm text-muted">Text-back is {mc.text_back_enabled ? "on" : "off"}; voicemail is {mc.voicemail_enabled ? "on" : "off"}. An owner or manager can change them.</p></Card>
         )}
       </div>
 
@@ -233,7 +245,7 @@ async function Calls({ ctx, open, canSettings }: { ctx: Ctx; open: CallEvent[]; 
           {recent.map((c) => (
             <tr key={c.id}>
               <td className="td whitespace-nowrap text-sm">{when(c.created_at)}</td>
-              <td className="td text-sm">{who(c)}<div className="text-xs text-muted">{formatPhone(c.from_phone)}</div></td>
+              <td className="td text-sm">{who(c)}<div className="text-xs text-muted">{formatPhone(c.from_phone)}</div><Voicemail c={c} /></td>
               <td className="td">{c.outcome === "answered" ? <Badge tone="ok">answered</Badge> : <Badge tone="bad">missed</Badge>}{c.dial_status && <div className="text-xs text-muted">{c.dial_status.replace(/-/g, " ")}</div>}</td>
               <td className="td">{c.outcome === "missed" ? <Badge tone={TB[c.text_back_status].tone}>{TB[c.text_back_status].label}</Badge> : "-"}</td>
               <td className="td text-sm">{c.followup_status === "done" ? <Badge tone="ok">called back</Badge> : c.followup_status === "not_needed" ? <span className="text-muted">not needed</span> : c.followup_status === "attempted" ? <Badge tone="warn">tried {c.callback_attempts}x</Badge> : <Badge tone="bad">waiting</Badge>}</td>

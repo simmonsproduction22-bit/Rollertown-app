@@ -107,6 +107,17 @@ Messages & leads → Missed calls → Missed-call settings:
   as answered and it won't show as missed.
 - **Text-back message:** may use `{gym_name}` and `{first_name}`, and must say
   how to opt out ("Reply STOP to opt out.").
+- **Let missed callers leave a voicemail:** off by default. When on, a
+  missed caller hears "please leave a message after the tone" and can talk
+  for up to 2 minutes. Twilio records it and keeps it on the Twilio account;
+  the app stores only the recording's link and length. Staff play it on the
+  Missed calls list or the lead's page; the app fetches the audio from Twilio
+  with the server's credentials, so it plays only when `TWILIO_ACCOUNT_SID`
+  and `TWILIO_AUTH_TOKEN` are set and only for recordings on that account.
+  The Twilio callback is `https://<your app>/api/webhooks/voice/voicemail`;
+  nothing needs setting in the Twilio console for it. Check your state's
+  call-recording rules before turning it on; the prompt tells callers they
+  are leaving a message. Text-back still goes out as usual.
 - **Quiet hours:** automated sequence steps wait until quiet hours end (gym time
   zone). A text-back answers a call the person just made, so it goes right
   away.
@@ -169,8 +180,9 @@ to send, only that person's sequence stops and the error is shown on the card.
   (2a), but all numbers must be on the account in `TWILIO_ACCOUNT_SID`.
   Registering numbers is a SQL step; there is no admin screen for it.
 - **Voicemail on the forwarded phone** counts as answered (see Ring for).
-- **No voicemail recording** in the app. The caller hears a message and the
-  call ends.
+- **Voicemails aren't transcribed**, and deleting one means deleting it in
+  the Twilio console. Recordings are untested against real Twilio, like the
+  rest of this.
 - **A rare double text-back:** if Twilio delivers the same missed call twice at
   the same instant, both could text before the duplicate call record is
   rejected. Normal retries arrive seconds apart and are handled.
