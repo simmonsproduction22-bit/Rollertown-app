@@ -139,6 +139,9 @@ Messages & leads → Missed calls → Missed-call settings:
 Missed calls tab → Staff alerts. Add an email, a phone, or both, and choose
 which events alert: new lead, missed call, someone texts the gym.
 
+- When the lead is assigned to someone, that person also gets the alert by
+  email (to the address their invite went to), using the same on/off
+  switches. Works even with no desk email or phone set.
 - Only things that came from outside alert (web form, API, Twilio). Leads or
   calls staff enter themselves don't.
 - Texts into the gym alert at most once per conversation every 30 minutes.

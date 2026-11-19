@@ -378,7 +378,7 @@ function StaffAlertsForm({ ctx }: { ctx: Ctx }) {
   const a = staffAlerts(ctx.gym.settings);
   return (
     <KeepInputForm action={staffAlertsAction} className="space-y-3 text-sm" id="staff-alerts">
-      <p className="text-xs text-muted">Get a text or email the moment someone is waiting on you. Leads and calls staff enter themselves don&apos;t send alerts.</p>
+      <p className="text-xs text-muted">Get a text or email the moment someone is waiting on you. Leads and calls staff enter themselves don&apos;t send alerts. The person a lead is assigned to also gets its alerts by email.</p>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Email alerts to" name="alert_email" type="email" defaultValue={a.email ?? ""} placeholder="frontdesk@yourgym.com" />
         <Field label="Text alerts to" name="alert_phone" type="tel" defaultValue={formatPhone(a.phone)} placeholder="(555) 123-4567" hint="Not during quiet hours." />

@@ -85,4 +85,21 @@ describe("staff alerts", () => {
     await createLead(ctx, { firstName: "Nobody", email: "n@example.com", source: "web_form" });
     expect(await ctx.store.count("notifications_outbox", { where: { category: "alert" } })).toBe(0);
   });
+
+  it("the person a lead is assigned to also gets the email when that lead texts or calls", async () => {
+    const { DEMO_USERS } = await import("@/lib/seed/constants");
+    const ctx = await gymCtx({ email: null, phone: null });
+    const lead = await createLead(ctx, { firstName: "Tess", phone: "(555) 300-8000", source: "web_form" }, { trigger: null });
+    await ctx.store.update("leads", lead.id, { assigned_user_id: DEMO_USERS.manager.id, assigned_label: DEMO_USERS.manager.name });
+    sent.email.length = 0;
+    await receiveSms(ctx, "+15553008000", "Is Saturday ok?", { messageSid: "SMassign1" });
+    expect(sent.email.map((m) => [m.to, m.subject])).toEqual([[DEMO_USERS.manager.email, expect.stringContaining("Your lead: New text: Tess")]]);
+    await recordCall(ctx, { provider: "twilio", callSid: "CAassign1", from: "+15553008000", outcome: "missed" });
+    expect(sent.email.at(-1)?.to).toBe(DEMO_USERS.manager.email);
+    // Switched off for that event: nobody gets it.
+    const off = await gymCtx({ email: null, phone: null, missed_call: false });
+    sent.email.length = 0;
+    await recordCall(off, { provider: "twilio", callSid: "CAassign2", from: "+15553008000", outcome: "missed" });
+    expect(sent.email).toHaveLength(0);
+  });
 });

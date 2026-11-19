@@ -72,7 +72,7 @@ export async function createLead(ctx: Ctx, input: z.input<typeof leadSchema>, op
     if (!existing.interest && a.interest) patch.interest = a.interest;
     const updated = await ctx.store.update("leads", existing.id, patch);
     await addLeadActivity(ctx, existing.id, "merged", { body: `Got in touch again (${a.source})${a.interest && a.interest !== existing.interest ? `: ${a.interest}` : ""}.` });
-    if (fromOutside(ctx) && a.source !== "missed_call" && a.source !== "sms") await alertStaff(ctx, "new_lead", { who: leadDisplayName(updated), detail: `got in touch again via ${a.source.replace(/_/g, " ")}`, path: `/app/leads/${existing.id}`, refId: existing.id });
+    if (fromOutside(ctx) && a.source !== "missed_call" && a.source !== "sms") await alertStaff(ctx, "new_lead", { who: leadDisplayName(updated), detail: `got in touch again via ${a.source.replace(/_/g, " ")}`, path: `/app/leads/${existing.id}`, refId: existing.id, assignedTo: existing.assigned_user_id });
     return { ...updated, merged: true };
   }
   const lead = await ctx.store.insert("leads", { gym_id: ctx.gym.id, first_name: a.firstName, last_name: a.lastName ?? null, email: a.email || null, phone: a.phone || null, interest: a.interest ?? null, source: a.source, stage: "new", sms_opt_out: opts.optedOut ?? false, last_contact_at: null, next_follow_up_at: now, contact_attempts: 0, created_at: now, stage_changed_at: now });
@@ -297,7 +297,10 @@ export async function receiveSms(ctx: Ctx, fromRaw: string, rawBody: string, met
   await ctx.store.insert("messages", { gym_id: ctx.gym.id, thread_id: thread.id, direction: "inbound", channel: "sms", body: body.slice(0, 1600), status: "received", provider_id: meta.messageSid ?? null, created_at: ctx.now().toISOString() });
   await ctx.store.update("message_threads", thread.id, { last_message_at: ctx.now().toISOString(), unread_count: thread.unread_count + 1 });
   // Coaches' own inboxes and STOP/START don't page the gym's staff.
-  if (!thread.coach_id && !stop && !start) await alertStaff(ctx, "reply", { who: thread.contact_name ?? formatPhone(from), detail: body.trim().slice(0, 120), path: thread.lead_id ? `/app/leads/${thread.lead_id}` : `/app/messages?thread=${thread.id}`, refId: thread.id });
+  if (!thread.coach_id && !stop && !start) {
+    const owner = thread.lead_id ? (await ctx.store.get("leads", thread.lead_id))?.assigned_user_id : null;
+    await alertStaff(ctx, "reply", { who: thread.contact_name ?? formatPhone(from), detail: body.trim().slice(0, 120), path: thread.lead_id ? `/app/leads/${thread.lead_id}` : `/app/messages?thread=${thread.id}`, refId: thread.id, assignedTo: owner });
+  }
   return thread;
 }
 

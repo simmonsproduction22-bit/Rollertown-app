@@ -78,7 +78,7 @@ export async function recordCall(ctx: Ctx, input: RecordCallInput): Promise<Call
   // A call staff logged by hand doesn't need an alert; one from the phone system does.
   if (input.provider === "twilio") {
     const who = member ? `${member.first_name} ${member.last_name}`.trim() + " (member)" : lead ? leadDisplayName(lead) : "Hidden caller ID";
-    await alertStaff(ctx, "missed_call", { who, detail: from ? `${formatPhone(from)}${tb.status === "sent" ? ", texted back" : ""}` : "no number to call back", path: lead ? `/app/leads/${lead.id}` : "/app/messages?tab=calls", refId: call.id });
+    await alertStaff(ctx, "missed_call", { who, detail: from ? `${formatPhone(from)}${tb.status === "sent" ? ", texted back" : ""}` : "no number to call back", path: lead ? `/app/leads/${lead.id}` : "/app/messages?tab=calls", refId: call.id, assignedTo: lead?.assigned_user_id });
   }
   return call;
 }
