@@ -5,7 +5,8 @@ import { payments } from "@/lib/payments/stripe";
 import { loadGym, type Ctx } from "@/lib/services/context";
 import { runDueAutomations } from "@/lib/services/comms";
 import { retryFailedPayment } from "@/lib/services/dunning";
-import { sendSms } from "@/lib/messaging/sms";
+import { sendSms, smsProvider } from "@/lib/messaging/sms";
+import { pollUnsettledTexts } from "@/lib/services/sms-status";
 import { gymSmsFrom } from "@/lib/services/sms-from";
 import { emailProvider } from "@/lib/messaging/email";
 import { materializeSessions } from "@/lib/services/onboarding";
@@ -33,6 +34,13 @@ export async function GET(req: NextRequest) {
       summary.reminders++;
     }
     summary.automations += await runDueAutomations(ctx);
+    // Texts whose delivery report never came: ask Twilio (12 to 24 hours old).
+    try {
+      const sms = smsProvider();
+      summary.texts_settled = (summary.texts_settled ?? 0) + (await pollUnsettledTexts(ctx, (sid) => sms.fetchStatus(sid)));
+    } catch (e) {
+      log.warn("cron.sms_poll.skipped", { gym: g.id, error: e instanceof Error ? e.message : String(e) });
+    }
     summary.sessions += await materializeSessions(ctx);
     summary.cancellations = (summary.cancellations ?? 0) + (await finishScheduledCancellations(ctx));
     for (const t of (await store.list("transactions", { where: { gym_id: g.id, status: "failed" } })).filter((x) => x.next_retry_at && x.next_retry_at <= now.toISOString())) {

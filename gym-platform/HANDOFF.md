@@ -14,7 +14,7 @@ Screenshots are in `docs/screenshots/`.
 cd gym-platform
 npm install
 npm run dev          # http://localhost:3000, demo mode when Supabase keys are blank
-npm test             # 254 vitest tests
+npm test             # 257 vitest tests
 npm run typecheck
 DATABASE_URL=postgres://... scripts/verify-schema.sh   # migrations 0001–0017 + 86 RLS checks on an empty Postgres
 ```
@@ -25,7 +25,7 @@ Browser checks: `node tests/e2e/smoke.cjs`, `round2.cjs`, `billing.cjs`, `zenpla
 
 ## Done and verified
 
-Verified by: 254 vitest tests; 86 row-level-security checks on real Postgres 16 (75 tables, all with RLS forced); the full seed loading under every constraint; `next build` passing; and Playwright runs of trial booking, refunds, member booking, the Simple dashboard, the Alumni tab, Coach payouts, the plan editor, the card migration Start flow, public-page Buy, payment recovery, the Zen Planner preview/import, missed calls and lead follow-up, and the automation editor (demo).
+Verified by: 257 vitest tests; 86 row-level-security checks on real Postgres 16 (75 tables, all with RLS forced); the full seed loading under every constraint; `next build` passing; and Playwright runs of trial booking, refunds, member booking, the Simple dashboard, the Alumni tab, Coach payouts, the plan editor, the card migration Start flow, public-page Buy, payment recovery, the Zen Planner preview/import, missed calls and lead follow-up, and the automation editor (demo).
 
 - **Database:** migrations `0001`–`0017`, every table with RLS enabled and forced. Roles: owner, manager, front desk, head coach, staff coach, independent coach, member, guardian, anonymous storefront. Tests confirm gyms can't see each other's data.
 - **Security (round 2):** members can only change their own contact fields (`0010` trigger allowlist). They can no longer write bookings directly. Member self-service runs on the service store, but only after ownership and gym checks. Staff actions that took a bare ID now go through `mustGet`, which checks `gym_id`.
@@ -91,7 +91,7 @@ Verified by: 254 vitest tests; 86 row-level-security checks on real Postgres 16 
 10. **CI and lint:** vitest, typecheck, `verify-schema.sh` and Playwright on every pull request. ESLint isn't configured yet.
 11. **Accessibility:** axe audit and screen-reader pass; light theme.
 12. **Starter tier:** define what Starter includes, then gate with one helper (see above).
-13. **Leads and phones:** run the Twilio test in docs/MISSED_CALLS_SETUP.md with a staff phone before any gym relies on it; poll texts whose delivery status hasn't settled after 12 hours; an admin screen for registering gym phone numbers (SQL today).
+13. **Leads and phones:** run the Twilio test in docs/MISSED_CALLS_SETUP.md with a staff phone before any gym relies on it; an admin screen for registering gym phone numbers (SQL today).
 14. **Pick a product name.** Everything still says `[ProductName]`.
 
 ## Rules the code follows (keep these)

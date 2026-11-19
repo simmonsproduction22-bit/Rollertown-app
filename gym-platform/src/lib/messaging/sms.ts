@@ -13,6 +13,8 @@ export interface SmsProvider {
   readonly name: string;
   /** `from` is the gym's own number; without one, TWILIO_FROM_NUMBER. */
   send(to: string, body: string, from?: string, statusCallback?: string): Promise<SmsResult>;
+  /** The provider's current status for a sent text, or null when it can't say. */
+  fetchStatus(providerId: string): Promise<{ status: string; errorCode: string | null } | null>;
 }
 
 const E164 = /^\+[1-9]\d{7,14}$/;
@@ -22,6 +24,9 @@ class ConsoleSms implements SmsProvider {
   async send(to: string, body: string, from?: string): Promise<SmsResult> {
     log.info("sms.stub", { to, from: from ?? env.twilioFrom, body });
     return { providerId: `stub_${crypto.randomUUID().slice(0, 8)}`, status: "sent" };
+  }
+  async fetchStatus(): Promise<null> {
+    return null;
   }
 }
 
@@ -43,6 +48,19 @@ class TwilioSms implements SmsProvider {
       return { providerId: "", status: "failed", error: json.message ?? "SMS failed" };
     }
     return { providerId: json.sid ?? "", status: "queued" };
+  }
+  /** Fetch one Message resource (GET .../Messages/{Sid}.json): its status and error_code. */
+  async fetchStatus(sid: string): Promise<{ status: string; errorCode: string | null } | null> {
+    if (!/^(SM|MM)[0-9a-f]{32}$/.test(sid)) return null;
+    const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${env.twilioSid}/Messages/${sid}.json`, {
+      headers: { Authorization: `Basic ${Buffer.from(`${env.twilioSid}:${env.twilioToken}`).toString("base64")}` },
+    });
+    if (!res.ok) {
+      log.warn("sms.twilio_status_failed", { status: res.status });
+      return null;
+    }
+    const json = (await res.json()) as { status?: string; error_code?: number | string | null };
+    return json.status ? { status: json.status, errorCode: json.error_code == null ? null : String(json.error_code) } : null;
   }
 }
 

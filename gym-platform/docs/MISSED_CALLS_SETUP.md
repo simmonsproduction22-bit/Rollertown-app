@@ -213,9 +213,10 @@ to send, only that person's sequence stops and the error is shown on the card.
 - **Voicemail playback** uses `TWILIO_API_KEY_SID` and `TWILIO_API_KEY_SECRET`
   when set (Twilio's recommendation for fetching media), otherwise the
   account SID and auth token. A 0-second recording is dropped.
-- **Delivery reports are only pushed by Twilio.** Twilio suggests polling a
-  text whose status hasn't settled within 12 hours; the app doesn't, so a
-  lost callback leaves the text as "sent".
+- **Lost delivery reports:** the scheduled job (`/api/cron`) asks Twilio
+  about texts still "sent" 12 to 24 hours later (at most 25 per gym per
+  run, newest first) and records the result. A text older than that with no
+  report stays "sent".
 - **Voicemails aren't transcribed**, and deleting one means deleting it in
   the Twilio console. Recordings are untested against real Twilio, like the
   rest of this.

@@ -35,3 +35,29 @@ export async function smsDeliveryUpdate(ctx: Ctx, a: { sid: string; status: stri
   }
   return final;
 }
+
+/**
+ * Delivery reports Twilio never sent: Twilio suggests looking up a text whose
+ * status hasn't settled after 12 hours. Checks this gym's outbound texts
+ * still "queued" or "sent" from 12 to 24 hours ago (newest first, `max` per
+ * run), and records the final status the same way a report would.
+ */
+export async function pollUnsettledTexts(
+  ctx: Ctx,
+  fetchStatus: (sid: string) => Promise<{ status: string; errorCode: string | null } | null>,
+  max = 25,
+): Promise<number> {
+  const now = ctx.now().getTime();
+  const from = new Date(now - 24 * 3_600_000).toISOString();
+  const rows = await ctx.store.list("messages", {
+    where: { gym_id: ctx.gym.id, direction: "outbound", status: { in: ["queued", "sent"] }, created_at: { lte: new Date(now - 12 * 3_600_000).toISOString() } },
+    order: { column: "created_at", ascending: false },
+    limit: max,
+  });
+  let settled = 0;
+  for (const m of rows.filter((r) => r.created_at >= from && r.provider_id)) {
+    const r = await fetchStatus(m.provider_id!);
+    if (r && (await smsDeliveryUpdate(ctx, { sid: m.provider_id!, status: r.status, errorCode: r.errorCode })) !== "ignored") settled++;
+  }
+  return settled;
+}

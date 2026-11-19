@@ -10,7 +10,7 @@ import { DEFAULT_MISSED_CALLS } from "@/lib/domain/settings";
 import { recordCall } from "@/lib/services/calls";
 import { createLead, sendThreadMessage, threadFor } from "@/lib/services/comms";
 import type { Ctx } from "@/lib/services/context";
-import { smsDeliveryUpdate } from "@/lib/services/sms-status";
+import { pollUnsettledTexts, smsDeliveryUpdate } from "@/lib/services/sms-status";
 import { makeCtx } from "./helpers";
 
 async function gymCtx(): Promise<Ctx> {
@@ -43,5 +43,30 @@ describe("text delivery reports", () => {
     expect(await ctx.store.first("messages", { where: { provider_id: sent.sms[0].sid } })).toMatchObject({ status: "failed", error: expect.stringMatching(/landline/) });
     // The call is still waiting for a call-back.
     expect((await ctx.store.get("call_events", call.id))?.followup_status).toBe("open");
+  });
+
+  it("looks up texts whose report never came, 12 to 24 hours later", async () => {
+    const base = await gymCtx();
+    const lead = await createLead(base, { firstName: "Pol", phone: "(555) 300-9100", source: "manual" }, { trigger: null });
+    const t = await threadFor(base, { leadId: lead.id });
+    await sendThreadMessage(base, { threadId: t.id, body: "Hi Pol" });
+    const sid = sent.sms[0].sid;
+    const asked: string[] = [];
+    const lookup = async (s: string) => { asked.push(s); return { status: "undelivered", errorCode: "30005" }; };
+    // Too new: Twilio may still report it.
+    expect(await pollUnsettledTexts(base, lookup)).toBe(0);
+    expect(asked).toEqual([]);
+    const later = (h: number): Ctx => ({ ...base, now: () => new Date(base.now().getTime() + h * 3_600_000) });
+    // Too old: left alone.
+    expect(await pollUnsettledTexts(later(30), lookup)).toBe(0);
+    expect(asked).toEqual([]);
+    // Unknown to the provider: unchanged.
+    expect(await pollUnsettledTexts(later(13), async () => null)).toBe(0);
+    expect(await pollUnsettledTexts(later(13), lookup)).toBe(1);
+    expect(asked).toEqual([sid]);
+    expect(await base.store.first("messages", { where: { provider_id: sid } })).toMatchObject({ status: "failed", error: expect.stringMatching(/doesn't exist/) });
+    // Settled: not asked again.
+    expect(await pollUnsettledTexts(later(14), lookup)).toBe(0);
+    expect(asked).toHaveLength(1);
   });
 });
