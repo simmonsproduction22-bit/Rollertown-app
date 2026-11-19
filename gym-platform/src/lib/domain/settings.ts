@@ -27,6 +27,18 @@ export const missedCallSettings = (s: GymSettings): MissedCallSettings => ({ ...
 export const quietHours = (s: GymSettings) => s.quiet_hours ?? DEFAULT_QUIET_HOURS;
 /** No addresses until a manager adds them, so nothing is sent by default. */
 export const DEFAULT_STAFF_ALERTS: StaffAlertSettings = { email: null, phone: null, new_lead: true, missed_call: true, reply: true };
+/** Plain starting replies: no prices or offers. Placeholders: {first_name}, {gym_name}, {link}. */
+export const DEFAULT_LEAD_REPLIES = [
+  { name: "Book a free trial", body: "Hi {first_name}! You can pick a time for your free trial class here: {link}" },
+  { name: "Class schedule", body: "Here's our class schedule, {first_name}: {link} Beginners are welcome in any fundamentals class." },
+  { name: "Good time to call?", body: "Thanks {first_name}! What's a good time today to give you a quick call? - {gym_name}" },
+];
+export const leadReplies = (s: GymSettings) => s.lead_replies ?? DEFAULT_LEAD_REPLIES;
+/** Saved replies with the placeholders filled for one person. */
+export function filledReplies(s: GymSettings, v: { firstName: string | null; gymName: string; link: string }) {
+  const vars: Record<string, string> = { first_name: v.firstName && v.firstName !== "Unknown" ? v.firstName : "there", gym_name: v.gymName, link: v.link };
+  return leadReplies(s).map((r) => ({ name: r.name, body: r.body.replace(/\{\s*([a-z_]+)\s*\}/gi, (w, k: string) => vars[k.toLowerCase()] ?? w) }));
+}
 export const staffAlerts = (s: GymSettings): StaffAlertSettings => ({ ...DEFAULT_STAFF_ALERTS, ...s.staff_alerts });
 
 const hours = z.array(z.number().int().min(0).max(168)).max(4);
@@ -62,6 +74,7 @@ export const settingsSchema = z.object({
     ring_seconds: z.number().int().min(5).max(60),
   }).optional(),
   quiet_hours: z.object({ start: z.number().int().min(0).max(23), end: z.number().int().min(0).max(23) }).optional(),
+  lead_replies: z.array(z.object({ name: z.string().trim().min(1).max(40), body: z.string().trim().min(1).max(480) })).max(8).optional(),
   staff_alerts: z.object({ email: z.string().email().nullable(), phone: z.string().regex(/^\+[1-9]\d{6,14}$/).nullable(), new_lead: z.boolean(), missed_call: z.boolean(), reply: z.boolean() }).optional(),
 });
 

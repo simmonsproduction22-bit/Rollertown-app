@@ -28,6 +28,9 @@ webhook requests in demo mode.
 - **Staff alerts:** an email and/or text to the desk when a new lead, missed
   call or text comes in.
 - **Automations:** sequences of texts and emails that start on a trigger.
+- **Saved replies:** buttons above the text box (lead page and inbox) that
+  drop in a prepared answer, filled with the person's name and the gym's
+  link, to edit before sending. Managers edit them on the Automations tab.
 
 ## 1. Server settings
 

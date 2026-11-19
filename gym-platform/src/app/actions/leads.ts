@@ -152,3 +152,22 @@ export async function staffAlertsAction(f: FormData) {
     return email || phone ? "Staff alerts saved." : "Staff alerts saved. Add an email or phone to receive them.";
   });
 }
+
+// ---------------------------------------------------------------- saved replies
+export async function savedRepliesAction(f: FormData) {
+  await runAction("settings.manage", "/app/messages?tab=automations", async (ctx) => {
+    const replies: { name: string; body: string }[] = [];
+    for (let i = 0; i < 8; i++) {
+      const name = s(f, `reply_${i}_name`), body = s(f, `reply_${i}_body`);
+      if (!name && !body) continue;
+      if (!name || !body) throw new AppError(`Reply ${i + 1}: give it both a short name and the text.`, 400, "BAD_REPLY");
+      const bad = [...body.matchAll(/\{\s*([a-z_]+)\s*\}/gi)].map((m) => m[1].toLowerCase()).filter((v) => !["first_name", "gym_name", "link"].includes(v));
+      if (bad.length) throw new AppError(`Reply "${name}": unknown placeholder {${bad[0]}}. Use {first_name}, {gym_name} or {link}.`, 400, "BAD_TEMPLATE");
+      replies.push({ name, body });
+    }
+    const next = settingsSchema.parse({ ...ctx.gym.settings, lead_replies: replies });
+    await ctx.store.update("gyms", ctx.gym.id, { settings: next });
+    await audit(ctx, "lead_replies.settings", "gyms", ctx.gym.id, { count: replies.length });
+    return `Saved ${replies.length} repl${replies.length === 1 ? "y" : "ies"}.`;
+  });
+}

@@ -102,7 +102,17 @@ const post = async (path, form) => { const r = await fetch(B + path, { method: '
   await anon.goto(`${B}/u/${leadId}.forged000000000000000`);
   out.unsubForged = await anon.locator('text=Link not valid').count();
   await owner.goto(`${B}/app/leads/${leadId}`);
+  await owner.click('[aria-label="Saved replies"] button:has-text("Book a free trial")');
+  out.replyFilled = await owner.locator('#lead-text').inputValue();
   out.unsubBadge = await owner.locator('text=Unsubscribed from emails').count();
+  // Saved replies editor: a typo in a placeholder is refused.
+  await owner.goto(B + '/app/messages?tab=automations');
+  await owner.fill('input[name=reply_3_name]', 'Parking');
+  await owner.fill('input[name=reply_3_body]', 'Hi {firstname}, park around back.');
+  out.replyBad = await act(owner, '#saved-replies button');
+  await owner.fill('input[name=reply_3_name]', 'Parking');
+  await owner.fill('input[name=reply_3_body]', 'Hi {first_name}, park around back.');
+  out.replySaved = await act(owner, '#saved-replies button');
   console.log(JSON.stringify(out, null, 2));
   await b.close();
 })().catch((e) => { console.error(e); process.exit(1); });

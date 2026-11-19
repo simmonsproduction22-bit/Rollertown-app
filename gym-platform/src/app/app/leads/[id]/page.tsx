@@ -7,6 +7,9 @@ import { leadContactAction, leadDetailsAction, leadFollowUpAction, leadStageActi
 import type { LeadStage } from "@/lib/data/types";
 import { formatPhone, leadDisplayName } from "@/lib/domain/contact-rules";
 import { CALL_OUTCOME_LABEL } from "@/lib/services/calls";
+import { QuickReplies } from "@/components/quick-replies";
+import { filledReplies } from "@/lib/domain/settings";
+import { env } from "@/lib/env";
 import { textBlockedReason } from "@/lib/services/comms";
 import { LOST_REASONS, STAGE_LABEL } from "@/lib/services/leads";
 
@@ -118,7 +121,8 @@ export default async function LeadPage({ params, searchParams }: { params: Promi
             {blocked ? <p className="text-sm text-muted">{blocked}</p> : (
               <form action={leadTextAction} className="space-y-2">
                 <input type="hidden" name="leadId" value={lead.id} /><input type="hidden" name="back" value={here} />
-                <textarea name="body" rows={3} required maxLength={1600} className="input py-2" aria-label="Message" placeholder={`Hi ${lead.first_name === "Unknown" ? "there" : lead.first_name}, this is ${ctx.gym.name}…`} />
+                <QuickReplies target="lead-text" replies={filledReplies(ctx.gym.settings, { firstName: lead.first_name, gymName: ctx.gym.name, link: `${env.appUrl}/g/${ctx.gym.slug}` })} />
+                <textarea id="lead-text" name="body" rows={3} required maxLength={1600} className="input py-2" aria-label="Message" placeholder={`Hi ${lead.first_name === "Unknown" ? "there" : lead.first_name}, this is ${ctx.gym.name}…`} />
                 <button className="rounded bg-brand px-3 py-2 text-xs font-semibold text-brand-fg">Send text</button>
               </form>
             )}

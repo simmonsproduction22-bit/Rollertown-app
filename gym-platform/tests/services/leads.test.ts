@@ -10,6 +10,7 @@ vi.mock("@/lib/messaging/email", () => ({ emailProvider: () => ({ name: "mock", 
   if (sent.emailFails) return { id: "", status: "failed", error: "Mailbox unavailable" };
   sent.email.push(m); return { id: "mock", status: "sent" };
 }) }), render: (t: string, v: Record<string, string>) => t.replace(/\{\{\s*(\w+)\s*\}\}/g, (w, k) => v[k] ?? w) }));
+import { DEFAULT_SETTINGS, filledReplies } from "@/lib/domain/settings";
 import { formatPhone, isQuietHours, isStartKeyword, isStopKeyword, leadDisplayName, normalizePhone } from "@/lib/domain/contact-rules";
 import type { Ctx } from "@/lib/services/context";
 import { createLead, moveLead, receiveSms, recordLeadContact, runDueAutomations, sendThreadMessage, threadFor } from "@/lib/services/comms";
@@ -235,5 +236,14 @@ describe("one call, logged once", () => {
     await logLeadContact(at(ctx, 2), { leadId: c.lead_id!, kind: "call", outcome: "reached", body: "Coming Tuesday" });
     expect((await ctx.store.get("call_events", c.id))!).toMatchObject({ followup_status: "done", callback_attempts: 2, last_outcome: "reached" });
     expect((await openMissedCalls(ctx)).some((x) => x.id === c.id)).toBe(false);
+  });
+});
+
+describe("saved replies", () => {
+  it("fill in the person's name, the gym and the link; unknown callers get 'there'", () => {
+    const [trial] = filledReplies(DEFAULT_SETTINGS, { firstName: "Rae", gymName: "Iron Gym", link: "https://x.test/g/iron" });
+    expect(trial.body).toBe("Hi Rae! You can pick a time for your free trial class here: https://x.test/g/iron");
+    expect(filledReplies(DEFAULT_SETTINGS, { firstName: "Unknown", gymName: "Iron Gym", link: "" })[0].body).toMatch(/^Hi there!/);
+    expect(filledReplies({ ...DEFAULT_SETTINGS, lead_replies: [] }, { firstName: "A", gymName: "B", link: "" })).toEqual([]);
   });
 });

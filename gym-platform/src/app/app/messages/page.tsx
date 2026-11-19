@@ -5,11 +5,12 @@ import { Badge, Card, Field, Flash, PageHeader, Stat, Table, Tabs, cx } from "@/
 import { ago, dateFmt } from "@/lib/format";
 import { can } from "@/lib/auth/roles";
 import { automationToggleAction, leadAction, runAutomationsAction, sendMessageAction } from "@/app/actions/staff";
-import { addStarterAutomationsAction, callbackAction, deleteAutomationAction, leadStageAction, logMissedCallAction, missedCallSettingsAction, saveAutomationAction, staffAlertsAction } from "@/app/actions/leads";
+import { addStarterAutomationsAction, callbackAction, deleteAutomationAction, leadStageAction, logMissedCallAction, missedCallSettingsAction, saveAutomationAction, savedRepliesAction, staffAlertsAction } from "@/app/actions/leads";
 import type { CallEvent, Lead, LeadStage } from "@/lib/data/types";
 import { isWiredTrigger, TRIGGERS, type Trigger } from "@/lib/services/automations";
 import { formatPhone, leadDisplayName } from "@/lib/domain/contact-rules";
-import { missedCallSettings, quietHours, staffAlerts } from "@/lib/domain/settings";
+import { filledReplies, leadReplies, missedCallSettings, quietHours, staffAlerts } from "@/lib/domain/settings";
+import { QuickReplies } from "@/components/quick-replies";
 import { env } from "@/lib/env";
 import { CALL_OUTCOME_LABEL, openMissedCalls } from "@/lib/services/calls";
 import { textBlockedReason } from "@/lib/services/comms";
@@ -97,7 +98,7 @@ async function Inbox({ ctx, role, coachId, threadId }: { ctx: Ctx; role: string;
         </ol>
         {active && (blocked
           ? <p className="mt-4 rounded-lg border border-line bg-raised p-3 text-sm text-muted">{blocked}</p>
-          : <form action={sendMessageAction} className="mt-4 flex gap-2"><input type="hidden" name="threadId" value={active.id} /><input type="hidden" name="back" value={here} /><input name="body" required maxLength={1600} className="input" placeholder="Type a text…" aria-label="Message" /><button className="min-h-11 rounded-lg bg-brand px-4 font-semibold text-brand-fg">Send</button></form>)}
+          : <form action={sendMessageAction} className="mt-4 space-y-2">{role !== "independent_coach" && <QuickReplies target="inbox-body" replies={filledReplies(ctx.gym.settings, { firstName: active.contact_name?.split(" ")[0] ?? null, gymName: ctx.gym.name, link: `${env.appUrl}/g/${ctx.gym.slug}` })} />}<div className="flex gap-2"><input type="hidden" name="threadId" value={active.id} /><input type="hidden" name="back" value={here} /><input id="inbox-body" name="body" required maxLength={1600} className="input" placeholder="Type a text…" aria-label="Message" /><button className="min-h-11 rounded-lg bg-brand px-4 font-semibold text-brand-fg">Send</button></div></form>)}
       </Card>
     </div>
   );
@@ -316,7 +317,28 @@ async function Automations({ ctx, edit, canEdit }: { ctx: Ctx; edit?: string; ca
           );
         })}
       </div>
+      {canEdit && <SavedReplies ctx={ctx} />}
     </>
+  );
+}
+
+function SavedReplies({ ctx }: { ctx: Ctx }) {
+  const replies = leadReplies(ctx.gym.settings);
+  return (
+    <div className="mt-4">
+      <Card title="Saved replies">
+        <form action={savedRepliesAction} className="space-y-2 text-sm" id="saved-replies">
+          <p className="text-xs text-muted">Buttons above the text box on a lead&apos;s page and in the inbox. Staff can edit the text before sending. Use {"{first_name}"}, {"{gym_name}"} and {"{link}"} (your public page). Leave a row empty to remove it.</p>
+          {Array.from({ length: 6 }, (_, i) => replies[i] ?? { name: "", body: "" }).map((r, i) => (
+            <div key={i} className="grid gap-2 sm:grid-cols-[12rem_1fr]">
+              <input name={`reply_${i}_name`} defaultValue={r.name} maxLength={40} placeholder="Button name" className="input" aria-label={`Reply ${i + 1} name`} />
+              <input name={`reply_${i}_body`} defaultValue={r.body} maxLength={480} placeholder="Text" className="input" aria-label={`Reply ${i + 1} text`} />
+            </div>
+          ))}
+          <button className="min-h-11 rounded-lg bg-brand px-4 font-semibold text-brand-fg">Save replies</button>
+        </form>
+      </Card>
+    </div>
   );
 }
 

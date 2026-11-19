@@ -32,6 +32,8 @@ export interface GymSettings {
   quiet_hours?: { start: number; end: number };
   /** Tell the gym's staff when a lead, missed call or reply comes in. */
   staff_alerts?: StaffAlertSettings;
+  /** Saved replies staff can drop into a text to a lead, then edit before sending. */
+  lead_replies?: { name: string; body: string }[];
 }
 export interface StaffAlertSettings {
   email: string | null;
