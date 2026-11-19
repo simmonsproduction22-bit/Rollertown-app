@@ -37,7 +37,13 @@ export function defaultsFor(table: TableName): Record<string, unknown> {
     case "message_threads":
       return { last_message_at: now, unread_count: 0, is_archived: false, coach_id: null, member_id: null, lead_id: null, contact_phone: null, contact_email: null };
     case "leads":
-      return { ...base, stage: "new", stage_changed_at: now, source: "web_form", last_name: null, email: null, phone: null, interest: null, owner_coach_id: null, member_id: null, trial_session_id: null, lost_reason: null, notes: null };
+      return { ...base, stage: "new", stage_changed_at: now, source: "web_form", last_name: null, email: null, phone: null, interest: null, owner_coach_id: null, member_id: null, trial_session_id: null, lost_reason: null, notes: null, sms_opt_out: false, last_contact_at: null, next_follow_up_at: null, contact_attempts: 0 };
+    case "call_events":
+      return { ...base, provider: "manual", provider_call_sid: null, to_phone: null, dial_status: null, lead_id: null, member_id: null, thread_id: null, text_back_status: "none", text_back_note: null, followup_status: "open", callback_attempts: 0, last_outcome: null, handled_by: null, handled_by_label: null, handled_at: null, notes: null };
+    case "lead_activities":
+      return { ...base, outcome: null, body: null, created_by: null, created_by_label: null };
+    case "automation_runs":
+      return { ...base, member_id: null, lead_id: null, last_error: null };
     case "notifications_outbox":
       return { ...base, send_after: now, sent_at: null, status: "queued", error: null, subject: null, ref_id: null };
     case "private_bookings":

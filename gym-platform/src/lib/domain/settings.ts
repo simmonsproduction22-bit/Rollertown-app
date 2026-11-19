@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { GymSettings } from "@/lib/data/types";
+import type { GymSettings, MissedCallSettings } from "@/lib/data/types";
 
 export const DEFAULT_SETTINGS: GymSettings = {
   cancellation: { window_hours: 12, late_cancel_fee_cents: 1500, no_show_fee_cents: 2000, late_cancel_consumes_credit: true },
@@ -12,6 +12,19 @@ export const DEFAULT_SETTINGS: GymSettings = {
   fee_paid_by: "business",
   payouts: { schedule: "weekly" },
 };
+
+/** Off until a manager turns it on in Messages → Missed calls. */
+export const DEFAULT_MISSED_CALLS: MissedCallSettings = {
+  text_back_enabled: false,
+  text_back: "Hi, this is {gym_name}. Sorry we missed your call! How can we help? Reply here and we'll get right back to you. Reply STOP to opt out.",
+  forward_to: null,
+  ring_seconds: 20,
+};
+/** 9pm to 8am, gym's local time: no automated texts or emails. */
+export const DEFAULT_QUIET_HOURS = { start: 21, end: 8 };
+
+export const missedCallSettings = (s: GymSettings): MissedCallSettings => ({ ...DEFAULT_MISSED_CALLS, ...(s.missed_calls ?? {}) });
+export const quietHours = (s: GymSettings) => s.quiet_hours ?? DEFAULT_QUIET_HOURS;
 
 const hours = z.array(z.number().int().min(0).max(168)).max(4);
 const channels = z.array(z.enum(["email", "sms"])).max(2);
@@ -39,6 +52,13 @@ export const settingsSchema = z.object({
   packages: z.object({ default_expiration_days: z.number().int().min(1).max(730) }),
   fee_paid_by: z.enum(["business", "customer"]).optional(),
   payouts: z.object({ schedule: z.enum(["weekly", "biweekly"]) }).optional(),
+  missed_calls: z.object({
+    text_back_enabled: z.boolean(),
+    text_back: z.string().trim().min(1).max(320),
+    forward_to: z.string().regex(/^\+[1-9]\d{7,14}$/).nullable(),
+    ring_seconds: z.number().int().min(5).max(60),
+  }).optional(),
+  quiet_hours: z.object({ start: z.number().int().min(0).max(23), end: z.number().int().min(0).max(23) }).optional(),
 });
 
 export function withDefaults(s: Partial<GymSettings> | null | undefined): GymSettings {

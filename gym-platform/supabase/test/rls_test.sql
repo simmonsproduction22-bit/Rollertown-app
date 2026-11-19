@@ -89,6 +89,28 @@ do $$ begin
 end $$;
 insert into billing_issues(gym_id, member_id, source, external_key, kind, amount_cents, status) values
   ('10000000-0000-0000-0000-00000000000a', '20000000-0000-0000-0000-000000000001', 'zenplanner', 'zp:x', 'overdue_balance', 100, 'resolved');
+-- Missed calls and lead history (0017)
+insert into leads(id, gym_id, first_name, phone, source) values
+  ('a1000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-00000000000a', 'Unknown', '+15550000001', 'missed_call'),
+  ('a1000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-00000000000b', 'Unknown', '+15550000002', 'missed_call');
+insert into call_events(gym_id, provider, provider_call_sid, from_phone, outcome, lead_id) values
+  ('10000000-0000-0000-0000-00000000000a', 'twilio', 'CA1', '+15550000001', 'missed', 'a1000000-0000-0000-0000-000000000001'),
+  ('10000000-0000-0000-0000-00000000000b', 'twilio', 'CA2', '+15550000002', 'missed', 'a1000000-0000-0000-0000-000000000002');
+insert into lead_activities(gym_id, lead_id, kind, body) values
+  ('10000000-0000-0000-0000-00000000000a', 'a1000000-0000-0000-0000-000000000001', 'missed_call', 'original note'),
+  ('10000000-0000-0000-0000-00000000000b', 'a1000000-0000-0000-0000-000000000002', 'missed_call', 'gym b note');
+do $$ begin
+  begin
+    insert into call_events(gym_id, provider, provider_call_sid, from_phone, outcome) values ('10000000-0000-0000-0000-00000000000a', 'twilio', 'CA1', '+15550000001', 'missed');
+    raise exception 'FAIL: the same call recorded twice';
+  exception when unique_violation then raise notice 'ok  one row per provider call';
+  end;
+  begin
+    insert into call_events(gym_id, from_phone, outcome) values ('10000000-0000-0000-0000-00000000000a', '555-0000', 'missed');
+    raise exception 'FAIL: unnormalised caller number accepted';
+  exception when check_violation then raise notice 'ok  caller numbers are stored in +E.164 form';
+  end;
+end $$;
 
 create or replace function pg_temp.expect(label text, actual bigint, expected bigint) returns void language plpgsql as $$
 begin
@@ -109,6 +131,8 @@ select pg_temp.expect('owner A sees gym A payout periods', (select count(*) from
 select pg_temp.expect('owner A sees only gym A stripe events', (select count(*) from stripe_events), 1);
 select pg_temp.expect('owner A sees gym A billing issues only', (select count(*) from billing_issues), 3);
 select pg_temp.expect('owner A sees gym A outreach only', (select count(*) from outreach_attempts), 1);
+select pg_temp.expect('owner A sees gym A calls only', (select count(*) from call_events), 1);
+select pg_temp.expect('owner A sees gym A lead history only', (select count(*) from lead_activities), 1);
 select pg_temp.expect('owner A sees gym A templates only', (select count(*) from message_templates), 1);
 select pg_temp.expect('owner A sees gym A integration only', (select count(*) from integration_connections), 1);
 select pg_temp.expect('owner A sees gym A sync runs only', (select count(*) from sync_runs), 1);
@@ -132,6 +156,8 @@ select pg_temp.expect('member cannot read coach ledger', (select count(*) from c
 select pg_temp.expect('member cannot read stripe events', (select count(*) from stripe_events), 0);
 select pg_temp.expect('member cannot read billing issues', (select count(*) from billing_issues), 0);
 select pg_temp.expect('member cannot read outreach', (select count(*) from outreach_attempts), 0);
+select pg_temp.expect('member cannot read calls', (select count(*) from call_events), 0);
+select pg_temp.expect('member cannot read lead history', (select count(*) from lead_activities), 0);
 select pg_temp.expect('member cannot read templates', (select count(*) from message_templates), 0);
 select pg_temp.expect('member cannot read integrations', (select count(*) from integration_connections), 0);
 update members set phone = '+15550001111' where id = '20000000-0000-0000-0000-000000000001';
@@ -172,6 +198,8 @@ select pg_temp.expect('coach update of ledger changes nothing', (select coalesce
 
 select pg_temp.expect('coach cannot read billing issues', (select count(*) from billing_issues), 0);
 select pg_temp.expect('coach cannot read outreach', (select count(*) from outreach_attempts), 0);
+select pg_temp.expect('coach cannot read calls', (select count(*) from call_events), 0);
+select pg_temp.expect('coach cannot read lead history', (select count(*) from lead_activities), 0);
 
 -- Front desk of gym A
 set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a4';
@@ -188,6 +216,16 @@ select pg_temp.expect('desk can log outreach', (select count(*) from outreach_at
 update outreach_attempts set body = 'rewritten';
 delete from outreach_attempts;
 select pg_temp.expect('outreach history cannot be rewritten or deleted', (select count(*) from outreach_attempts where body = 'original text'), 1);
+select pg_temp.expect('desk sees gym A calls', (select count(*) from call_events), 1);
+update call_events set followup_status = 'done', callback_attempts = 1;
+select pg_temp.expect('desk can record a call-back', (select count(*) from call_events where followup_status = 'done'), 1);
+delete from call_events;
+select pg_temp.expect('desk cannot delete calls', (select count(*) from call_events), 1);
+insert into lead_activities(gym_id, lead_id, kind, body) values ('10000000-0000-0000-0000-00000000000a', 'a1000000-0000-0000-0000-000000000001', 'call', 'called back');
+update lead_activities set body = 'rewritten';
+delete from lead_activities;
+select pg_temp.expect('lead history cannot be rewritten or deleted', (select count(*) from lead_activities where body = 'original note'), 1);
+select pg_temp.expect('desk can add lead history', (select count(*) from lead_activities), 2);
 update message_templates set body = 'changed';
 select pg_temp.expect('desk cannot edit templates', (select count(*) from message_templates where body = 'changed'), 0);
 do $$ begin

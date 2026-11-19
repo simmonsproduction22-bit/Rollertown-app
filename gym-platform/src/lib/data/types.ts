@@ -26,6 +26,18 @@ export interface GymSettings {
   fee_paid_by?: "business" | "customer";
   /** How often the gym pays coaches what the ledger says they're owed. */
   payouts?: { schedule: "weekly" | "biweekly" };
+  /** Missed-call handling. Off until a manager turns it on. */
+  missed_calls?: MissedCallSettings;
+  /** Automated texts and emails wait until this window ends (gym's local time, 24h clock). */
+  quiet_hours?: { start: number; end: number };
+}
+export interface MissedCallSettings {
+  /** Text the caller back automatically after a missed call. */
+  text_back_enabled: boolean;
+  text_back: string;
+  /** Where the gym's phone number rings first (E.164). Empty: every call goes straight to missed. */
+  forward_to: string | null;
+  ring_seconds: number;
 }
 
 export interface Gym {
@@ -126,13 +138,15 @@ export interface WeighIn { id: UUID; gym_id: UUID; fighter_id: UUID; weighed_on:
 export interface FightCamp { id: UUID; gym_id: UUID; fighter_id: UUID; fight_id: UUID | null; starts_on: string; ends_on: string; target_weight_lb: number | null; plan: { week: number; focus: string; sessions: string[] }[]; created_at: ISO }
 export interface FighterDocument { id: UUID; gym_id: UUID; fighter_id: UUID; kind: "medical" | "license" | "bloodwork" | "eye_exam" | "id" | "other"; title: string; file_path: string | null; issued_on: string | null; expires_on: string | null; created_at: ISO }
 
-export interface Lead { id: UUID; gym_id: UUID; first_name: string; last_name: string | null; email: string | null; phone: string | null; interest: string | null; source: string; stage: LeadStage; owner_coach_id: UUID | null; member_id: UUID | null; trial_session_id: UUID | null; lost_reason: string | null; notes: string | null; created_at: ISO; stage_changed_at: ISO }
+export interface Lead { id: UUID; gym_id: UUID; first_name: string; last_name: string | null; email: string | null; phone: string | null; interest: string | null; source: string; stage: LeadStage; owner_coach_id: UUID | null; member_id: UUID | null; trial_session_id: UUID | null; lost_reason: string | null; notes: string | null; created_at: ISO; stage_changed_at: ISO;
+  /** Replied STOP: no texts, manual or automated, until they reply START. */
+  sms_opt_out: boolean; last_contact_at: ISO | null; next_follow_up_at: ISO | null; contact_attempts: number }
 export interface LeadForm { id: UUID; gym_id: UUID; name: string; fields: string[]; thank_you: string; is_active: boolean; created_at: ISO }
 export interface MessageThread { id: UUID; gym_id: UUID; coach_id: UUID | null; member_id: UUID | null; lead_id: UUID | null; contact_name: string; contact_phone: string | null; contact_email: string | null; last_message_at: ISO; unread_count: number; is_archived: boolean }
 export interface Message { id: UUID; gym_id: UUID; thread_id: UUID; direction: "inbound" | "outbound"; channel: "sms" | "email" | "in_app"; body: string; status: string; provider_id: string | null; sent_by_user: UUID | null; automation_id: UUID | null; created_at: ISO }
 export interface AutomationStep { delay_hours: number; channel: "sms" | "email"; template: string }
 export interface Automation { id: UUID; gym_id: UUID; name: string; trigger: string; steps: AutomationStep[]; is_active: boolean; created_at: ISO }
-export interface AutomationRun { id: UUID; gym_id: UUID; automation_id: UUID; member_id: UUID | null; lead_id: UUID | null; step_index: number; next_run_at: ISO | null; status: "running" | "completed" | "stopped"; created_at: ISO }
+export interface AutomationRun { id: UUID; gym_id: UUID; automation_id: UUID; member_id: UUID | null; lead_id: UUID | null; step_index: number; next_run_at: ISO | null; status: "running" | "completed" | "stopped"; created_at: ISO; last_error: string | null }
 export interface OutboxItem { id: UUID; gym_id: UUID; channel: "sms" | "email"; to_address: string; subject: string | null; body: string; category: string; ref_id: UUID | null; send_after: ISO; sent_at: ISO | null; status: "queued" | "sent" | "failed" | "cancelled"; error: string | null; created_at: ISO }
 export interface ImportJob { id: UUID; gym_id: UUID; source_system: string; entity: string; file_name: string | null; mapping: Record<string, string>; status: string; row_count: number; imported_count: number; error_count: number; errors: unknown[]; created_by: UUID | null; created_at: ISO }
 export interface ApiKey { id: UUID; gym_id: UUID; name: string; key_prefix: string; key_hash: string; scopes: string[]; last_used_at: ISO | null; revoked_at: ISO | null; created_at: ISO }
@@ -149,7 +163,7 @@ export interface Tables {
   products: Product; memberships: Membership; membership_holds: MembershipHold; entitlements: Entitlement; credit_ledger: CreditLedger;
   payment_methods: PaymentMethod; transactions: Transaction; transaction_items: TransactionItem; splits: Split; refunds: Refund;
   payouts: Payout; mat_rent_charges: MatRentCharge; coach_ledger_entries: CoachLedgerEntry; coach_payout_periods: CoachPayoutPeriod; dunning_attempts: DunningAttempt; card_migrations: CardMigration;
-  card_migration_records: CardMigrationRecord; stripe_events: StripeEvent; integration_connections: IntegrationConnection; sync_runs: SyncRun; billing_issues: BillingIssue; message_templates: MessageTemplate; outreach_attempts: OutreachAttempt; inventory_items: InventoryItem;
+  card_migration_records: CardMigrationRecord; stripe_events: StripeEvent; integration_connections: IntegrationConnection; sync_runs: SyncRun; billing_issues: BillingIssue; message_templates: MessageTemplate; outreach_attempts: OutreachAttempt; call_events: CallEvent; lead_activities: LeadActivity; inventory_items: InventoryItem;
   waiver_templates: WaiverTemplate; waiver_signatures: WaiverSignature; rank_systems: RankSystem; ranks: Rank; member_ranks: MemberRank;
   promotions: Promotion; techniques: Technique; testing_events: TestingEvent; testing_registrations: TestingRegistration;
   fighters: Fighter; fight_events: FightEvent; fights: Fight; weigh_ins: WeighIn; fight_camps: FightCamp; fighter_documents: FighterDocument;
@@ -157,3 +171,15 @@ export interface Tables {
   notifications_outbox: OutboxItem; import_jobs: ImportJob; api_keys: ApiKey; webhook_endpoints: WebhookEndpoint; webhook_deliveries: WebhookDelivery;
 }
 export type TableName = keyof Tables;
+
+export type CallFollowup = "open" | "attempted" | "done" | "not_needed";
+export type CallOutcome = "reached" | "no_answer" | "voicemail" | "texted" | "not_needed";
+export interface CallEvent {
+  id: UUID; gym_id: UUID; provider: "twilio" | "manual"; provider_call_sid: string | null; from_phone: string | null; to_phone: string | null;
+  outcome: "missed" | "answered"; dial_status: string | null; lead_id: UUID | null; member_id: UUID | null; thread_id: UUID | null;
+  text_back_status: "none" | "sent" | "not_sent" | "skipped" | "failed"; text_back_note: string | null;
+  followup_status: CallFollowup; callback_attempts: number; last_outcome: CallOutcome | null;
+  handled_by: UUID | null; handled_by_label: string | null; handled_at: ISO | null; notes: string | null; created_at: ISO;
+}
+export type LeadActivityKind = "note" | "call" | "text" | "email" | "stage" | "missed_call" | "reply" | "opt_out" | "opt_in" | "merged" | "follow_up";
+export interface LeadActivity { id: UUID; gym_id: UUID; lead_id: UUID; kind: LeadActivityKind; outcome: string | null; body: string | null; created_by: UUID | null; created_by_label: string | null; created_at: ISO }

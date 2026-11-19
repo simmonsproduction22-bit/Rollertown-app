@@ -1,4 +1,4 @@
-import { DEFAULT_SETTINGS } from "@/lib/domain/settings";
+import { DEFAULT_MISSED_CALLS, DEFAULT_SETTINGS } from "@/lib/domain/settings";
 import type { Coach, Member } from "@/lib/data/types";
 import type { SeedBuilder } from "./builder";
 import {
@@ -24,7 +24,7 @@ export function seedGym(b: SeedBuilder): GymSeed {
     email: "hello@demo-mma.test", phone: "+15555550100", website: null, google_review_url: "https://g.page/r/demo-mma-academy/review",
     logo_path: null, brand_color: "#e11d48", platform_fee_bps: 300, stripe_account_id: "acct_demo_gym",
     stripe_charges_enabled: true, stripe_payouts_enabled: true, onboarding_step: "done", is_public: true, tier: "premium",
-    settings: DEFAULT_SETTINGS, created_at: created, updated_at: created,
+    settings: { ...DEFAULT_SETTINGS, missed_calls: { ...DEFAULT_MISSED_CALLS, text_back_enabled: true, forward_to: "+15555550101" } }, created_at: created, updated_at: created,
   });
   b.add("locations", { id: DEMO_LOCATION_ID, gym_id: g, name: "Downtown", address: "120 Main St", city: "Springfield", region: "NJ", postal: "07081", is_primary: true, created_at: created });
   b.add("locations", { id: DEMO_LOCATION_2_ID, gym_id: g, name: "Northside", address: "48 Elm Ave", city: "Springfield", region: "NJ", postal: "07081", is_primary: false, created_at: created });

@@ -1,0 +1,160 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+vi.mock("server-only", () => ({}));
+// No real messages: providers are mocks that record calls. A phone in `failFor` fails.
+const sent = vi.hoisted(() => ({ sms: [] as { to: string; body: string }[], email: [] as { to: string }[], failFor: new Set<string>(), emailFails: false }));
+vi.mock("@/lib/messaging/sms", () => ({ sendSms: vi.fn(async (to: string, body: string) => {
+  if (sent.failFor.has(to)) return { providerId: "", status: "failed", error: "Carrier rejected" };
+  sent.sms.push({ to, body }); return { providerId: "mock", status: "sent" };
+}) }));
+vi.mock("@/lib/messaging/email", () => ({ emailProvider: () => ({ name: "mock", send: vi.fn(async (m: { to: string }) => {
+  if (sent.emailFails) return { id: "", status: "failed", error: "Mailbox unavailable" };
+  sent.email.push(m); return { id: "mock", status: "sent" };
+}) }), render: (t: string, v: Record<string, string>) => t.replace(/\{\{\s*(\w+)\s*\}\}/g, (w, k) => v[k] ?? w) }));
+import { formatPhone, isQuietHours, isStartKeyword, isStopKeyword, leadDisplayName, normalizePhone } from "@/lib/domain/contact-rules";
+import type { Ctx } from "@/lib/services/context";
+import { createLead, moveLead, receiveSms, recordLeadContact, runDueAutomations, sendThreadMessage, threadFor } from "@/lib/services/comms";
+import { makeCtx, NOW } from "./helpers";
+
+const at = (ctx: Ctx, hours: number): Ctx => ({ ...ctx, now: () => new Date(NOW.getTime() + hours * 3_600_000) });
+const runsFor = (ctx: Ctx, leadId: string) => ctx.store.list("automation_runs", { where: { lead_id: leadId } });
+beforeEach(() => { sent.sms.length = 0; sent.email.length = 0; sent.failFor.clear(); sent.emailFails = false; });
+
+describe("contact rules", () => {
+  it("normalises phones the way people type them", () => {
+    expect(normalizePhone("(555) 777-0101")).toBe("+15557770101");
+    expect(normalizePhone("1-555-777-0101")).toBe("+15557770101");
+    expect(normalizePhone("+44 20 7946 0958")).toBe("+442079460958");
+    expect(normalizePhone("777-0101")).toBeNull();
+    expect(normalizePhone("anonymous")).toBeNull();
+    expect(formatPhone("+15557770101")).toBe("(555) 777-0101");
+    expect(leadDisplayName({ first_name: "Unknown", last_name: null, phone: "+15557770101" })).toBe("Unknown caller (555) 777-0101");
+  });
+  it("only treats the whole message as a keyword", () => {
+    expect(isStopKeyword(" Stop ")).toBe(true);
+    expect(isStopKeyword("UNSUBSCRIBE.")).toBe(true);
+    expect(isStopKeyword("stop texting me at work please")).toBe(false);
+    expect(isStopKeyword("Can I cancel Thursday?")).toBe(false);
+    expect(isStartKeyword("START")).toBe(true);
+  });
+  it("quiet hours cross midnight in the gym's time zone", () => {
+    const q = { start: 21, end: 8 };
+    expect(isQuietHours(new Date("2026-11-10T07:00:00Z"), "America/New_York", q)).toBe(true); // 2am
+    expect(isQuietHours(new Date("2026-11-10T15:00:00Z"), "America/New_York", q)).toBe(false); // 10am
+    expect(isQuietHours(new Date("2026-11-11T02:30:00Z"), "America/New_York", q)).toBe(true); // 9:30pm
+    expect(isQuietHours(new Date("2026-11-11T02:30:00Z"), "America/New_York", { start: 0, end: 0 })).toBe(false);
+  });
+});
+
+describe("STOP and START", () => {
+  it("a lead who texts STOP gets no more texts, manual or automated, until START", async () => {
+    const ctx = await makeCtx();
+    const lead = await createLead(ctx, { firstName: "Ava", phone: "555-201-0001", source: "web_form" });
+    expect(sent.sms).toHaveLength(1); // welcome text (seeded "New lead follow-up" sequence)
+    expect((await runsFor(ctx, lead.id)).filter((r) => r.status === "running")).toHaveLength(1);
+
+    await receiveSms(ctx, "+15552010001", "STOP");
+    const after = (await ctx.store.get("leads", lead.id))!;
+    expect(after.sms_opt_out).toBe(true);
+    expect((await runsFor(ctx, lead.id)).every((r) => r.status === "stopped" && r.last_error === "Opted out (STOP)")).toBe(true);
+    const t = await threadFor(ctx, { leadId: lead.id });
+    await expect(sendThreadMessage(ctx, { threadId: t.id, body: "Still there?" })).rejects.toThrow(/opted out/);
+    expect(sent.sms).toHaveLength(1);
+
+    await receiveSms(ctx, "+15552010001", "start");
+    expect((await ctx.store.get("leads", lead.id))!.sms_opt_out).toBe(false);
+    await sendThreadMessage(ctx, { threadId: t.id, body: "Welcome back!" });
+    expect(sent.sms).toHaveLength(2);
+    const kinds = (await ctx.store.list("lead_activities", { where: { lead_id: lead.id } })).map((a) => a.kind);
+    expect(kinds).toEqual(expect.arrayContaining(["opt_out", "opt_in", "text"]));
+  });
+
+  it("STOP from a member matches however their phone was typed", async () => {
+    const ctx = await makeCtx();
+    const m = (await ctx.store.list("members", { where: { gym_id: ctx.gym.id } })).find((x) => x.phone && x.sms_opt_in)!;
+    const digits = m.phone!.replace(/^\+1/, "");
+    await ctx.store.update("members", m.id, { phone: `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}` });
+    await receiveSms(ctx, m.phone!, "Stop");
+    expect((await ctx.store.get("members", m.id))!.sms_opt_in).toBe(false);
+  });
+
+  it("STOP from a number we've never seen creates an opted-out lead and sends nothing", async () => {
+    const ctx = await makeCtx();
+    const t = await receiveSms(ctx, "+15552019999", "STOP");
+    const lead = (await ctx.store.get("leads", t.lead_id!))!;
+    expect(lead).toMatchObject({ sms_opt_out: true, source: "sms", first_name: "Unknown" });
+    expect(await runsFor(ctx, lead.id)).toHaveLength(0);
+    expect(sent.sms).toHaveLength(0);
+  });
+});
+
+describe("replies and follow-up", () => {
+  it("a lead's reply stops their sequence and puts them at the top of the follow-up list", async () => {
+    const ctx = await makeCtx();
+    const lead = await createLead(ctx, { firstName: "Ben", phone: "+15552010002", source: "web_form" });
+    await recordLeadContact(at(ctx, 1), lead.id, "call", { outcome: "no_answer", nextFollowUpAt: at(ctx, 48).now().toISOString() });
+    await receiveSms(at(ctx, 2), "+15552010002", "Is there a class tonight?");
+    const after = (await ctx.store.get("leads", lead.id))!;
+    expect(after.next_follow_up_at).toBe(at(ctx, 2).now().toISOString());
+    expect((await runsFor(ctx, lead.id)).every((r) => r.status === "stopped")).toBe(true);
+    // Later steps never go out to them.
+    await runDueAutomations(at(ctx, 130));
+    expect(sent.sms.filter((x) => x.to === "+15552010002")).toHaveLength(1);
+  });
+
+  it("contacting a new lead moves them to contacted and counts the attempt", async () => {
+    const ctx = await makeCtx();
+    const lead = await createLead(ctx, { firstName: "Cy", email: "cy@example.com", source: "manual" }, { trigger: null });
+    const after = await recordLeadContact(ctx, lead.id, "call", { outcome: "voicemail" });
+    expect(after).toMatchObject({ stage: "contacted", contact_attempts: 1, last_contact_at: NOW.toISOString() });
+  });
+
+  it("the same person asking twice updates one lead instead of starting a second sequence", async () => {
+    const ctx = await makeCtx();
+    const a = await createLead(ctx, { firstName: "Dee", phone: "555-201-0003", source: "web_form", interest: "BJJ" });
+    const b = await createLead(at(ctx, 1), { firstName: "Dee", lastName: "Park", phone: "(555) 201-0003", email: "dee@example.com", source: "api" });
+    expect(b.id).toBe(a.id);
+    expect(b.merged).toBe(true);
+    expect((await ctx.store.get("leads", a.id))!).toMatchObject({ last_name: "Park", email: "dee@example.com", interest: "BJJ" });
+    expect(sent.sms).toHaveLength(1);
+    expect(await runsFor(ctx, a.id)).toHaveLength(1);
+    // A lost lead coming back is a fresh lead.
+    await moveLead(ctx, { leadId: a.id, stage: "lost", lostReason: "Moved away" });
+    expect((await ctx.store.get("leads", a.id))!.lost_reason).toBe("Moved away");
+    const c = await createLead(at(ctx, 2), { firstName: "Dee", phone: "+15552010003", source: "web_form" });
+    expect(c.id).not.toBe(a.id);
+  });
+});
+
+describe("automations", () => {
+  it("nothing automated goes out during quiet hours; it goes out when they end", async () => {
+    const twoAm = at(await makeCtx(), -8);
+    const lead = await createLead(twoAm, { firstName: "Eli", phone: "+15552010004", source: "web_form" });
+    expect(sent.sms).toHaveLength(0);
+    expect(await runDueAutomations(at(twoAm, -5))).toBe(0); // 5am
+    expect(sent.sms).toHaveLength(0);
+    await runDueAutomations(at(twoAm, -1)); // 9am
+    expect(sent.sms.map((x) => x.to)).toContain("+15552010004");
+    expect((await runsFor(twoAm, lead.id))[0]).toMatchObject({ status: "running", step_index: 1 });
+  });
+
+  it("a failing text stops that run with the reason, and the others still run", async () => {
+    const ctx = await makeCtx();
+    const bad = await createLead(at(ctx, -8), { firstName: "Fay", phone: "+15552010005", source: "web_form" });
+    const good = await createLead(at(ctx, -8), { firstName: "Gus", phone: "+15552010006", source: "web_form" });
+    sent.failFor.add("+15552010005");
+    await runDueAutomations(ctx);
+    expect((await runsFor(ctx, bad.id))[0]).toMatchObject({ status: "stopped", last_error: "Carrier rejected" });
+    expect((await runsFor(ctx, good.id))[0]).toMatchObject({ status: "running", step_index: 1 });
+  });
+
+  it("automated email to a lead is really sent, and a failed one is recorded as failed", async () => {
+    const ctx = await makeCtx();
+    const lead = await createLead(ctx, { firstName: "Hal", email: "hal@example.com", source: "web_form" });
+    // Step 1 is a text (no phone: skipped). Step 2 is the 48h email.
+    sent.emailFails = true;
+    await runDueAutomations(at(ctx, 49));
+    const box = await ctx.store.list("notifications_outbox", { where: { to_address: "hal@example.com" } });
+    expect(box.map((b) => b.status)).toEqual(["failed"]);
+    expect((await runsFor(ctx, lead.id))[0]).toMatchObject({ status: "stopped", last_error: "Mailbox unavailable" });
+  });
+});

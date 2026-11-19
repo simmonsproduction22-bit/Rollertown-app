@@ -20,7 +20,21 @@ export function seedComms(b: SeedBuilder, gs: GymSeed, sch: ScheduleSeed): void 
     phone: `+1555556${String(1000 + i)}`, interest, source, stage, owner_coach_id: i % 3 === 0 ? DEMO_COACH_IDS.rafael : i % 3 === 1 ? DEMO_COACH_IDS.nina : null,
     member_id: null, trial_session_id: stage === "trial_booked" && future[i] ? future[i].id : null, lost_reason: stage === "lost" ? "Price / schedule" : null,
     notes: null, created_at: b.iso(days + 2), stage_changed_at: b.iso(days),
+    sms_opt_out: false,
+    last_contact_at: stage === "new" ? null : b.iso(days),
+    contact_attempts: stage === "new" ? 0 : stage === "contacted" ? 1 : 2,
+    // New leads are due now; contacted ones have a follow-up date; done ones none.
+    next_follow_up_at: stage === "new" ? b.iso(days + 2) : stage === "contacted" ? b.iso(i === 2 ? 1 : -1) : stage === "trial_booked" || stage === "trial_done" ? b.iso(-2) : null,
   }));
+  // Jamie (new) replied to the welcome text 3 hours ago: due now.
+  leadRows[0].next_follow_up_at = new Date(b.now.getTime() - 3 * 3_600_000).toISOString();
+  const act = (lead: { id: string }, kind: "note" | "call" | "text" | "stage" | "reply" | "missed_call", body: string, hoursAgo: number, outcome: string | null = null) =>
+    b.add("lead_activities", { id: b.id(), gym_id: g, lead_id: lead.id, kind, outcome, body, created_by: kind === "reply" || kind === "missed_call" ? null : DEMO_USERS.front_desk.id, created_by_label: kind === "reply" || kind === "missed_call" ? null : DEMO_USERS.front_desk.name, created_at: new Date(b.now.getTime() - hoursAgo * 3_600_000).toISOString() });
+  act(leadRows[0], "reply", "Yes! Is Thursday 6pm ok? Never trained before.", 3);
+  act(leadRows[2], "call", "Mom asked about the kids schedule; will check with her husband.", 48, "reached");
+  act(leadRows[3], "call", "", 72, "voicemail");
+  act(leadRows[3], "note", "Has 3 amateur fights. Wants to meet Marcus.", 71);
+  act(leadRows[4], "stage", "contacted → trial booked", 48, "trial_booked");
   b.add("lead_forms", { id: b.id(), gym_id: g, name: "Free trial form", fields: ["first_name", "last_name", "email", "phone", "interest"], thank_you: "Thanks! We'll text you shortly to set up your free trial.", is_active: true, created_at: b.iso(200) });
 
   const thread = (name: string, phone: string | null, opts: { memberId?: string; leadId?: string; coachId?: string }, msgs: [("inbound" | "outbound"), string, number][]) => {
@@ -72,7 +86,24 @@ export function seedComms(b: SeedBuilder, gs: GymSeed, sch: ScheduleSeed): void 
   auto("Package almost used", "package_low", [
     { delay_hours: 0, channel: "email", template: "{{first_name}}, you have a couple of sessions left on your package. Renew anytime: {{link}}" },
   ], false);
-  leadRows.slice(0, 2).forEach((l) => b.add("automation_runs", { id: b.id(), gym_id: g, automation_id: leadSeq.id, member_id: null, lead_id: l.id, step_index: 1, next_run_at: b.iso(-1), status: "running", created_at: l.created_at }));
+  // Jamie replied, so their sequence stopped; Chris hasn't, so theirs is still running.
+  b.add("automation_runs", { id: b.id(), gym_id: g, automation_id: leadSeq.id, member_id: null, lead_id: leadRows[0].id, step_index: 1, next_run_at: null, status: "stopped", created_at: leadRows[0].created_at, last_error: "Replied; a person takes over" });
+  b.add("automation_runs", { id: b.id(), gym_id: g, automation_id: leadSeq.id, member_id: null, lead_id: leadRows[1].id, step_index: 1, next_run_at: b.iso(-1), status: "running", created_at: leadRows[1].created_at, last_error: null });
+
+  // Missed calls: an unknown caller (became a lead), a member, and one already handled.
+  const ago = (min: number) => new Date(b.now.getTime() - min * 60_000).toISOString();
+  const caller = b.add("leads", { id: b.id(), gym_id: g, first_name: "Unknown", last_name: null, email: null, phone: "+15555561090", interest: null, source: "missed_call", stage: "new", owner_coach_id: null, member_id: null, trial_session_id: null, lost_reason: null, notes: null, created_at: ago(40), stage_changed_at: ago(40), sms_opt_out: false, last_contact_at: null, next_follow_up_at: ago(40), contact_attempts: 0 });
+  const callerThread = b.add("message_threads", { id: b.id(), gym_id: g, coach_id: null, member_id: null, lead_id: caller.id, contact_name: "Unknown caller (555) 556-1090", contact_phone: caller.phone, contact_email: null, last_message_at: ago(40), unread_count: 0, is_archived: false });
+  const textBack = "Hi, this is Demo MMA Academy. Sorry we missed your call! How can we help? Reply here and we'll get right back to you. Reply STOP to opt out.";
+  b.add("messages", { id: b.id(), gym_id: g, thread_id: callerThread.id, direction: "outbound", channel: "sms", body: textBack, status: "not_sent", provider_id: null, sent_by_user: null, automation_id: null, created_at: ago(40) });
+  act(caller, "missed_call", "Missed call (no answer).", 40 / 60);
+  const call = (o: Record<string, unknown>) => b.add("call_events", { id: b.id(), gym_id: g, provider: "twilio", provider_call_sid: `CA${b.id().replace(/-/g, "")}`, to_phone: "+15555550100", dial_status: "no-answer", lead_id: null, member_id: null, thread_id: null, text_back_status: "none", text_back_note: null, followup_status: "open", callback_attempts: 0, last_outcome: null, handled_by: null, handled_by_label: null, handled_at: null, notes: null, outcome: "missed", from_phone: null, created_at: ago(60), ...o } as never);
+  call({ from_phone: caller.phone, lead_id: caller.id, thread_id: callerThread.id, text_back_status: "not_sent", text_back_note: "Sending is turned off on this server (OUTREACH_SEND_ENABLED).", created_at: ago(40) });
+  call({ from_phone: A[3].phone, member_id: A[3].id, dial_status: "busy", text_back_status: "skipped", text_back_note: "Already texted this number in the last 12 hours.", followup_status: "attempted", callback_attempts: 1, last_outcome: "no_answer", handled_by: DEMO_USERS.front_desk.id, handled_by_label: DEMO_USERS.front_desk.name, handled_at: ago(120), created_at: ago(180) });
+  call({ from_phone: leadRows[1].phone, lead_id: leadRows[1].id, text_back_status: "not_sent", text_back_note: "Sending is turned off on this server (OUTREACH_SEND_ENABLED).", followup_status: "done", callback_attempts: 1, last_outcome: "reached", handled_by: DEMO_USERS.front_desk.id, handled_by_label: DEMO_USERS.front_desk.name, handled_at: ago(60 * 20), notes: "Booked a Muay Thai trial for Saturday.", created_at: ago(60 * 22) });
+  act(leadRows[1], "missed_call", "Missed call (no answer).", 22);
+  act(leadRows[1], "call", "Booked a Muay Thai trial for Saturday.", 20, "reached");
+  call({ from_phone: A[6].phone, member_id: A[6].id, outcome: "answered", dial_status: "completed", followup_status: "not_needed", created_at: ago(60 * 5) });
 
   for (const s of future.slice(0, 2)) {
     b.add("notifications_outbox", { id: b.id(), gym_id: g, channel: "sms", to_address: A[0].phone ?? "", subject: null, body: "Reminder: BJJ Fundamentals tomorrow. Reply C to cancel (12h policy).", category: "reminder", ref_id: s.id, send_after: new Date(new Date(s.starts_at).getTime() - 24 * 3_600_000).toISOString(), sent_at: null, status: "queued", error: null, created_at: b.iso(1) });
