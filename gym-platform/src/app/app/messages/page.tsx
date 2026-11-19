@@ -298,7 +298,7 @@ async function Automations({ ctx, edit, canEdit }: { ctx: Ctx; edit?: string; ca
       <div className="grid gap-4 md:grid-cols-2">
         {autos.map((a) => {
           const mine = runs.filter((r) => r.automation_id === a.id);
-          const failed = mine.filter((r) => r.status === "stopped" && r.last_error && !/Replied|Opted out/.test(r.last_error));
+          const failed = mine.filter((r) => r.status === "stopped" && r.last_error && !/Replied|Opted out|paused|Moved to/.test(r.last_error));
           const wired = isWiredTrigger(a.trigger);
           return (
             <Card key={a.id} title={<>{a.name} <Badge tone={a.is_active ? "ok" : "neutral"}>{a.is_active ? "on" : "paused"}</Badge></>} action={canEdit ? (

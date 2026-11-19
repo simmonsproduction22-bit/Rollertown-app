@@ -42,6 +42,7 @@ export function AutomationEditor({ a, action, deleteAction }: { a: Automation | 
             <select name="trigger" value={trigger} onChange={(e) => setTrigger(e.target.value)} className="input">{Object.entries(TRIGGERS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>
           </label>
         </div>
+        {trigger === "missed_call" && <p className="text-xs text-warn">If missed-call text-back is on, the caller already gets a text right away. Start this sequence later (for example day 1) so they don&apos;t get two at once.</p>}
         <p className="text-xs text-muted">Waits count from when the sequence starts. Use {"{{first_name}}"}, {"{{gym_name}}"} and {"{{link}}"} (your public gym page). The first text must say how to opt out. Leave a message empty to drop that step.</p>
         {rows.map((r, i) => (
           <fieldset key={i} className="rounded-lg border border-line p-2">
@@ -56,7 +57,7 @@ export function AutomationEditor({ a, action, deleteAction }: { a: Automation | 
           </fieldset>
         ))}
         <label className="flex items-center gap-2"><input type="checkbox" name="is_active" checked={active} onChange={(e) => setActive(e.target.checked)} /> Turn on now (new leads start it right away)</label>
-        <p className="text-xs text-muted">Editing a sequence changes it for people already in it from their next step on.</p>
+        <p className="text-xs text-muted">Editing a sequence changes it for people already in it from their next step on. Pausing ends it for everyone in it now.</p>
         {(serverErr || live) && <p role="alert" className="text-sm text-bad" data-editor-error>{serverErr ?? live}</p>}
         <button disabled={pending} className="min-h-11 rounded-lg bg-brand px-4 text-sm font-semibold text-brand-fg disabled:opacity-60">{pending ? "Saving…" : "Save sequence"}</button>
       </form>

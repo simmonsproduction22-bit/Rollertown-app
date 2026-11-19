@@ -4,7 +4,7 @@ const sent = vi.hoisted(() => ({ sms: [] as { to: string; body: string }[] }));
 vi.mock("@/lib/messaging/sms", () => ({ sendSms: vi.fn(async (to: string, body: string) => { sent.sms.push({ to, body }); return { providerId: "mock", status: "sent" }; }) }));
 vi.mock("@/lib/messaging/email", () => ({ emailProvider: () => ({ name: "mock", send: vi.fn(async () => ({ id: "mock", status: "sent" })) }), render: (t: string, v: Record<string, string>) => t.replace(/\{\{\s*(\w+)\s*\}\}/g, (w, k) => v[k] ?? w) }));
 import { addStarterAutomations, checkSteps, deleteAutomation, saveAutomation, STARTER_AUTOMATIONS, TRIGGERS } from "@/lib/services/automations";
-import { createLead, runAutomationStep } from "@/lib/services/comms";
+import { createLead, runAutomationStep, setAutomationActive } from "@/lib/services/comms";
 import type { Ctx } from "@/lib/services/context";
 import { makeCtx } from "./helpers";
 
@@ -76,5 +76,19 @@ describe("saving sequences", () => {
     const added = (await mine(ctx)).filter((a) => STARTER_AUTOMATIONS.some((s) => s.name === a.name));
     expect(added).toHaveLength(3);
     expect(added.filter((a) => a.created_at === ctx.now().toISOString()).every((a) => !a.is_active)).toBe(true);
+  });
+
+  it("pausing a sequence stops it for people already in it", async () => {
+    const ctx = await makeCtx();
+    const a = await saveAutomation(ctx, { id: null, name: "Nurture", trigger: "lead_created", isActive: true, steps: [sms("hi STOP", 24), sms("again", 48)] });
+    const lead = await createLead(ctx, { firstName: "Pat", phone: "(555) 404-3333", source: "web_form" });
+    const [run] = await ctx.store.list("automation_runs", { where: { automation_id: a.id, lead_id: lead.id } });
+    await setAutomationActive(ctx, a.id, false);
+    expect((await ctx.store.get("automation_runs", run.id))!).toMatchObject({ status: "stopped", last_error: "Sequence paused" });
+    // Even a run that slipped through sends nothing once the sequence is off.
+    const stray = await ctx.store.insert("automation_runs", { ...run, id: undefined as unknown as string, status: "running", next_run_at: ctx.now().toISOString() });
+    await runAutomationStep(ctx, stray.id);
+    expect(await ctx.store.count("messages", { where: { automation_id: a.id } })).toBe(0);
+    expect((await ctx.store.get("automation_runs", stray.id))!.status).toBe("stopped");
   });
 });

@@ -8,6 +8,7 @@ import type { Automation, AutomationStep } from "@/lib/data/types";
 import { checkSteps, isWiredTrigger, type Trigger } from "@/lib/domain/automation-rules";
 export { AUTOMATION_VARS, checkSteps, isWiredTrigger, TRIGGERS, type Trigger } from "@/lib/domain/automation-rules";
 import { AppError } from "@/lib/result";
+import { setAutomationActive, stopAutomationRuns } from "./comms";
 import { audit, mustGet, type Ctx } from "./context";
 
 const stepSchema = z.object({
@@ -32,6 +33,7 @@ export async function saveAutomation(ctx: Ctx, input: z.input<typeof schema>): P
   if (a.id) {
     const cur = await mustGet(ctx, "automations", a.id);
     const saved = await ctx.store.update("automations", cur.id, row);
+    if (cur.is_active && !a.isActive) await stopAutomationRuns(ctx, cur.id, "Sequence paused");
     // Running sequences continue with the new steps; one past its last step finishes.
     for (const run of await ctx.store.list("automation_runs", { where: { automation_id: cur.id, status: "running" } })) {
       if (run.step_index >= steps.length) await ctx.store.update("automation_runs", run.id, { status: "completed", next_run_at: null });
@@ -48,7 +50,7 @@ export async function saveAutomation(ctx: Ctx, input: z.input<typeof schema>): P
 export async function deleteAutomation(ctx: Ctx, id: string): Promise<"deleted" | "paused"> {
   const a = await mustGet(ctx, "automations", id);
   const runs = await ctx.store.count("automation_runs", { where: { automation_id: a.id } });
-  if (runs) { await ctx.store.update("automations", a.id, { is_active: false }); return "paused"; }
+  if (runs) { await setAutomationActive(ctx, a.id, false); return "paused"; }
   await ctx.store.remove("automations", a.id);
   await audit(ctx, "automation.deleted", "automations", a.id, { name: a.name });
   return "deleted";

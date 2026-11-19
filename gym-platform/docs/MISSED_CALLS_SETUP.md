@@ -100,7 +100,11 @@ are flagged as never running.
 
 Templates use `{{first_name}}`, `{{gym_name}}` and `{{link}}` (the gym's public
 page). The first text in a sequence must include STOP. A lead leaves their
-sequence when they reply, text STOP, join or are marked lost. If a step fails
+sequence when they reply, text STOP, join or are marked lost. Booking a
+trial ends the "come try a class" sequences. **Pausing a sequence ends it for
+everyone in it now**; turning it back on only affects new people. If
+missed-call text-back is on, don't give a "someone new calls" sequence an
+immediate first step, or the caller gets two texts. If a step fails
 to send, only that person's sequence stops and the error is shown on the card.
 
 ## Texting rules the code enforces
@@ -130,6 +134,9 @@ to send, only that person's sequence stops and the error is shown on the card.
 - **A rare double text-back:** if Twilio delivers the same missed call twice at
   the same instant, both could text before the duplicate call record is
   rejected. Normal retries arrive seconds apart and are handled.
+- **Emails to leads have no unsubscribe link** and email replies aren't read
+  by the app. Keep sequence emails few, and add an unsubscribe link before
+  sending marketing email at volume.
 - **US/Canada formatting assumed** for numbers typed without a country code.
 - **A failed save of staff-alert or missed-call settings loses what was typed**
   (the page reloads with the error). The automation editor keeps it.

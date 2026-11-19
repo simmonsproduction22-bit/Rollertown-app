@@ -132,6 +132,8 @@ export async function runAutomationStep(ctx: Ctx, runId: string): Promise<void> 
   if (run.status !== "running") return;
   // The sequence was edited and is now shorter: this run is finished.
   if (!step) { await ctx.store.update("automation_runs", run.id, { status: "completed", next_run_at: null }); return; }
+  // Paused (or deleted-to-paused) sequences send nothing more.
+  if (!auto.is_active) { await ctx.store.update("automation_runs", run.id, { status: "stopped", next_run_at: null, last_error: "Sequence paused" }); return; }
   const target = run.lead_id ? await ctx.store.get("leads", run.lead_id) : null;
   const member = run.member_id ? await ctx.store.get("members", run.member_id) : null;
   if (target && !isOpenLead(target)) { await ctx.store.update("automation_runs", run.id, { status: "stopped", next_run_at: null }); return; }
@@ -161,9 +163,18 @@ async function runAutomationStepSafely(ctx: Ctx, runId: string): Promise<boolean
   }
 }
 
+/** Pausing also ends the sequence for everyone in it now; turning it back on only affects new people. */
 export async function setAutomationActive(ctx: Ctx, automationId: string, active: boolean) {
   const a = await mustGet(ctx, "automations", automationId);
-  return ctx.store.update("automations", a.id, { is_active: active });
+  const updated = await ctx.store.update("automations", a.id, { is_active: active });
+  if (!active) await stopAutomationRuns(ctx, a.id, "Sequence paused");
+  return updated;
+}
+
+export async function stopAutomationRuns(ctx: Ctx, automationId: string, why: string): Promise<number> {
+  const runs = await ctx.store.list("automation_runs", { where: { automation_id: automationId, status: "running" } });
+  for (const r of runs) await ctx.store.update("automation_runs", r.id, { status: "stopped", next_run_at: null, last_error: why });
+  return runs.length;
 }
 
 /** Runs due steps. During quiet hours nothing is sent; steps stay due and go out when they end. */
