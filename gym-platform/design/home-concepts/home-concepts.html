@@ -1,0 +1,320 @@
+<title>Iron MMA Home Screens</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700;800&display=swap">
+<style>
+/* Layout: a short brief, a three-way switcher, then the three home screens.
+   Phones see one screen at a time, full width; wide screens see all three side by side in phone frames. */
+:root {
+  --shell-bg: #eef0f3; --shell-fg: #16181d; --shell-muted: #5b616d; --shell-line: #d5d9e0; --shell-card: #ffffff; --shell-accent: #1f3a8a;
+  --f-display: "Archivo", system-ui, sans-serif; --f-body: "Archivo", system-ui, sans-serif; --f-mono: "IBM Plex Mono", ui-monospace, monospace;
+  /* Concept C ("Corner") follows the viewer's theme. */
+  --cr-bg: #f4f6f4; --cr-fg: #121714; --cr-muted: #5d6862; --cr-card: #ffffff; --cr-line: #dfe5e1; --cr-accent: #0f7a5c; --cr-accent-fg: #ffffff; --cr-chip: #e6efe9; --cr-warn: #a35a00; --cr-warn-bg: #fff1dc; --cr-bad: #b3261e; --cr-bad-bg: #fde8e6;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --shell-bg: #101216; --shell-fg: #e9ebef; --shell-muted: #9aa1ad; --shell-line: #2a2e36; --shell-card: #181b21; --shell-accent: #8fb0ff;
+  --cr-bg: #0d1210; --cr-fg: #e6ece8; --cr-muted: #93a19a; --cr-card: #151c19; --cr-line: #26302b; --cr-accent: #3fcf9f; --cr-accent-fg: #06130e; --cr-chip: #1c2722; --cr-warn: #f2b45c; --cr-warn-bg: #2e2312; --cr-bad: #ff8a80; --cr-bad-bg: #321715;
+  color-scheme: dark } }
+:root[data-theme="dark"] {
+  --shell-bg: #101216; --shell-fg: #e9ebef; --shell-muted: #9aa1ad; --shell-line: #2a2e36; --shell-card: #181b21; --shell-accent: #8fb0ff;
+  --cr-bg: #0d1210; --cr-fg: #e6ece8; --cr-muted: #93a19a; --cr-card: #151c19; --cr-line: #26302b; --cr-accent: #3fcf9f; --cr-accent-fg: #06130e; --cr-chip: #1c2722; --cr-warn: #f2b45c; --cr-warn-bg: #2e2312; --cr-bad: #ff8a80; --cr-bad-bg: #321715;
+  color-scheme: dark }
+
+* { box-sizing: border-box; }
+body { background: var(--shell-bg); color: var(--shell-fg); font-family: var(--f-body); font-size: 15px; line-height: 1.45; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 10; background: var(--shell-bg); }
+button { font: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--shell-accent); outline-offset: 2px; }
+
+.brief { padding-block: 20px 8px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); max-width: 1320px; margin: 0 auto; }
+.brief h1 { font-size: 1.45rem; line-height: 1.2; margin: 0 0 6px; text-wrap: balance; font-weight: 800; letter-spacing: -0.01em; }
+.brief p { margin: 0; color: var(--shell-muted); max-width: 62ch; font-size: 0.93rem; }
+.brief .tag { display: inline-block; font: 600 0.68rem/1 var(--f-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--shell-muted); border: 1px solid var(--shell-line); border-radius: 999px; padding: 5px 9px; margin-bottom: 10px; }
+
+.switch { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 5; background: var(--shell-bg); padding-block: 10px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); border-bottom: 1px solid var(--shell-line); }
+.switch nav { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; max-width: 520px; margin: 0 auto; background: var(--shell-card); border: 1px solid var(--shell-line); border-radius: 12px; padding: 4px; }
+.switch a { display: block; text-align: center; text-decoration: none; color: var(--shell-muted); padding: 8px 4px; border-radius: 8px; font-weight: 600; font-size: 0.86rem; line-height: 1.15; }
+.switch a small { display: block; font: 500 0.66rem/1.2 var(--f-mono); letter-spacing: 0.06em; text-transform: uppercase; opacity: 0.8; }
+.switch a[aria-current="true"] { background: var(--shell-fg); color: var(--shell-bg); }
+
+.stage { display: grid; gap: 28px; padding-block: 18px 40px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); max-width: 1320px; margin: 0 auto; }
+.concept { min-width: 0; display: grid; gap: 14px; align-content: start; }
+.concept > header h2 { margin: 0; font-size: 1.1rem; font-weight: 800; }
+.concept > header p { margin: 2px 0 0; color: var(--shell-muted); font-size: 0.88rem; }
+.screen { border-radius: 22px; overflow: hidden; box-shadow: 0 1px 0 var(--shell-line), 0 18px 40px -24px rgba(0,0,0,.45); }
+.why { background: var(--shell-card); border: 1px solid var(--shell-line); border-radius: 14px; padding: 12px 14px; font-size: 0.88rem; }
+.why b { display: block; font: 600 0.68rem/1.4 var(--f-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--shell-muted); margin-bottom: 4px; }
+.why ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; }
+
+@media (max-width: 1099px) {
+  .concept:not(.on) { display: none; }
+  .stage { padding-left: max(12px, env(safe-area-inset-left, 0px)); padding-right: max(12px, env(safe-area-inset-right, 0px)); }
+  .stage .concept { max-width: 430px; width: 100%; margin: 0 auto; }
+}
+@media (min-width: 1100px) {
+  .switch { display: none; }
+  .stage { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .screen { border: 8px solid #1b1d22; border-radius: 34px; }
+}
+.toast { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--shell-fg); color: var(--shell-bg); padding: 10px 16px; border-radius: 10px; font-size: 0.86rem; z-index: 20; max-width: calc(100% - 32px); }
+.tnum { font-variant-numeric: tabular-nums; }
+
+/* =================================================================== A. Tale of the Tape
+   Committed dark look: forged-steel greys, brass accent, condensed poster numerals. */
+.ft { --ft-bg: #15171b; --ft-panel: #1e2127; --ft-line: #2d313a; --ft-fg: #f2efe9; --ft-muted: #9a9ea8; --ft-brass: #d9a441; --ft-red: #ff6b5b; --ft-green: #5fd39a;
+  background: radial-gradient(120% 60% at 100% 0%, #262a32 0%, var(--ft-bg) 55%); color: var(--ft-fg); font-family: var(--f-body); padding: 18px 16px 22px; color-scheme: dark; }
+.ft-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.ft-mark { font: 400 1.05rem/1 "Anton", Impact, sans-serif; letter-spacing: 0.06em; }
+.ft-mark span { color: var(--ft-brass); }
+.ft-date { font: 500 0.7rem/1.2 var(--f-mono); color: var(--ft-muted); text-transform: uppercase; letter-spacing: 0.06em; text-align: right; }
+.ft-hello { margin: 18px 0 4px; font: 400 2.5rem/0.95 "Anton", Impact, sans-serif; text-transform: uppercase; letter-spacing: 0.01em; }
+.ft-hello em { font-style: normal; color: var(--ft-brass); }
+.ft-sub { color: var(--ft-muted); font-size: 0.86rem; margin: 0 0 16px; }
+.ft-tape { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--ft-line); }
+.ft-tape > div { padding: 12px 0 12px; border-bottom: 1px solid var(--ft-line); min-width: 0; }
+.ft-tape > div:nth-child(odd) { padding-right: 12px; border-right: 1px solid var(--ft-line); }
+.ft-tape > div:nth-child(even) { padding-left: 12px; }
+.ft-k { font: 600 0.62rem/1.2 var(--f-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ft-muted); }
+.ft-v { font: 400 2.2rem/1.05 "Anton", Impact, sans-serif; letter-spacing: 0.01em; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.ft-v.brass { color: var(--ft-brass); } .ft-v.red { color: var(--ft-red); }
+.ft-h { font-size: 0.78rem; color: var(--ft-muted); }
+.ft-h b { color: var(--ft-green); font-weight: 600; }
+.ft-sec { margin-top: 20px; }
+.ft-sec h3 { display: flex; justify-content: space-between; align-items: baseline; margin: 0 0 8px; font: 400 1.1rem/1 "Anton", Impact, sans-serif; letter-spacing: 0.05em; text-transform: uppercase; }
+.ft-sec h3 small { font: 500 0.7rem/1 var(--f-mono); color: var(--ft-muted); letter-spacing: 0.04em; text-transform: none; }
+.ft-row { display: grid; grid-template-columns: 4px 1fr auto; gap: 10px; align-items: center; background: var(--ft-panel); border-radius: 10px; padding: 10px 10px 10px 0; margin-bottom: 6px; overflow: hidden; }
+.ft-row::before { content: ""; align-self: stretch; background: var(--c, var(--ft-brass)); border-radius: 0 3px 3px 0; }
+.ft-row .who { font-weight: 700; font-size: 0.92rem; min-width: 0; }
+.ft-row .what { color: var(--ft-muted); font-size: 0.78rem; }
+.ft-btn { background: var(--ft-fg); color: var(--ft-bg); border: 0; border-radius: 8px; padding: 8px 11px; font-weight: 700; font-size: 0.78rem; white-space: nowrap; }
+.ft-btn.ghost { background: transparent; color: var(--ft-fg); border: 1px solid var(--ft-line); }
+.ft-card { display: grid; grid-auto-flow: column; grid-auto-columns: 74%; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 4px; }
+.ft-bout { scroll-snap-align: start; background: var(--ft-panel); border-radius: 10px; padding: 10px 12px; border: 1px solid var(--ft-line); }
+.ft-bout.now { border-color: var(--ft-brass); }
+.ft-bout .t { font: 500 0.72rem/1 var(--f-mono); color: var(--ft-muted); }
+.ft-bout .n { font: 400 1.25rem/1.1 "Anton", Impact, sans-serif; text-transform: uppercase; margin: 6px 0 2px; letter-spacing: 0.02em; }
+.ft-bout .meter { height: 4px; background: var(--ft-line); border-radius: 2px; margin-top: 8px; overflow: hidden; }
+.ft-bout .meter i { display: block; height: 100%; background: var(--ft-brass); }
+.ft-bars { display: flex; align-items: flex-end; gap: 6px; height: 64px; margin-top: 4px; }
+.ft-bars div { flex: 1; display: grid; gap: 4px; justify-items: center; font: 500 0.6rem/1 var(--f-mono); color: var(--ft-muted); }
+.ft-bars i { display: block; width: 100%; background: var(--ft-brass); border-radius: 3px 3px 0 0; }
+.ft-bars div:last-child i { background: var(--ft-fg); }
+
+/* =================================================================== B. Gi
+   Committed light look: clean paper, navy ink, belt colours as the only colour system. */
+.gi { --gi-bg: #fbfbf9; --gi-ink: #172036; --gi-muted: #6a7184; --gi-line: #e7e8ec; --gi-soft: #f1f2f5;
+  --belt-white: #d9dbe0; --belt-blue: #2459c7; --belt-purple: #6d3fb5; --belt-brown: #7a4a25; --belt-black: #172036; --belt-red: #c8312b;
+  background: var(--gi-bg); color: var(--gi-ink); font-family: "Manrope", system-ui, sans-serif; padding: 20px 18px 24px; color-scheme: light; }
+.gi-top { display: flex; justify-content: space-between; align-items: center; }
+.gi-logo { display: flex; align-items: center; gap: 8px; font-weight: 800; letter-spacing: -0.01em; }
+.gi-logo i { width: 26px; height: 8px; border-radius: 2px; background: linear-gradient(90deg, var(--belt-black) 0 70%, var(--belt-red) 70% 88%, var(--belt-black) 88%); }
+.gi-av { width: 32px; height: 32px; border-radius: 50%; background: var(--gi-soft); display: grid; place-items: center; font-weight: 800; font-size: 0.8rem; }
+.gi-greet { margin: 22px 0 2px; font-size: 1.55rem; font-weight: 800; letter-spacing: -0.02em; line-height: 1.15; }
+.gi-date { color: var(--gi-muted); font-size: 0.86rem; }
+.gi-belts { display: grid; gap: 8px; margin-top: 18px; }
+.gi-belt { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 10px; padding: 12px 14px 12px 16px; border-radius: 12px; background: #fff; border: 1px solid var(--gi-line); position: relative; overflow: hidden; }
+.gi-belt::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 6px; background: var(--b); }
+.gi-belt::after { content: ""; position: absolute; left: 0; top: calc(50% - 7px); width: 6px; height: 14px; background: var(--tip, transparent); }
+.gi-belt .l { font-size: 0.8rem; color: var(--gi-muted); font-weight: 600; }
+.gi-belt .v { font-size: 1.55rem; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.gi-belt .s { grid-column: 1 / -1; font-size: 0.8rem; color: var(--gi-muted); }
+.gi-belt .go { grid-row: 1 / 3; grid-column: 2; font-size: 0.78rem; font-weight: 700; color: var(--b); background: var(--gi-soft); border: 0; border-radius: 999px; padding: 7px 12px; }
+.gi-h { margin: 22px 0 10px; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--gi-muted); display: flex; justify-content: space-between; }
+.gi-rail { position: relative; display: grid; gap: 0; padding-left: 22px; }
+.gi-rail::before { content: ""; position: absolute; left: 5px; top: 6px; bottom: 6px; width: 2px; background: var(--gi-line); }
+.gi-slot { position: relative; display: grid; grid-template-columns: 62px 1fr auto; gap: 8px; align-items: baseline; padding: 7px 0; }
+.gi-slot::before { content: ""; position: absolute; left: -21px; top: 12px; width: 10px; height: 10px; border-radius: 50%; background: var(--gi-bg); border: 2px solid var(--belt-white); }
+.gi-slot.done { color: var(--gi-muted); }
+.gi-slot.done::before { background: var(--belt-white); }
+.gi-slot.now::before { background: var(--belt-blue); border-color: var(--belt-blue); box-shadow: 0 0 0 4px #2459c722; }
+.gi-slot .t { font: 500 0.75rem/1 var(--f-mono); }
+.gi-slot .n { font-weight: 700; font-size: 0.9rem; }
+.gi-slot .c { font-size: 0.76rem; color: var(--gi-muted); font-weight: 500; }
+.gi-slot .cap { font: 600 0.75rem/1 var(--f-mono); white-space: nowrap; }
+.gi-slot .full { color: var(--belt-red); }
+.gi-list { display: grid; gap: 0; background: #fff; border: 1px solid var(--gi-line); border-radius: 12px; }
+.gi-li { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 11px 14px; border-top: 1px solid var(--gi-line); }
+.gi-li:first-child { border-top: 0; }
+.gi-li .a { font-weight: 700; font-size: 0.9rem; }
+.gi-li .b { font-size: 0.78rem; color: var(--gi-muted); grid-column: 1; }
+.gi-li .r { grid-row: 1 / 3; grid-column: 2; align-self: center; font: 600 0.8rem/1 var(--f-mono); }
+.gi-spark { display: flex; gap: 4px; align-items: flex-end; height: 34px; }
+.gi-spark i { flex: 1; background: var(--belt-brown); border-radius: 2px; opacity: 0.85; }
+
+/* =================================================================== C. Corner
+   Follows the viewer's theme: a single to-do feed, ordered by what loses money soonest. */
+.cr { background: var(--cr-bg); color: var(--cr-fg); font-family: var(--f-body); padding: 16px 14px 22px; }
+.cr-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.cr-top b { font-weight: 800; letter-spacing: -0.01em; }
+.cr-top span { font: 500 0.72rem/1.2 var(--f-mono); color: var(--cr-muted); }
+.cr-hero { margin-top: 14px; background: var(--cr-accent); color: var(--cr-accent-fg); border-radius: 18px; padding: 16px; }
+.cr-hero .big { font-size: 2.6rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+.cr-hero .big small { font-size: 1rem; font-weight: 700; letter-spacing: 0; }
+.cr-hero p { margin: 6px 0 12px; font-size: 0.9rem; opacity: 0.92; }
+.cr-chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.cr-chips span { background: color-mix(in srgb, var(--cr-accent-fg) 16%, transparent); border-radius: 999px; padding: 5px 10px; font-size: 0.76rem; font-weight: 600; }
+.cr-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; }
+.cr-stats > div { background: var(--cr-card); border: 1px solid var(--cr-line); border-radius: 12px; padding: 9px 10px; min-width: 0; }
+.cr-stats .v { font-weight: 800; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.cr-stats .k { font-size: 0.7rem; color: var(--cr-muted); font-weight: 500; line-height: 1.25; }
+.cr-feed { display: grid; gap: 8px; margin-top: 16px; }
+.cr-feed h3 { margin: 6px 2px 0; font: 600 0.68rem/1 var(--f-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--cr-muted); }
+.cr-item { background: var(--cr-card); border: 1px solid var(--cr-line); border-radius: 14px; padding: 12px; display: grid; gap: 8px; }
+.cr-item .row { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+.cr-item .who { font-weight: 700; font-size: 0.95rem; }
+.cr-item .ctx { font-size: 0.8rem; color: var(--cr-muted); }
+.cr-pill { font: 600 0.66rem/1 var(--f-mono); letter-spacing: 0.04em; text-transform: uppercase; padding: 5px 7px; border-radius: 6px; white-space: nowrap; background: var(--cr-chip); color: var(--cr-fg); }
+.cr-pill.bad { background: var(--cr-bad-bg); color: var(--cr-bad); }
+.cr-pill.warn { background: var(--cr-warn-bg); color: var(--cr-warn); }
+.cr-acts { display: flex; gap: 6px; }
+.cr-acts button { flex: 1; min-height: 40px; border-radius: 10px; border: 1px solid var(--cr-line); background: transparent; color: var(--cr-fg); font-weight: 700; font-size: 0.82rem; }
+.cr-acts button.p { background: var(--cr-fg); color: var(--cr-bg); border-color: var(--cr-fg); }
+.cr-done { text-align: center; color: var(--cr-muted); font-size: 0.82rem; padding: 6px; }
+.cr-tabbar { margin-top: 16px; display: grid; grid-template-columns: repeat(4, 1fr); background: var(--cr-card); border: 1px solid var(--cr-line); border-radius: 14px; padding: 6px; }
+.cr-tabbar span { text-align: center; font-size: 0.7rem; font-weight: 600; color: var(--cr-muted); padding: 6px 0; border-radius: 9px; }
+.cr-tabbar span.on { background: var(--cr-chip); color: var(--cr-fg); }
+
+@media (prefers-reduced-motion: no-preference) { .concept.on .screen { animation: rise .35s ease-out both; } }
+@keyframes rise { from { transform: translateY(8px); opacity: .6; } to { transform: none; opacity: 1; } }
+</style>
+
+<section class="brief">
+  <span class="tag">Sample data · nothing is live</span>
+  <h1>Iron MMA home screen: three directions</h1>
+  <p>The first screen staff see when they open the app on a phone. All three are built from the same sample data (fictional members, leads, missed calls and recovered payments), so you can compare the designs, not the numbers. Pick the one that fits how the gym runs, or mix parts.</p>
+</section>
+<div class="switch"><nav id="switch" aria-label="Choose a design">
+  <a href="#tape" data-k="tape"><small>A</small>Tale of the Tape</a>
+  <a href="#gi" data-k="gi"><small>B</small>Gi</a>
+  <a href="#corner" data-k="corner"><small>C</small>Corner</a>
+</nav></div>
+<main class="stage" id="stage"></main>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+const S = {"gym":{"name":"Iron MMA","city":"Richardson, TX","owner_first_name":"Connor"},"now":"2026-11-20T22:40:00.000Z","now_label":"Friday, Nov 20 · 4:40 PM","members":{"active":121,"trial":7,"past_due":6,"frozen":5,"new_this_month":9,"checked_in_today":44,"not_seen_14d":11},"leads":{"open":19,"new_uncontacted":6,"replied":0,"trials_booked":4,"joined_30d":5,"by_stage":[{"stage":"new","count":6},{"stage":"contacted","count":7},{"stage":"trial_booked","count":4},{"stage":"trial_done","count":2}],"todo":[{"name":"Ethan Flores","why":"New from a missed call","interest":"Private lessons","age_h":1},{"name":"Cody Bennett","why":"New from a missed call","interest":"Private lessons","age_h":3},{"name":"Marcus Price","why":"New from Facebook","interest":"Kids class for my 8 year old","age_h":16},{"name":"Luis Chen","why":"New from a walk-in","interest":"Muay Thai to get in shape","age_h":9},{"name":"Luis Hayes","why":"New from a referral","interest":"Women's BJJ","age_h":10}]},"calls":{"missed_open":6,"missed_7d":18,"total_7d":36,"texted_back_7d":15,"by_day":[{"day":"2026-11-14","label":"Sat","total":6,"missed":3},{"day":"2026-11-15","label":"Sun","total":7,"missed":2},{"day":"2026-11-16","label":"Mon","total":7,"missed":2},{"day":"2026-11-17","label":"Tue","total":3,"missed":1},{"day":"2026-11-18","label":"Wed","total":1,"missed":1},{"day":"2026-11-19","label":"Thu","total":3,"missed":2},{"day":"2026-11-20","label":"Fri","total":8,"missed":7}],"queue":[{"who":"(555) 127-6579","known":false,"is_member":false,"voicemail_seconds":27,"texted":true,"age_min":12},{"who":"Ethan Flores","known":true,"is_member":false,"voicemail_seconds":null,"texted":true,"age_min":38},{"who":"Cody Tran","known":true,"is_member":true,"voicemail_seconds":41,"texted":false,"age_min":95},{"who":"Cody Bennett","known":true,"is_member":false,"voicemail_seconds":null,"texted":true,"age_min":160},{"who":"(555) 149-9490","known":false,"is_member":false,"voicemail_seconds":null,"texted":true,"age_min":188}]},"payments":{"recovered_30d_cents":184900,"recovered_30d_count":11,"recovered_prev_30d_cents":255500,"owed_cents":94400,"owed_count":6,"promises_due":1,"by_week_cents":[30800,69600,50700,33800],"by_via":[{"via":"card_at_desk","cents":55700},{"via":"paid_at_source","cents":50700},{"via":"card_on_file","cents":29800},{"via":"check","cents":16900},{"via":"cash","cents":16900},{"via":"card_retry","cents":14900}],"owed":[{"name":"Cody Tran","cents":17900,"plan":"Unlimited BJJ","kind":"overdue_balance","followup":"contacted","since":"2026-11-15"},{"name":"Mei Kim","cents":14900,"plan":"Boxing 3x / Week","kind":"failed_payment","followup":"not_contacted","since":"2026-11-08"},{"name":"Omar Barnes","cents":12900,"plan":"Kids 2x / Week","kind":"failed_payment","followup":"promised_to_pay","since":"2026-11-12"},{"name":"Isaiah Tran","cents":14900,"plan":"Boxing 3x / Week","kind":"failed_payment","followup":"not_contacted","since":"2026-11-11"}],"latest":[{"name":"Ivy Foster","cents":16900,"via":"card_on_file","at":"2026-11-20T00:40:00.000Z"},{"name":"Deshawn Okafor","cents":16900,"via":"check","at":"2026-11-15T15:40:00.000Z"},{"name":"Andre Ross","cents":19900,"via":"paid_at_source","at":"2026-11-13T06:40:00.000Z"}]},"classes":[{"id":"ses_0272","starts_label":"6:00 AM","starts_at":"2026-11-20T12:00:00.000Z","name":"Fundamentals BJJ","coach":"Coach Ray","capacity":20,"booked":14,"checked_in":14,"trial_count":0,"waitlist":0},{"id":"ses_0273","starts_label":"12:00 PM","starts_at":"2026-11-20T18:00:00.000Z","name":"Open Mat","coach":"Coach Danielle","capacity":30,"booked":11,"checked_in":11,"trial_count":0,"waitlist":0},{"id":"ses_0274","starts_label":"4:30 PM","starts_at":"2026-11-20T22:30:00.000Z","name":"Kids Martial Arts","coach":"Coach Sam","capacity":24,"booked":22,"checked_in":19,"trial_count":0,"waitlist":0},{"id":"ses_0275","starts_label":"5:30 PM","starts_at":"2026-11-20T23:30:00.000Z","name":"Muay Thai","coach":"Coach Victor","capacity":24,"booked":19,"checked_in":0,"trial_count":2,"waitlist":0},{"id":"ses_0276","starts_label":"6:30 PM","starts_at":"2026-11-21T00:30:00.000Z","name":"MMA Sparring","coach":"Coach Ray","capacity":18,"booked":18,"checked_in":0,"trial_count":0,"waitlist":3},{"id":"ses_0277","starts_label":"7:30 PM","starts_at":"2026-11-21T01:30:00.000Z","name":"No-Gi BJJ","coach":"Coach Danielle","capacity":26,"booked":17,"checked_in":0,"trial_count":1,"waitlist":0}]};
+
+const esc = (v) => String(v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const money = (c) => "$" + Math.round(c / 100).toLocaleString("en-US");
+const ago = (min) => min < 60 ? `${min} min ago` : min < 60 * 24 ? `${Math.round(min / 60)} hr ago` : `${Math.round(min / 1440)} days ago`;
+const VIA = { card_at_desk: "Card at desk", cash: "Cash", check: "Check", card_on_file: "Card on file", card_retry: "Card retry", paid_at_source: "Paid in Mindbody" };
+const FOLLOW = { not_contacted: "Not contacted", contacted: "Contacted", promised_to_pay: "Promised to pay" };
+const NOW_MIN = 16 * 60 + 40;
+const minsOf = (label) => { const [, h, m, ap] = label.match(/(\d+):(\d+) (AM|PM)/); return ((+h % 12) + (ap === "PM" ? 12 : 0)) * 60 + +m; };
+const classState = (c) => { const s = minsOf(c.starts_label); return s + 60 <= NOW_MIN ? "done" : s <= NOW_MIN ? "now" : "next"; };
+const P = S.payments, L = S.leads, C = S.calls, M = S.members;
+const nowClass = S.classes.find((c) => classState(c) === "now") ?? S.classes.find((c) => classState(c) === "next");
+const delta = P.recovered_30d_cents - P.recovered_prev_30d_cents;
+
+/* ---------------------------------------------------------------- A */
+function tape() {
+  const max = Math.max(...C.by_day.map((d) => d.total));
+  return `<div class="ft">
+    <div class="ft-top"><div class="ft-mark">IRON <span>MMA</span></div><div class="ft-date">${esc(S.now_label)}<br>${esc(S.gym.city)}</div></div>
+    <div class="ft-hello">Fight night,<br><em>${esc(S.gym.owner_first_name)}.</em></div>
+    <p class="ft-sub">${C.missed_open} calls and ${L.new_uncontacted} new leads are waiting. ${nowClass ? esc(nowClass.name) + " is on the mat now." : ""}</p>
+    <div class="ft-tape">
+      <div><div class="ft-k">Active members</div><div class="ft-v tnum">${M.active}</div><div class="ft-h"><b>+${M.new_this_month}</b> joined this month</div></div>
+      <div><div class="ft-k">Recovered · 30 days</div><div class="ft-v brass tnum">${money(P.recovered_30d_cents)}</div><div class="ft-h">${P.recovered_30d_count} payments back</div></div>
+      <div><div class="ft-k">Calls to return</div><div class="ft-v red tnum">${C.missed_open}</div><div class="ft-h">${C.missed_7d} missed this week</div></div>
+      <div><div class="ft-k">Still owed</div><div class="ft-v tnum">${money(P.owed_cents)}</div><div class="ft-h">${P.owed_count} members · ${P.promises_due} promise due</div></div>
+    </div>
+    <div class="ft-sec"><h3>In your corner <small>${C.queue.length + 2} to do</small></h3>
+      ${C.queue.slice(0, 3).map((q) => `<div class="ft-row" style="--c:var(--ft-red)"><div><div class="who">${esc(q.who)}</div><div class="what">Missed call · ${ago(q.age_min)}${q.voicemail_seconds ? ` · ${q.voicemail_seconds}s voicemail` : ""}${q.is_member ? " · member" : ""}</div></div><button class="ft-btn" data-say="call">Call</button></div>`).join("")}
+      ${L.todo.slice(0, 1).map((l) => `<div class="ft-row" style="--c:var(--ft-brass)"><div><div class="who">${esc(l.name)}</div><div class="what">${esc(l.why)} · ${esc(l.interest)}</div></div><button class="ft-btn ghost" data-say="text">Text</button></div>`).join("")}
+      ${P.owed.slice(0, 1).map((o) => `<div class="ft-row" style="--c:var(--ft-green)"><div><div class="who">${esc(o.name)}</div><div class="what">Owes ${money(o.cents)} · ${esc(o.plan)}</div></div><button class="ft-btn ghost" data-say="pay">Paid</button></div>`).join("")}
+    </div>
+    <div class="ft-sec"><h3>Tonight's card <small>${M.checked_in_today} checked in</small></h3>
+      <div class="ft-card">${S.classes.filter((c) => classState(c) !== "done").map((c) => `<div class="ft-bout ${classState(c) === "now" ? "now" : ""}"><div class="t">${esc(c.starts_label)}${classState(c) === "now" ? " · ON THE MAT" : ""}</div><div class="n">${esc(c.name)}</div><div class="ft-h">${esc(c.coach)} · ${c.booked}/${c.capacity}${c.trial_count ? ` · ${c.trial_count} trial` : ""}${c.waitlist ? ` · ${c.waitlist} waitlist` : ""}</div><div class="meter"><i style="width:${Math.round((c.booked / c.capacity) * 100)}%"></i></div></div>`).join("")}</div>
+    </div>
+    <div class="ft-sec"><h3>Calls this week <small>${C.texted_back_7d} of ${C.missed_7d} missed got a text back</small></h3>
+      <div class="ft-bars" role="img" aria-label="Calls per day this week">${C.by_day.map((d) => `<div><i style="height:${Math.max(4, Math.round((d.total / max) * 46))}px"></i>${esc(d.label[0])}</div>`).join("")}</div>
+    </div>
+  </div>`;
+}
+
+/* ---------------------------------------------------------------- B */
+function gi() {
+  const maxW = Math.max(...P.by_week_cents);
+  return `<div class="gi">
+    <div class="gi-top"><div class="gi-logo"><i></i>Iron MMA</div><div class="gi-av">${esc(S.gym.owner_first_name[0])}</div></div>
+    <div class="gi-greet">Good afternoon, ${esc(S.gym.owner_first_name)}</div>
+    <div class="gi-date">${esc(S.now_label)} · ${M.checked_in_today} check-ins so far</div>
+    <div class="gi-belts">
+      <div class="gi-belt" style="--b:var(--belt-red)"><div class="l">Missed calls to return</div><div class="v">${C.missed_open}</div><button class="go" data-say="call">Call back</button><div class="s">Latest ${ago(C.queue[0].age_min)} · ${C.texted_back_7d} of ${C.missed_7d} got an automatic text this week</div></div>
+      <div class="gi-belt" style="--b:var(--belt-blue)"><div class="l">New leads</div><div class="v">${L.new_uncontacted}</div><button class="go" data-say="text">Follow up</button><div class="s">${L.open} open · ${L.trials_booked} trials booked · ${L.joined_30d} joined in 30 days</div></div>
+      <div class="gi-belt" style="--b:var(--belt-brown)"><div class="l">Recovered in 30 days</div><div class="v">${money(P.recovered_30d_cents)}</div><button class="go" data-say="pay">Owed: ${money(P.owed_cents)}</button><div class="s">${P.recovered_30d_count} payments · ${P.owed_count} members still owe · ${P.promises_due} promise due today</div></div>
+      <div class="gi-belt" style="--b:var(--belt-black);--tip:var(--belt-red)"><div class="l">Active members</div><div class="v">${M.active}</div><button class="go" data-say="members">Members</button><div class="s">${M.new_this_month} joined this month · ${M.not_seen_14d} not seen in 2 weeks · ${M.trial} on trial</div></div>
+    </div>
+    <div class="gi-h"><span>Today on the mat</span><span>${S.classes.length} classes</span></div>
+    <div class="gi-rail">${S.classes.map((c) => { const st = classState(c); return `<div class="gi-slot ${st}"><span class="t">${esc(c.starts_label.replace(":00", ""))}</span><span><span class="n">${esc(c.name)}</span><br><span class="c">${esc(c.coach)}${c.trial_count ? ` · ${c.trial_count} trial` : ""}</span></span><span class="cap ${c.booked >= c.capacity ? "full" : ""}">${st === "done" ? `${c.checked_in} came` : `${c.booked}/${c.capacity}`}</span></div>`; }).join("")}</div>
+    <div class="gi-h"><span>Money back, last 4 weeks</span><span>${delta >= 0 ? "+" : "−"}${money(Math.abs(delta))} vs prior</span></div>
+    <div class="gi-list">
+      <div class="gi-li"><div class="a">Recovered by week</div><div class="b">Cash, checks, desk cards and retries</div><div class="r"><div class="gi-spark" style="width:96px" role="img" aria-label="Recovered per week">${P.by_week_cents.map((w) => `<i style="height:${Math.max(3, Math.round((w / maxW) * 34))}px"></i>`).join("")}</div></div></div>
+      ${P.latest.map((x) => `<div class="gi-li"><div class="a">${esc(x.name)}</div><div class="b">${esc(VIA[x.via])}</div><div class="r">${money(x.cents)}</div></div>`).join("")}
+    </div>
+  </div>`;
+}
+
+/* ---------------------------------------------------------------- C */
+function corner() {
+  const items = [
+    ...C.queue.slice(0, 2).map((q) => ({ group: "Calls", who: q.who, ctx: `Missed ${ago(q.age_min)}${q.voicemail_seconds ? ` · left a ${q.voicemail_seconds}s voicemail` : ""}${q.texted ? " · got the auto-text" : ""}`, pill: q.is_member ? ["Member", ""] : q.known ? ["Lead", ""] : ["New number", "warn"], acts: [["Call back", "call", 1], ["Text", "text"]] })),
+    ...P.owed.slice(0, 2).map((o) => ({ group: "Money", who: o.name, ctx: `${o.plan} · since ${new Date(o.since + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric" })} · ${FOLLOW[o.followup]}`, pill: [money(o.cents), "bad"], acts: [["They paid", "pay", 1], ["Text", "text"]] })),
+    ...L.todo.slice(0, 2).map((l) => ({ group: "Leads", who: l.name, ctx: `${l.why} · ${l.interest}`, pill: [l.age_h < 2 ? "Just now" : `${l.age_h} hr`, l.age_h > 6 ? "warn" : ""], acts: [["Text", "text", 1], ["Book trial", "trial"]] })),
+  ];
+  const total = C.missed_open + L.new_uncontacted + P.owed_count;
+  let last = "";
+  return `<div class="cr">
+    <div class="cr-top"><b>Iron MMA</b><span>${esc(S.now_label)}</span></div>
+    <div class="cr-hero">
+      <div class="big tnum">${total} <small>things need you</small></div>
+      <p>Clear these and nobody falls through the cracks today.</p>
+      <div class="cr-chips"><span>${C.missed_open} calls</span><span>${L.new_uncontacted} new leads</span><span>${P.owed_count} owe ${money(P.owed_cents)}</span></div>
+    </div>
+    <div class="cr-stats">
+      <div><div class="v">${money(P.recovered_30d_cents)}</div><div class="k">recovered, 30 days</div></div>
+      <div><div class="v">${M.active}</div><div class="k">active · +${M.new_this_month} this month</div></div>
+      <div><div class="v">${nowClass ? `${nowClass.booked}/${nowClass.capacity}` : "-"}</div><div class="k">${nowClass ? esc(nowClass.name) + " now" : "No class now"}</div></div>
+    </div>
+    <div class="cr-feed">${items.map((it) => { const h = it.group !== last ? `<h3>${it.group}</h3>` : ""; last = it.group; return `${h}<div class="cr-item"><div class="row"><div><div class="who">${esc(it.who)}</div><div class="ctx">${esc(it.ctx)}</div></div><span class="cr-pill ${it.pill[1]}">${esc(it.pill[0])}</span></div><div class="cr-acts">${it.acts.map(([t, k, p]) => `<button class="${p ? "p" : ""}" data-say="${k}">${t}</button>`).join("")}</div></div>`; }).join("")}
+      <div class="cr-done">+ ${Math.max(0, total - items.length)} more · see all</div>
+    </div>
+    <div class="cr-tabbar"><span class="on">Today</span><span>Leads</span><span>Members</span><span>Payments</span></div>
+  </div>`;
+}
+
+const CONCEPTS = [
+  { k: "tape", letter: "A", name: "Tale of the Tape", line: "Dark, loud, fight-poster numbers.", render: tape,
+    why: ["Big numbers read across the front desk", "Tonight's classes scroll like a fight card", "Fits a gym with a bold, competition-first brand"] },
+  { k: "gi", letter: "B", name: "Gi", line: "Calm and light, colour-coded by belt.", render: gi,
+    why: ["Belt colours mark each area: calls, leads, money, members", "The day's schedule is a timeline, so you see what's on the mat now", "Easiest to read in a bright room, outdoors or for new staff"] },
+  { k: "corner", letter: "C", name: "Corner", line: "One to-do list, with the action on each card.", render: corner,
+    why: ["Opens on what needs doing, with call, text or “they paid” one tap away", "Follows the phone's light or dark mode", "Best if the front desk works from the phone all day"] },
+];
+
+const stage = document.getElementById("stage");
+stage.innerHTML = CONCEPTS.map((c) => `<section class="concept" id="c-${c.k}" aria-labelledby="h-${c.k}">
+  <header><h2 id="h-${c.k}">${c.letter}. ${esc(c.name)}</h2><p>${esc(c.line)}</p></header>
+  <div class="screen">${c.render()}</div>
+  <div class="why"><b>Pick this if</b><ul>${c.why.map((w) => `<li>${esc(w)}</li>`).join("")}</ul></div>
+</section>`).join("");
+
+function show() {
+  const k = CONCEPTS.some((c) => "#" + c.k === location.hash) ? location.hash.slice(1) : "tape";
+  for (const c of CONCEPTS) document.getElementById("c-" + c.k).classList.toggle("on", c.k === k);
+  for (const a of document.querySelectorAll("#switch a")) a.setAttribute("aria-current", String(a.dataset.k === k));
+}
+addEventListener("hashchange", () => { show(); scrollTo({ top: 0 }); });
+show();
+
+const SAY = { call: "Would open the call-back list.", text: "Would open a text to them.", pay: "Would open “They paid” for this member.", trial: "Would open trial booking.", members: "Would open Members." };
+let tt;
+stage.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-say]"); if (!b) return;
+  const t = document.getElementById("toast");
+  t.textContent = `Sample screen. ${SAY[b.dataset.say] ?? ""} Nothing is sent.`;
+  t.hidden = false; clearTimeout(tt); tt = setTimeout(() => { t.hidden = true; }, 2200);
+});
+</script>
