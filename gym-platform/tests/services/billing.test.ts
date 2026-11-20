@@ -212,7 +212,9 @@ describe("outreach", () => {
     const ctx = await makeCtx();
     const all = await listIssues(ctx, {});
     expect(all.length).toBeGreaterThan(0);
-    expect((await listIssues(ctx, { kind: "overdue_balance" })).length).toBe(0);
+    const overdue = await listIssues(ctx, { kind: "overdue_balance" });
+    expect(overdue.every((r) => r.issue.kind === "overdue_balance")).toBe(true);
+    expect((await listIssues(ctx, { kind: "failed_payment" })).length + overdue.length).toBe(all.length);
     expect((await listIssues(ctx, { followup: "promised_to_pay" })).every((r) => r.issue.followup_status === "promised_to_pay")).toBe(true);
     const name = all[0].member!.last_name;
     expect((await listIssues(ctx, { q: name })).some((r) => r.issue.id === all[0].issue.id)).toBe(true);

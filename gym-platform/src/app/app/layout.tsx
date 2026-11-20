@@ -5,6 +5,7 @@ import { signOut } from "@/app/actions/staff";
 import { isDemoMode } from "@/lib/env";
 
 const NAV: { href: string; label: string; cap: Capability }[] = [
+  { href: "/app/today", label: "Today", cap: "leads.manage" },
   { href: "/app", label: "Dashboard", cap: "dashboard.view" },
   { href: "/app/coach", label: "My coaching", cap: "coach.self" },
   { href: "/app/schedule", label: "Schedule", cap: "bookings.manage" },

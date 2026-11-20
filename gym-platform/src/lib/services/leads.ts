@@ -270,7 +270,9 @@ export async function bookLeadTrial(ctx: Ctx, input: { leadId: string; sessionId
   if (upcoming.some((b) => b.session_id === input.sessionId)) throw new AppError("They're already booked into that class.", 409, "ALREADY_BOOKED");
   for (const b of upcoming) await ctx.store.update("class_bookings", b.id, { status: "cancelled", cancelled_at: ctx.now().toISOString(), waitlist_position: null });
   const booking = await bookClass(ctx, { sessionId: input.sessionId, memberId: member.id, trial: true, source: "front_desk" }, { waiverAtCheckIn: true, movingTrial: upcoming.length > 0 });
-  await ctx.store.update("leads", lead.id, { member_id: member.id, trial_session_id: input.sessionId });
+  // Booking them is answering them, and it is the follow-up that was due: they're no longer waiting on the gym.
+  const nowIso = ctx.now().toISOString();
+  await ctx.store.update("leads", lead.id, { member_id: member.id, trial_session_id: input.sessionId, last_contact_at: nowIso, ...(lead.next_follow_up_at && lead.next_follow_up_at <= nowIso ? { next_follow_up_at: null } : {}) });
   const session = await mustGet(ctx, "class_sessions", input.sessionId);
   const type = await ctx.store.get("class_types", session.class_type_id);
   const when = new Intl.DateTimeFormat("en-US", { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: ctx.gym.timezone }).format(new Date(session.starts_at));

@@ -201,7 +201,9 @@ export async function settingsAction(f: FormData) {
       fee_paid_by: s(f, "fee_paid_by") || "business",
       dunning: { ...cur.dunning, retry_days: retry.days },
     });
-    await ctx.store.update("gyms", ctx.gym.id, { settings: next, name: s(f, "name") || ctx.gym.name, google_review_url: s(f, "review_url") || null, brand_color: /^#[0-9a-f]{6}$/i.test(s(f, "brand_color")) ? s(f, "brand_color") : ctx.gym.brand_color });
+    const logo = f.has("logo_url") ? s(f, "logo_url") : ctx.gym.logo_path ?? "";
+    if (logo && !/^https:\/\/[^\s"'<>]{4,500}$/i.test(logo)) throw new AppError("The logo link must start with https:// (for example a link to the logo on your website).");
+    await ctx.store.update("gyms", ctx.gym.id, { settings: next, logo_path: logo || null, name: s(f, "name") || ctx.gym.name, google_review_url: s(f, "review_url") || null, brand_color: /^#[0-9a-f]{6}$/i.test(s(f, "brand_color")) ? s(f, "brand_color") : ctx.gym.brand_color });
     await audit(ctx, "policy.updated", "gyms", ctx.gym.id, { cancellation: next.cancellation, refunds: next.refunds, retry_days: next.dunning.retry_days });
     return "Settings saved.";
   });

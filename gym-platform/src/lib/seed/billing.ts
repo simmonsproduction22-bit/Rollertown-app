@@ -33,4 +33,47 @@ export function seedBilling(b: SeedBuilder): void {
       });
     }
   });
+
+  // Balances staff entered by hand, and payments recovered in the last month,
+  // so the Today screen and the Failed tab have something to work and show.
+  const owing = new Set(b.data.billing_issues.map((x) => x.member_id));
+  const active = b.data.members.filter((m) => m.gym_id === g && m.status === "active" && !owing.has(m.id));
+  const manual = [
+    { cents: 17900, plan: "Unlimited Adult", days: 9, detail: "November dues, card declined at the desk", follow: "contacted" as const },
+    { cents: 12900, plan: "Kids Program", days: 5, detail: "Paid by cash monthly, November is late", follow: "not_contacted" as const },
+    { cents: 6500, plan: "Private lesson pack", days: 3, detail: "Balance left on a 5-pack", follow: "not_contacted" as const },
+  ];
+  manual.forEach((x, i) => {
+    const m = active[i * 3 + 1];
+    if (!m) return;
+    const id = b.id();
+    b.add("billing_issues", {
+      id, gym_id: g, member_id: m.id, source: "manual", external_key: `manual:${id}`, kind: "overdue_balance", transaction_id: null,
+      amount_cents: x.cents, membership_name: x.plan, occurred_on: b.date(x.days), billing_status: "Balance due (entered by staff)", detail: x.detail,
+      status: "open", resolved_at: null, resolved_reason: null, followup_status: x.follow, last_contact_at: x.follow === "contacted" ? b.iso(2, 16) : null,
+      staff_notes: null, first_seen_at: b.iso(x.days), last_seen_at: b.iso(x.days), created_at: b.iso(x.days),
+    });
+  });
+  const paid = [
+    { cents: 14900, via: "card_at_desk" as const, days: 3 },
+    { cents: 17900, via: "cash" as const, days: 8 },
+    { cents: 12900, via: "check" as const, days: 15 },
+    { cents: 14900, via: "card_on_file" as const, days: 22 },
+  ];
+  paid.forEach((x, i) => {
+    const m = active[i * 3 + 11];
+    if (!m) return;
+    const id = b.id();
+    const at = b.iso(x.days, 17);
+    b.add("billing_issues", {
+      id, gym_id: g, member_id: m.id, source: "manual", external_key: `manual:${id}`, kind: "overdue_balance", transaction_id: null,
+      amount_cents: x.cents, membership_name: "Membership dues", occurred_on: b.date(x.days + 6), billing_status: "Balance due (entered by staff)", detail: null,
+      status: "resolved", resolved_at: at, resolved_reason: "paid", resolved_by: DEMO_USERS.front_desk.id, resolved_by_label: DEMO_USERS.front_desk.name,
+      followup_status: "resolved", last_contact_at: at, staff_notes: null, first_seen_at: b.iso(x.days + 6), last_seen_at: at, created_at: b.iso(x.days + 6),
+    });
+    b.add("billing_recoveries", {
+      id: b.id(), gym_id: g, issue_id: id, member_id: m.id, amount_cents: x.cents, via: x.via, reverses_id: null, note: null,
+      recorded_by: DEMO_USERS.front_desk.id, recorded_by_label: DEMO_USERS.front_desk.name, created_at: at,
+    });
+  });
 }

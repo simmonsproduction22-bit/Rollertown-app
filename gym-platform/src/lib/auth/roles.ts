@@ -57,5 +57,7 @@ export function can(role: Role, cap: Capability): boolean {
 export function homeFor(role: Role): string {
   if (role === "member" || role === "guardian") return "/m";
   if (role === "independent_coach") return "/app/coach";
+  // Front desk, managers and owners start on Today: calls, money and leads to work.
+  if (DESK_ROLES.includes(role)) return "/app/today";
   return "/app";
 }

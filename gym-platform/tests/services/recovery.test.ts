@@ -149,6 +149,7 @@ describe("recovery summary", () => {
 describe("recovered payments CSV", () => {
   it("lists payments and reversals in the date range, and the total matches what was collected", async () => {
     const ctx = desk(await makeCtx());
+    const before = await recoveryCsv(ctx, { from: "2026-01-01", to: "2026-12-31" });
     const issue = await manual(ctx);
     const a = await recordPayment(ctx, { issueId: issue.id, amountCents: 5000, via: "cash", note: "=SUM(A1)" });
     await recordPayment(later(ctx, 1), { issueId: issue.id, amountCents: 10000, via: "check" });
@@ -156,14 +157,14 @@ describe("recovered payments CSV", () => {
     const r = await recoveryCsv(later(ctx, 3), { from: "2026-01-01", to: "2026-12-31" });
     const lines = r.csv.trim().split(/\r?\n/);
     expect(lines[0]).toBe("date,member,amount,type,how_paid,owed_for,membership,billing_system,note,recorded_by,recovery_id,reverses_id");
-    expect(r.rowCount).toBe(3);
-    expect(r.totalCents).toBe(10000);
+    expect(r.rowCount).toBe(before.rowCount + 3);
+    expect(r.totalCents).toBe(before.totalCents + 10000);
     expect(lines.filter((l) => l.includes(",Reversal,"))).toHaveLength(1);
     expect(r.csv).toContain("-50.00,Reversal,Cash");
     expect(r.csv).toContain("'=SUM(A1)"); // formula injection neutralised
     expect(r.csv).toContain("Entered by staff");
-    // A range that ends before the payments has none of them.
-    const none = await recoveryCsv(ctx, { from: "2026-01-01", to: "2026-01-31" });
+    // A range that ends before the payments (and the seeded ones) has none of them.
+    const none = await recoveryCsv(ctx, { from: "2025-01-01", to: "2025-01-31" });
     expect(none.rowCount).toBe(0);
     await expect(recoveryCsv(ctx, { from: "2026-12-01", to: "2026-11-01" })).rejects.toThrow(/after the end/);
     await expect(recoveryCsv(ctx, { from: "", to: "2026-11-01" })).rejects.toThrow(/start and end/);
