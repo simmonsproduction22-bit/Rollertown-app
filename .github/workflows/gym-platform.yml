@@ -1,0 +1,86 @@
+# Checks for the gym platform on every pull request and every push to main.
+# Runs on sample data only (DEMO_MODE=true). Uses no secrets and sends nothing.
+name: gym-platform checks
+
+on:
+  pull_request:
+    paths: ["gym-platform/**", ".github/workflows/gym-platform.yml"]
+  push:
+    branches: [main]
+    paths: ["gym-platform/**", ".github/workflows/gym-platform.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gym-platform-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: gym-platform
+
+jobs:
+  checks:
+    name: Lint, types, unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: gym-platform/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+
+  schema:
+    name: Database schema and access rules
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: verify
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - run: scripts/verify-schema.sh
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/verify
+
+  browser:
+    name: Browser tests (sample data)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      DEMO_MODE: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: gym-platform/package-lock.json
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      - run: npm run e2e
+      - name: Keep screenshots if a test fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-screenshots
+          path: |
+            gym-platform/docs/screenshots
+            gym-platform/member-home.png
+          retention-days: 7

@@ -18,10 +18,10 @@ export default async function ThanksPage({ params, searchParams }: { params: Pro
   return (
     <main id="main" className="mx-auto max-w-lg px-4 py-16">
       <Card title={title}>
-        {!st && <p className="text-sm text-muted">We couldn't find that purchase. If you were charged, check your email for a receipt or contact {ctx.gym.name}.</p>}
+        {!st && <p className="text-sm text-muted">We couldn&apos;t find that purchase. If you were charged, check your email for a receipt or contact {ctx.gym.name}.</p>}
         {st?.status === "succeeded" && <p className="text-sm">{st.description}: {money(st.totalCents)} paid. Receipt {st.receipt}. A copy is on its way to your email.</p>}
-        {st && st.status === "pending" && redirect !== "failed" && <p role="status" className="text-sm">We're confirming your payment with the bank. This usually takes a few seconds. Refresh this page, or watch for your email receipt.</p>}
-        {st && (st.status === "failed" || redirect === "failed") && <p className="text-sm text-bad">Your card wasn't charged. Go back and try another card.</p>}
+        {st && st.status === "pending" && redirect !== "failed" && <p role="status" className="text-sm">We&apos;re confirming your payment with the bank. This usually takes a few seconds. Refresh this page, or watch for your email receipt.</p>}
+        {st && (st.status === "failed" || redirect === "failed") && <p className="text-sm text-bad">Your card wasn&apos;t charged. Go back and try another card.</p>}
         <Link href={`/g/${slug}`} className="mt-4 inline-block text-sm underline">Back to {ctx.gym.name}</Link>
       </Card>
     </main>

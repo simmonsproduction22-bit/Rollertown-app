@@ -92,9 +92,9 @@ export default async function PayoutsPage({ searchParams }: { searchParams: SP }
           <Card title="How coach pay works">
             <ul className="list-disc space-y-1 pl-4 text-xs text-muted">
               <li>Card lesson: the coach earns their split of that charge.</li>
-              <li>Package lesson: the coach's share of the package is spread evenly over its credits, to the cent.</li>
+              <li>Package lesson: the coach&apos;s share of the package is spread evenly over its credits, to the cent.</li>
               <li>No-show or late cancel: the gym keeps the payment or credit. No coach split is owed.</li>
-              <li>Refund before “Lesson done”: nothing is earned. Refund after: the coach's unpaid amount goes down, or a deduction comes off the next payout if it was already paid.</li>
+              <li>Refund before “Lesson done”: nothing is earned. Refund after: the coach&apos;s unpaid amount goes down, or a deduction comes off the next payout if it was already paid.</li>
             </ul>
           </Card>
         </div>

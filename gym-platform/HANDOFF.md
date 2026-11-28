@@ -16,12 +16,16 @@ npm install
 npm run dev          # http://localhost:3000, demo mode when Supabase keys are blank
 npm test             # 278 vitest tests
 npm run typecheck
+npm run lint         # ESLint (Next.js rules), zero warnings allowed
+npm run check        # lint + typecheck + tests
 DATABASE_URL=postgres://... scripts/verify-schema.sh   # migrations 0001–0018 + 96 RLS checks on an empty Postgres
 ```
 
 Go to `/login` and pick a role. Key routes: `/app` (staff), `/m` (member phone app), `/kiosk`, `/g/demo-mma` (public page with Buy), `/onboarding`.
 
-Browser checks: `node tests/e2e/smoke.cjs`, `round2.cjs`, `billing.cjs`, `zenplanner.cjs`, `leads.cjs` and `automations.cjs` in `tests/e2e/` (set `BASE_URL`, server running).
+Browser checks: `npm run build && npm run e2e` runs every suite in `tests/e2e/` (smoke, round2, billing, zenplanner, leads, automations, today), each against a fresh demo-mode server on port 3100. `npm run e2e today` runs one.
+
+CI: `.github/workflows/gym-platform.yml` runs lint, typecheck, unit tests, the schema/RLS check (Postgres 16 service) and the browser tests on every pull request that touches `gym-platform/`, and on pushes to `main`. Sample data only, no secrets.
 
 ## Done and verified
 
@@ -89,7 +93,7 @@ Verified by: 278 vitest tests; 96 row-level-security checks on real Postgres 16 
 7. **Shared rate limiting** (Redis or Upstash) and a CAPTCHA on public forms.
 8. **Kiosk and phone app:** camera QR, offline kiosk, service worker, push notifications.
 9. **Curriculum and testing:** video uploads; belt-testing payment in the app.
-10. **CI and lint:** vitest, typecheck, `verify-schema.sh` and Playwright on every pull request. ESLint isn't configured yet.
+10. **CI:** the workflow is written and every step passes locally, but it hasn't run on GitHub yet (it starts on the first pull request). Consider making it a required check.
 11. **Accessibility:** axe audit and screen-reader pass; light theme.
 12. **Starter tier:** define what Starter includes, then gate with one helper (see above).
 13. **Leads and phones:** run the Twilio test in docs/MISSED_CALLS_SETUP.md with a staff phone before any gym relies on it; an admin screen for registering gym phone numbers (SQL today).

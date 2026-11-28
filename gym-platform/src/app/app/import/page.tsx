@@ -59,7 +59,7 @@ export default async function ImportPage({ searchParams }: { searchParams: SP })
         <div className="space-y-6">
           {!current && (
             <Card title="Move your members' saved cards">
-              <p className="mb-4 text-sm text-muted">Bring the cards your members already have on file, so they don't have to re-enter them. Card numbers go from your old processor straight to Stripe. They never pass through us or your email. This takes a few weeks and needs a few emails from you; we track each step here.</p>
+              <p className="mb-4 text-sm text-muted">Bring the cards your members already have on file, so they don&apos;t have to re-enter them. Card numbers go from your old processor straight to Stripe. They never pass through us or your email. This takes a few weeks and needs a few emails from you; we track each step here.</p>
               <form action={startMigrationAction} className="grid gap-3 sm:grid-cols-3">
                 <label className="label">Old system<select name="source" className="input mt-1" defaultValue="mindbody">{(Object.keys(SOURCES) as MigrationSource[]).map((k) => <option key={k} value={k}>{SOURCES[k].label}</option>)}</select></label>
                 <label className="label">Card processor (if you know it)<input name="processor" maxLength={120} className="input mt-1" placeholder="e.g. Mindbody Payments" /></label>
@@ -104,7 +104,7 @@ function MigrationCard({ m, recs, letter }: { m: Mig; recs: Rec[]; letter: strin
           <div className="mt-4 flex flex-wrap gap-2">
             {next && <form action={migrationStatusAction}><input type="hidden" name="migrationId" value={m.id} /><input type="hidden" name="status" value={next.to} /><button className="min-h-11 rounded-lg bg-brand px-4 text-sm font-semibold text-brand-fg">{next.label}</button></form>}
           </div>
-          <details className="mt-4"><summary className="cursor-pointer text-sm text-muted">It didn't work</summary>
+          <details className="mt-4"><summary className="cursor-pointer text-sm text-muted">It didn&apos;t work</summary>
             <form action={migrationStatusAction} className="mt-2 flex flex-wrap gap-2"><input type="hidden" name="migrationId" value={m.id} /><input type="hidden" name="status" value="failed" />
               <input name="note" required maxLength={500} className="input min-h-11 flex-1" placeholder="What happened? e.g. processor refused the export" aria-label="What went wrong" />
               <button className="min-h-11 rounded-lg border border-bad/50 px-4 text-sm text-bad">Mark failed</button></form>
@@ -121,8 +121,8 @@ function MigrationCard({ m, recs, letter }: { m: Mig; recs: Rec[]; letter: strin
 
       {step >= 1 && (
         <section className="mt-6 border-t border-line pt-5">
-          <h3 className="mb-2 font-semibold">Upload Stripe's mapping file</h3>
-          <p className="mb-3 text-sm text-muted">The CSV Stripe sends when the transfer is done: old customer ID, new Stripe customer ID, new card ID and email. It has no card numbers. If a file has card numbers in it, we refuse it and don't save it.</p>
+          <h3 className="mb-2 font-semibold">Upload Stripe&apos;s mapping file</h3>
+          <p className="mb-3 text-sm text-muted">The CSV Stripe sends when the transfer is done: old customer ID, new Stripe customer ID, new card ID and email. It has no card numbers. If a file has card numbers in it, we refuse it and don&apos;t save it.</p>
           <form action={uploadMappingAction} encType="multipart/form-data" className="flex flex-wrap items-end gap-3"><input type="hidden" name="migrationId" value={m.id} />
             <input type="file" name="file" accept=".csv,text/csv" className="input py-2" aria-label="Mapping file" />
             <button className="min-h-11 rounded-lg bg-brand px-4 text-sm font-semibold text-brand-fg">Upload & match</button></form>
@@ -135,7 +135,7 @@ function MigrationCard({ m, recs, letter }: { m: Mig; recs: Rec[]; letter: strin
           <Bar value={m.cards_imported} max={m.cards_expected ?? recs.length} tone="ok" />
           <form action={matchCardsAction} className="mt-3"><input type="hidden" name="migrationId" value={m.id} /><button className="min-h-11 rounded-lg border border-line px-4 text-sm">Re-run email matching</button></form>
           <details className="mt-4" open={open.length > 0 && open.length <= 10}><summary className="cursor-pointer text-sm font-medium">Need attention ({open.length})</summary>
-            <p className="mt-1 text-xs text-muted">Fix the member's email (or old ID) on their profile so it matches, then re-run matching.</p>
+            <p className="mt-1 text-xs text-muted">Fix the member&apos;s email (or old ID) on their profile so it matches, then re-run matching.</p>
             <ul className="mt-2 space-y-1 text-sm">{open.map((r) => <li key={r.id}>{r.source_customer_id} · {r.email ?? "no email"} · <Badge tone="warn">{r.status}</Badge>{r.error && <span className="ml-1 text-xs text-muted">{r.error}</span>}</li>)}</ul>
           </details>
         </section>

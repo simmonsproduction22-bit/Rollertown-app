@@ -6,7 +6,7 @@ import { ago, dateFmt } from "@/lib/format";
 import { can } from "@/lib/auth/roles";
 import { automationToggleAction, leadAction, runAutomationsAction, sendMessageAction } from "@/app/actions/staff";
 import { addStarterAutomationsAction, callbackAction, deleteAutomationAction, leadStageAction, logMissedCallAction, missedCallSettingsAction, saveAutomationAction, savedRepliesAction, staffAlertsAction } from "@/app/actions/leads";
-import type { CallEvent, Lead, LeadStage } from "@/lib/data/types";
+import type { CallEvent, LeadStage } from "@/lib/data/types";
 import { isWiredTrigger, TRIGGERS, type Trigger } from "@/lib/services/automations";
 import { formatPhone, leadDisplayName } from "@/lib/domain/contact-rules";
 import { filledReplies, leadReplies, missedCallSettings, quietHours, staffAlerts, WAITING_MINUTES } from "@/lib/domain/settings";

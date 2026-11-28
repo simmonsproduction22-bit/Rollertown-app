@@ -18,14 +18,13 @@ export default async function PaymentsPage({ searchParams }: { searchParams: SP 
   const tab = one(sp.tab) ?? "transactions";
   const { s, ctx } = await pageCtx("payments.view");
   const tz = ctx.gym.timezone;
-  const [txns, splits, refunds, payouts, members, coaches, dunning, audit] = await Promise.all([
+  const [txns, splits, refunds, payouts, members, coaches, audit] = await Promise.all([
     ctx.store.list("transactions", { where: { gym_id: ctx.gym.id }, order: { column: "created_at", ascending: false } }),
     ctx.store.list("splits", { where: { gym_id: ctx.gym.id } }),
     ctx.store.list("refunds", { where: { gym_id: ctx.gym.id }, order: { column: "created_at", ascending: false } }),
     ctx.store.list("payouts", { where: { gym_id: ctx.gym.id }, order: { column: "arrival_date", ascending: false } }),
     ctx.store.list("members", { where: { gym_id: ctx.gym.id } }),
     ctx.store.list("coaches", { where: { gym_id: ctx.gym.id } }),
-    ctx.store.list("dunning_attempts", { where: { gym_id: ctx.gym.id } }),
     ctx.store.list("audit_log", { where: { gym_id: ctx.gym.id }, order: { column: "created_at", ascending: false }, limit: 40 }),
   ]);
   const member = (id: string | null) => members.find((m) => m.id === id);

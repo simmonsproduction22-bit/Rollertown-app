@@ -37,7 +37,7 @@ function BuyForm({ slug, product, stripePromise, onClose }: { slug: string; prod
 
   if (done) return <p role="status" className="mt-3 rounded-lg bg-ok/15 p-3 text-sm text-ok">{done}</p>;
   if (pay) {
-    if (!stripePromise) return <p className="mt-3 text-sm text-bad">Online payments aren't set up yet. Please contact the gym.</p>;
+    if (!stripePromise) return <p className="mt-3 text-sm text-bad">Online payments aren&apos;t set up yet. Please contact the gym.</p>;
     return (
       <Elements stripe={stripePromise} options={{ clientSecret: pay.clientSecret, appearance: { theme: "night" } }}>
         <PayStep slug={slug} transactionId={pay.transactionId} />

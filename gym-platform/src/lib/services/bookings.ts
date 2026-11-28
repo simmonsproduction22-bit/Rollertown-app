@@ -23,7 +23,7 @@ export async function findClassEntitlement(ctx: Ctx, memberId: string): Promise<
   return { membershipId: null, entitlement: packs[0] ?? null };
 }
 
-async function useCredit(ctx: Ctx, ent: Entitlement, refId: string, delta = 1, reason = "booking"): Promise<void> {
+async function spendCredit(ctx: Ctx, ent: Entitlement, refId: string, delta = 1, reason = "booking"): Promise<void> {
   const used = ent.credits_used + delta;
   await ctx.store.update("entitlements", ent.id, { credits_used: used, status: used >= ent.credits_total ? "exhausted" : "active" });
   await ctx.store.insert("credit_ledger", { gym_id: ctx.gym.id, entitlement_id: ent.id, delta: -delta, reason, ref_id: refId, created_at: ctx.now().toISOString() });
@@ -81,7 +81,7 @@ export async function bookClass(ctx: Ctx, input: z.input<typeof bookClassSchema>
     entitlement_id: full ? null : entitlement?.id ?? null, membership_id: membershipId, source: args.source, cancelled_at: null, fee_cents: 0,
   };
   const booking = existing ? await ctx.store.update("class_bookings", existing.id, row) : await ctx.store.insert("class_bookings", { ...row, created_at: ctx.now().toISOString() });
-  if (!full && entitlement) await useCredit(ctx, entitlement, booking.id);
+  if (!full && entitlement) await spendCredit(ctx, entitlement, booking.id);
   if (!full) {
     await queueReminders(ctx, member, { refId: booking.id, startsAt: new Date(session.starts_at), label: type.name, kind: "class" });
     await emitWebhook(ctx, "booking.created", { booking_id: booking.id, type: "class", session_id: session.id, member_id: member.id });
@@ -123,7 +123,7 @@ export async function promoteWaitlist(ctx: Ctx, sessionId: string): Promise<Clas
   if (!next) return null;
   const { entitlement } = await findClassEntitlement(ctx, next.member_id);
   const promoted = await ctx.store.update("class_bookings", next.id, { status: "booked", waitlist_position: null, entitlement_id: entitlement?.id ?? null });
-  if (entitlement) await useCredit(ctx, entitlement, promoted.id);
+  if (entitlement) await spendCredit(ctx, entitlement, promoted.id);
   const member = await mustGet(ctx, "members", next.member_id);
   const type = await mustGet(ctx, "class_types", session.class_type_id);
   await notifyMember(ctx, member, { category: "reminder", sms: `Good news ${member.first_name}: a spot opened in ${type.name}. You're in!`, subject: "You're off the waitlist", refId: promoted.id });
@@ -189,7 +189,7 @@ export async function bookPrivate(ctx: Ctx, input: z.input<typeof bookPrivateSch
     if (args.pay === "credits") {
       const ent = (await ctx.store.list("entitlements", { where: { member_id: m.id, kind: "lesson", status: "active" } }))
         .find((e) => (!e.coach_id || e.coach_id === coach.id) && e.credits_used < e.credits_total && (!e.expires_at || e.expires_at > ctx.now().toISOString()));
-      if (ent) { await useCredit(ctx, ent, booking.id); entId = ent.id; }
+      if (ent) { await spendCredit(ctx, ent, booking.id); entId = ent.id; }
     }
     if (!entId) {
       const txn = await chargeAndSplit(ctx, { member: m, coach, product: null, totalCents: perPerson, description: `${lt.name} with ${coach.display_name}`, items: [{ name: lt.name, quantity: 1, unit_price_cents: perPerson }], perSessionRentCents: rentPending });

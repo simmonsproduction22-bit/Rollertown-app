@@ -82,7 +82,7 @@ export default async function IssuePage({ params, searchParams }: { params: Prom
             <dt className="text-muted">Email</dt><dd className="break-all">{reach.email ?? "none"} {reach.email_.ok ? <Badge tone="ok">can email</Badge> : <Badge tone="bad">{reach.email_.why}</Badge>}</dd>
           </dl>
           {reach.viaGuardian && <p className="mt-2 text-xs text-muted">This member is a minor; messages go to their primary guardian.</p>}
-          <p className="mt-2 text-xs text-muted">Opt-outs are honoured. A member who replies STOP, or opts out in Mindbody, can't be texted from here.</p>
+          <p className="mt-2 text-xs text-muted">Opt-outs are honoured. A member who replies STOP, or opts out in Mindbody, can&apos;t be texted from here.</p>
         </Card>
         <Card title="Follow-up">
           <form action={setFollowupAction} className="space-y-2 text-sm">
