@@ -18,7 +18,8 @@ insert into auth.users(id) values
   ('00000000-0000-0000-0000-0000000000a2'), -- member gym A
   ('00000000-0000-0000-0000-0000000000a3'), -- independent coach gym A
   ('00000000-0000-0000-0000-0000000000b1'), -- owner gym B
-  ('00000000-0000-0000-0000-0000000000a4'); -- front desk gym A
+  ('00000000-0000-0000-0000-0000000000a4'), -- front desk gym A
+  ('00000000-0000-0000-0000-0000000000a5'); -- manager gym A
 insert into gyms(id, name, slug) values
   ('10000000-0000-0000-0000-00000000000a', 'Gym A', 'gym-a'),
   ('10000000-0000-0000-0000-00000000000b', 'Gym B', 'gym-b');
@@ -27,7 +28,8 @@ insert into gym_users(gym_id, user_id, role) values
   ('10000000-0000-0000-0000-00000000000b', '00000000-0000-0000-0000-0000000000b1', 'owner'),
   ('10000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-0000000000a2', 'member'),
   ('10000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-0000000000a3', 'independent_coach'),
-  ('10000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-0000000000a4', 'front_desk');
+  ('10000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-0000000000a4', 'front_desk'),
+  ('10000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-0000000000a5', 'manager');
 insert into members(id, gym_id, user_id, first_name, last_name, email) values
   ('20000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-0000000000a2', 'Mia', 'Member', 'mia@example.com'),
   ('20000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-00000000000a', null, 'Other', 'Person', 'other@example.com'),
@@ -317,6 +319,28 @@ end $$;
 
 -- Anonymous storefront
 reset request.jwt.claim.sub;
+-- ---- manager gym A: manages the team, but never an owner row (0019) ----
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a5';
+update gym_users set role = 'manager' where user_id = '00000000-0000-0000-0000-0000000000a1';
+delete from gym_users where user_id = '00000000-0000-0000-0000-0000000000a1';
+select pg_temp.expect('manager cannot demote or remove an owner', (select count(*) from gym_users where user_id = '00000000-0000-0000-0000-0000000000a1' and role = 'owner'), 1);
+do $$ begin
+  begin
+    update gym_users set role = 'owner' where user_id = '00000000-0000-0000-0000-0000000000a4';
+    raise exception 'FAIL: manager granted owner';
+  exception when insufficient_privilege then raise notice 'ok  manager cannot grant owner';
+  end;
+end $$;
+update gym_users set role = 'head_coach' where user_id = '00000000-0000-0000-0000-0000000000a4';
+select pg_temp.expect('manager can change a non-owner role', (select count(*) from gym_users where user_id = '00000000-0000-0000-0000-0000000000a4' and role = 'head_coach'), 1);
+update gym_users set role = 'front_desk' where user_id = '00000000-0000-0000-0000-0000000000a4';
+-- ---- owner gym A can still manage owners ----
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a1';
+update gym_users set role = 'owner' where user_id = '00000000-0000-0000-0000-0000000000a5';
+select pg_temp.expect('owner can make a manager an owner', (select count(*) from gym_users where gym_id = '10000000-0000-0000-0000-00000000000a' and role = 'owner'), 2);
+update gym_users set role = 'manager' where user_id = '00000000-0000-0000-0000-0000000000a5';
+select pg_temp.expect('owner can demote an owner', (select count(*) from gym_users where gym_id = '10000000-0000-0000-0000-00000000000a' and role = 'owner'), 1);
+
 set local role anon;
 select pg_temp.expect('anon sees public gyms', (select count(*) from gyms), 2);
 select pg_temp.expect('anon sees public products', (select count(*) from products), 1);

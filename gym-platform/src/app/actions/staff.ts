@@ -4,7 +4,8 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { parseRetryDays } from "@/lib/domain/dunning";
 import { elevate, runAction } from "@/lib/ctx";
-import { can } from "@/lib/auth/roles";
+import { can, ROLE_LABELS } from "@/lib/auth/roles";
+import { changeStaffRole, removeStaff, setStaffLocations, TEAM_ROLES } from "@/lib/services/team";
 import { bookClass, cancelClassBooking, bookPrivate, cancelPrivate } from "@/lib/services/bookings";
 import { purchaseProduct } from "@/lib/services/checkout";
 import { refundTransaction } from "@/lib/services/refunds";
@@ -253,6 +254,29 @@ export async function staffNameAction(f: FormData) {
   await runAction("settings.manage", "/app/settings?tab=roles", async (ctx) => {
     const name = await setStaffName(ctx, { userId: s(f, "userId"), name: s(f, "name") });
     return name ? `Name saved: ${name}.` : "Name cleared.";
+  });
+}
+
+export async function staffRoleAction(f: FormData) {
+  await runAction("settings.manage", "/app/settings?tab=roles", async (ctx) => {
+    const role = z.enum(TEAM_ROLES).parse(s(f, "role"));
+    const row = await changeStaffRole(ctx, { gymUserId: s(f, "gymUserId"), role });
+    return `Role changed to ${ROLE_LABELS[row.role]}.`;
+  });
+}
+
+export async function staffLocationsAction(f: FormData) {
+  await runAction("settings.manage", "/app/settings?tab=roles", async (ctx) => {
+    const row = await setStaffLocations(ctx, { gymUserId: s(f, "gymUserId"), locationIds: f.getAll("locationIds").map(String) });
+    return row.location_ids ? `Limited to ${row.location_ids.length} location${row.location_ids.length === 1 ? "" : "s"}.` : "Set to all locations.";
+  });
+}
+
+export async function removeStaffAction(f: FormData) {
+  await runAction("settings.manage", "/app/settings?tab=roles", async (ctx) => {
+    if (s(f, "confirm") !== "yes") throw new AppError("Tick the box to confirm.", 400, "VALIDATION");
+    const r = await removeStaff(ctx, { gymUserId: s(f, "gymUserId") });
+    return `Removed from the team.${r.coachDeactivated ? " Their coach profile is switched off; their history is kept." : ""}`;
   });
 }
 

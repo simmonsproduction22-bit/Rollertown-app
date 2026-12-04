@@ -1,6 +1,8 @@
+import { TEAM_ROLES } from "@/lib/services/team";
+import type { Role } from "@/lib/data/types";
 import { one, pageCtx, type SP } from "@/lib/ctx";
 import { Badge, Card, Field, Flash, PageHeader, Select, Table, Tabs } from "@/components/ui";
-import { coachTermsAction, inviteAction, planActiveAction, revokeInviteAction, staffNameAction, savePlanAction, settingsAction, waiverVersionAction } from "@/app/actions/staff";
+import { coachTermsAction, inviteAction, planActiveAction, removeStaffAction, revokeInviteAction, staffLocationsAction, staffNameAction, staffRoleAction, savePlanAction, settingsAction, waiverVersionAction } from "@/app/actions/staff";
 import { PlanEditor } from "@/components/plan-editor";
 import { planFromProduct, planSummary } from "@/lib/domain/plans";
 import { money } from "@/lib/format";
@@ -16,13 +18,20 @@ import { env, mindbodyConfigured } from "@/lib/env";
 
 export const metadata = { title: "Settings" };
 
+const ROLE_CAN: Record<Role, string> = {
+  owner: "Everything, incl. API keys & export", manager: "Reports, refunds, policies, settings", front_desk: "Check-ins, bookings, sales, members",
+  head_coach: "Schedule, belts, fight team, privates", coach: "Classes, belts, own privates", independent_coach: "Own clients, products, inbox & payouts only",
+  member: "Own bookings & payments", guardian: "Children's accounts",
+};
+
 export default async function SettingsPage({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
   const tab = one(sp.tab) ?? "policies";
-  const { ctx } = await pageCtx("settings.manage");
+  const { s: me, ctx } = await pageCtx("settings.manage");
   const g = ctx.gym;
   const st = g.settings;
   const tabs = ["policies", "memberships", "coaches", "waivers", "roles", "branding", "templates", "integrations"].map((k) => ({ key: k, label: k[0].toUpperCase() + k.slice(1), href: `/app/settings?tab=${k}` }));
+  const locations = tab === "roles" ? await ctx.store.list("locations", { where: { gym_id: g.id }, order: { column: "created_at" } }) : [];
   const [coaches, waivers, gymUsers, invites, plans, memberships] = await Promise.all([
     ctx.store.list("coaches", { where: { gym_id: g.id } }), ctx.store.list("waiver_templates", { where: { gym_id: g.id, is_current: true } }), ctx.store.list("gym_users", { where: { gym_id: g.id } }), tab === "roles" ? pendingInvites(ctx) : Promise.resolve([]),
     tab === "memberships" ? ctx.store.list("products", { where: { gym_id: g.id, kind: "membership" }, order: { column: "price_cents", ascending: false } }) : Promise.resolve([]),
@@ -137,16 +146,64 @@ export default async function SettingsPage({ searchParams }: { searchParams: SP 
       ))}
       {tab === "roles" && (
         <Card title="Team & roles">
-          <Table head={["Person", "Role", "Can do"]}>
-            {gymUsers.map((u) => <tr key={u.id}><td className="td">{u.role === "member" ? staffName(u, coaches) : (
-              <form action={staffNameAction} className="flex items-center gap-2" data-staff-name={u.user_id}>
-                <input type="hidden" name="userId" value={u.user_id} />
-                <input name="name" aria-label="Name" defaultValue={u.display_name ?? ""} placeholder={staffName({ ...u, display_name: null }, coaches)} maxLength={80} className="input min-h-9 w-40 py-1 text-sm" />
-                <button className="text-sm underline">Save</button>
-              </form>
-            )}{u.invited_email && <div className="text-xs text-muted">{u.invited_email}</div>}</td><td className="td">{ROLE_LABELS[u.role]}</td><td className="td text-xs text-muted">{{ owner: "Everything, incl. API keys & export", manager: "Reports, refunds, policies, settings", front_desk: "Check-ins, bookings, sales, members", head_coach: "Schedule, belts, fight team, privates", coach: "Classes, belts, own privates", independent_coach: "Own clients, products, inbox & payouts only", member: "Own bookings & payments", guardian: "Children's accounts" }[u.role]}</td></tr>)}
-          </Table>
-          <p className="mt-3 text-xs text-muted">Enforced twice: in the app and by Postgres row-level security.</p>
+          <ul className="divide-y divide-line" data-team>
+            {gymUsers.map((u) => {
+              const isTeam = (TEAM_ROLES as readonly string[]).includes(u.role);
+              const editable = isTeam && u.user_id !== me.userId && (u.role !== "owner" || me.role === "owner");
+              const limited = u.location_ids?.length ? locations.filter((l) => u.location_ids!.includes(l.id)).map((l) => l.name).join(", ") : "All locations";
+              return (
+                <li key={u.id} className="grid gap-3 py-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.3fr)]" data-team-row={u.user_id} data-role={u.role}>
+                  <div className="min-w-0">
+                    {u.role === "member" || u.role === "guardian" ? <div className="font-semibold">{staffName(u, coaches)}</div> : (
+                      <form action={staffNameAction} className="flex items-center gap-2" data-staff-name={u.user_id}>
+                        <input type="hidden" name="userId" value={u.user_id} />
+                        <input name="name" aria-label="Name" defaultValue={u.display_name ?? ""} placeholder={staffName({ ...u, display_name: null }, coaches)} maxLength={80} className="input min-h-9 w-40 py-1 text-sm" />
+                        <button className="text-sm underline">Save</button>
+                      </form>
+                    )}
+                    {u.invited_email && <div className="mt-1 truncate text-xs text-muted">{u.invited_email}</div>}
+                    {u.user_id === me.userId && <div className="mt-1 text-xs text-muted">This is you. Someone else has to change your access.</div>}
+                  </div>
+                  <div>
+                    <div className="font-semibold">{ROLE_LABELS[u.role]}</div>
+                    <div className="text-xs text-muted">{ROLE_CAN[u.role]}</div>
+                    {isTeam && locations.length > 1 && <div className="mt-1 text-xs text-muted" data-team-locations>{limited}</div>}
+                  </div>
+                  {editable && (
+                    <div className="flex flex-wrap items-start gap-2">
+                      <form action={staffRoleAction} className="flex items-center gap-2">
+                        <input type="hidden" name="gymUserId" value={u.id} />
+                        <select name="role" aria-label={`Role for ${staffName(u, coaches)}`} defaultValue={u.role} className="input min-h-9 w-44 py-1 text-sm">
+                          {TEAM_ROLES.filter((r) => r !== "owner" || me.role === "owner").map((r) => <option key={r} value={r}>{ROLE_LABELS[r]}</option>)}
+                        </select>
+                        <button className="min-h-9 rounded-lg border border-line px-3 text-sm font-semibold">Change</button>
+                      </form>
+                      {locations.length > 1 && (
+                        <details className="w-full rounded-lg border border-line px-3 py-2 text-sm">
+                          <summary className="cursor-pointer font-semibold">Locations</summary>
+                          <form action={staffLocationsAction} className="mt-2 space-y-2">
+                            <input type="hidden" name="gymUserId" value={u.id} />
+                            {locations.map((l) => <label key={l.id} className="flex items-center gap-2"><input type="checkbox" name="locationIds" value={l.id} defaultChecked={!u.location_ids || u.location_ids.includes(l.id)} className="h-5 w-5" /> {l.name}</label>)}
+                            <button className="min-h-9 rounded-lg border border-line px-3 text-sm font-semibold">Save locations</button>
+                            <p className="text-xs text-muted">Recorded on their profile. Tick all (or none) for every location.</p>
+                          </form>
+                        </details>
+                      )}
+                      <details className="w-full rounded-lg border border-line px-3 py-2 text-sm">
+                        <summary className="cursor-pointer font-semibold text-bad">Remove from team</summary>
+                        <form action={removeStaffAction} className="mt-2 space-y-2">
+                          <input type="hidden" name="gymUserId" value={u.id} />
+                          <label className="flex items-start gap-2"><input type="checkbox" name="confirm" value="yes" required className="mt-0.5 h-5 w-5" /> <span>Remove {staffName(u, coaches)}&apos;s {ROLE_LABELS[u.role]} access. Their history stays.</span></label>
+                          <button className="min-h-9 rounded-lg bg-bad px-3 text-sm font-semibold text-white">Remove</button>
+                        </form>
+                      </details>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          <p className="mt-3 text-xs text-muted">Only an owner can change or remove an owner, and a gym always keeps one. Enforced twice: in the app and by Postgres row-level security.</p>
         </Card>
       )}
       {tab === "roles" && (

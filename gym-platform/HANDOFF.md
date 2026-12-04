@@ -14,22 +14,22 @@ Screenshots are in `docs/screenshots/`.
 cd gym-platform
 npm install
 npm run dev          # http://localhost:3000, demo mode when Supabase keys are blank
-npm test             # 278 vitest tests
+npm test             # 285 vitest tests
 npm run typecheck
 npm run lint         # ESLint (Next.js rules), zero warnings allowed
 npm run check        # lint + typecheck + tests
-DATABASE_URL=postgres://... scripts/verify-schema.sh   # migrations 0001–0018 + 96 RLS checks on an empty Postgres
+DATABASE_URL=postgres://... scripts/verify-schema.sh   # migrations 0001–0019 + 101 RLS checks on an empty Postgres
 ```
 
 Go to `/login` and pick a role. Key routes: `/app` (staff), `/m` (member phone app), `/kiosk`, `/g/iron-mma` (public page with Buy), `/onboarding`.
 
-Browser checks: `npm run build && npm run e2e` runs every suite in `tests/e2e/` (smoke, round2, billing, zenplanner, leads, automations, today), each against a fresh demo-mode server on port 3100. `npm run e2e today` runs one.
+Browser checks: `npm run build && npm run e2e` runs every suite in `tests/e2e/` (smoke, round2, billing, zenplanner, leads, automations, today, team), each against a fresh demo-mode server on port 3100. `npm run e2e today` runs one.
 
 CI: `.github/workflows/gym-platform.yml` runs lint, typecheck, unit tests, the schema/RLS check (Postgres 16 service) and the browser tests on every pull request that touches `gym-platform/`, and on pushes to `main`. Sample data only, no secrets.
 
 ## Done and verified
 
-Verified by: 278 vitest tests; 96 row-level-security checks on real Postgres 16 (76 tables, all with RLS forced); the full seed loading under every constraint; `next build` passing; and Playwright runs of trial booking, refunds, member booking, the Simple dashboard, the Alumni tab, Coach payouts, the plan editor, the card migration Start flow, public-page Buy, payment recovery, the Zen Planner preview/import, missed calls and lead follow-up, and the automation editor (demo).
+Verified by: 285 vitest tests; 96 row-level-security checks on real Postgres 16 (76 tables, all with RLS forced); the full seed loading under every constraint; `next build` passing; and Playwright runs of trial booking, refunds, member booking, the Simple dashboard, the Alumni tab, Coach payouts, the plan editor, the card migration Start flow, public-page Buy, payment recovery, the Zen Planner preview/import, missed calls and lead follow-up, and the automation editor (demo).
 
 - **Database:** migrations `0001`–`0017`, every table with RLS enabled and forced. Roles: owner, manager, front desk, head coach, staff coach, independent coach, member, guardian, anonymous storefront. Tests confirm gyms can't see each other's data.
 - **Security (round 2):** members can only change their own contact fields (`0010` trigger allowlist). They can no longer write bookings directly. Member self-service runs on the service store, but only after ownership and gym checks. Staff actions that took a bare ID now go through `mustGet`, which checks `gym_id`.
@@ -93,7 +93,7 @@ The product name is still `[ProductName]`. The sample gym is **Iron MMA** (slug 
 3. **Zen Planner:** run Preview on a real export from a pilot gym and adjust the column guesses in `ZP_FIELDS` if needed. For live sync, get Daxko Partners API access (see `docs/ZENPLANNER_SETUP.md`).
 4. **Mindbody sandbox validation:** follow `docs/MINDBODY_SETUP.md` §3, mark checks verified, then try live on one gym.
 5. **Enforce plan class caps** at booking. Add a second webhook secret for Connect account events.
-6. **Auth:** per-location staff scoping, a multi-gym switcher, changing or removing roles.
+6. **Auth:** changing roles, removing people and assigning locations are done (Settings → Roles, `src/lib/services/team.ts`, migration 0019). Still open: a staff member's assigned locations are recorded but don't yet filter what they see, and there's no multi-gym switcher.
 7. **Shared rate limiting** (Redis or Upstash) and a CAPTCHA on public forms.
 8. **Kiosk and phone app:** camera QR, offline kiosk, service worker, push notifications.
 9. **Curriculum and testing:** video uploads; belt-testing payment in the app.
