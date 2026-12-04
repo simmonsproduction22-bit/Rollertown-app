@@ -1,5 +1,6 @@
+import { ThemeSwitch } from "@/components/theme-switch";
 import Link from "next/link";
-import { brandVars, gymInitials } from "@/lib/domain/brand";
+import { brandProps, gymInitials } from "@/lib/domain/brand";
 import { loadGym } from "@/lib/services/context";
 import { requireSession } from "@/lib/auth/session";
 import { can, ROLE_LABELS, type Capability } from "@/lib/auth/roles";
@@ -31,7 +32,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const gym = await loadGym(s.store, s.gymId);
   const items = NAV.filter((n) => can(s.role, n.cap));
   return (
-    <div className="min-h-screen lg:flex" style={brandVars(gym.brand_color) as React.CSSProperties}>
+    <div className="min-h-screen lg:flex" {...brandProps(gym.brand_color)}>
       <aside className="border-b border-line bg-surface lg:sticky lg:top-0 lg:h-screen lg:w-64 lg:shrink-0 lg:overflow-y-auto lg:border-b-0 lg:border-r">
         <div className="flex items-center justify-between px-4 py-4">
           <Link href="/app" className="flex min-w-0 items-center gap-2 text-lg font-black tracking-tight" data-gym-brand>
@@ -41,7 +42,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
               : <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-brand text-xs font-black text-brand-fg" aria-hidden>{gymInitials(gym.name)}</span>}
             <span className="truncate uppercase tracking-wide">{gym.name}</span>
           </Link>
-          {isDemoMode() && <Link href="/login" className="rounded bg-warn/15 px-2 py-0.5 text-xs font-bold text-warn">DEMO</Link>}
+          <span className="flex shrink-0 items-center gap-2"><ThemeSwitch />{isDemoMode() && <Link href="/login" className="rounded bg-warn/15 px-2 py-0.5 text-xs font-bold text-warn">DEMO</Link>}</span>
         </div>
         <nav aria-label="Main" className="flex gap-1 overflow-x-auto px-2 pb-3 lg:flex-col lg:overflow-visible">
           {items.map((n) => <Link key={n.href} href={n.href} className="whitespace-nowrap rounded-lg px-3 py-2.5 text-sm font-medium text-muted hover:bg-raised hover:text-fg">{n.label}</Link>)}

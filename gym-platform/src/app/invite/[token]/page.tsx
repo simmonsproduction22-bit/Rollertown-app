@@ -17,7 +17,7 @@ export default async function InvitePage({ params, searchParams }: { params: Pro
   const sp = await searchParams;
   const shell = (body: React.ReactNode) => (
     <main id="main" className="mx-auto max-w-md px-4 py-12">
-      <Link href="/" className="text-lg font-black"><span className="text-brand">■</span> [ProductName]</Link>
+      <Link href="/" className="text-lg font-black"><span className="text-brand-ink">■</span> [ProductName]</Link>
       <h1 className="mt-6 text-2xl font-bold">Accept your invite</h1>
       <div className="mt-4"><Flash err={one(sp.err)} /></div>
       <Card className="mt-2">{body}</Card>

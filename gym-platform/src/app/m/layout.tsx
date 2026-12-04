@@ -1,6 +1,7 @@
+import { ThemeSwitch } from "@/components/theme-switch";
 import type { Metadata } from "next";
 import { RegisterServiceWorker } from "@/components/register-sw";
-import { brandVars } from "@/lib/domain/brand";
+import { brandProps } from "@/lib/domain/brand";
 import { loadGym } from "@/lib/services/context";
 import Link from "next/link";
 import { requireSession } from "@/lib/auth/session";
@@ -19,8 +20,8 @@ export default async function MemberLayout({ children }: { children: React.React
   const s = await requireSession("member.self");
   const gym = await loadGym(s.store, s.gymId);
   return (
-    <div className="mx-auto min-h-screen max-w-lg pb-24" style={brandVars(gym.brand_color) as React.CSSProperties}>
-      <header className="flex items-center justify-between px-4 py-4"><span className="font-black uppercase tracking-wide" data-gym-brand><span className="text-brand">■</span> {gym.name}</span><form action={signOut}><button className="text-xs text-muted underline">{s.name} · sign out</button></form></header>
+    <div className="mx-auto min-h-screen max-w-lg pb-24" {...brandProps(gym.brand_color)}>
+      <header className="flex items-center justify-between px-4 py-4"><span className="font-black uppercase tracking-wide" data-gym-brand><span className="text-brand-ink">■</span> {gym.name}</span><span className="flex items-center gap-3"><ThemeSwitch /><form action={signOut}><button className="text-xs text-muted underline">{s.name} · sign out</button></form></span></header>
       <main id="main" className="px-4">{children}</main>
       <RegisterServiceWorker />
       <nav aria-label="Member" className="fixed inset-x-0 bottom-0 border-t border-line bg-surface/95 backdrop-blur">

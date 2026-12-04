@@ -14,7 +14,7 @@ Screenshots are in `docs/screenshots/`.
 cd gym-platform
 npm install
 npm run dev          # http://localhost:3000, demo mode when Supabase keys are blank
-npm test             # 285 vitest tests
+npm test             # 289 vitest tests
 npm run typecheck
 npm run lint         # ESLint (Next.js rules), zero warnings allowed
 npm run check        # lint + typecheck + tests
@@ -23,13 +23,13 @@ DATABASE_URL=postgres://... scripts/verify-schema.sh   # migrations 0001–0019 
 
 Go to `/login` and pick a role. Key routes: `/app` (staff), `/m` (member phone app), `/kiosk`, `/g/iron-mma` (public page with Buy), `/onboarding`.
 
-Browser checks: `npm run build && npm run e2e` runs every suite in `tests/e2e/` (smoke, round2, billing, zenplanner, leads, automations, today, team, kiosk, pwa), each against a fresh demo-mode server on port 3100. `npm run e2e today` runs one.
+Browser checks: `npm run build && npm run e2e` runs every suite in `tests/e2e/` (smoke, round2, billing, zenplanner, leads, automations, today, team, kiosk, pwa, a11y), each against a fresh demo-mode server on port 3100. `npm run e2e today` runs one.
 
 CI: `.github/workflows/gym-platform.yml` runs lint, typecheck, unit tests, the schema/RLS check (Postgres 16 service) and the browser tests on every pull request that touches `gym-platform/`, and on pushes to `main`. Sample data only, no secrets.
 
 ## Done and verified
 
-Verified by: 285 vitest tests; 96 row-level-security checks on real Postgres 16 (76 tables, all with RLS forced); the full seed loading under every constraint; `next build` passing; and Playwright runs of trial booking, refunds, member booking, the Simple dashboard, the Alumni tab, Coach payouts, the plan editor, the card migration Start flow, public-page Buy, payment recovery, the Zen Planner preview/import, missed calls and lead follow-up, and the automation editor (demo).
+Verified by: 289 vitest tests; 96 row-level-security checks on real Postgres 16 (76 tables, all with RLS forced); the full seed loading under every constraint; `next build` passing; and Playwright runs of trial booking, refunds, member booking, the Simple dashboard, the Alumni tab, Coach payouts, the plan editor, the card migration Start flow, public-page Buy, payment recovery, the Zen Planner preview/import, missed calls and lead follow-up, and the automation editor (demo).
 
 - **Database:** migrations `0001`–`0017`, every table with RLS enabled and forced. Roles: owner, manager, front desk, head coach, staff coach, independent coach, member, guardian, anonymous storefront. Tests confirm gyms can't see each other's data.
 - **Security (round 2):** members can only change their own contact fields (`0010` trigger allowlist). They can no longer write bookings directly. Member self-service runs on the service store, but only after ownership and gym checks. Staff actions that took a bare ID now go through `mustGet`, which checks `gym_id`.
@@ -84,7 +84,7 @@ Verified by: 285 vitest tests; 96 row-level-security checks on real Postgres 16 
 
 ## Branding
 
-The product name is still `[ProductName]`. The sample gym is **Iron MMA** (slug `iron-mma`, accent `#d9a441` brass on the dark theme). A gym's name, logo and accent color come from its `gyms` row (Settings → Branding) and are applied through `brandVars()` in `src/lib/domain/brand.ts` on the staff shell, member app, kiosk and public pages. The sample addresses, phone numbers, coaches and class names are made up, not Iron MMA's real details.
+The product name is still `[ProductName]`. The sample gym is **Iron MMA** (slug `iron-mma`, accent `#d9a441` brass on the dark theme). A gym's name, logo and accent color come from its `gyms` row (Settings → Branding) and are applied through `brandProps()` in `src/lib/domain/brand.ts` (use `text-brand-ink` for accent-colored text so it stays readable on both themes) on the staff shell, member app, kiosk and public pages. The sample addresses, phone numbers, coaches and class names are made up, not Iron MMA's real details.
 
 ## Needs work, in priority order
 
@@ -98,7 +98,7 @@ The product name is still `[ProductName]`. The sample gym is **Iron MMA** (slug 
 8. **Kiosk and phone app:** done: camera QR scanning on the kiosk (`src/components/qr-scanner.tsx`), a per-gym install manifest and icon for the member app (`/m/manifest.webmanifest`, `/m/icon`), and a service worker (`public/sw.js`) that keeps the member's check-in code available offline. Still open: kiosk check-ins while the kiosk itself is offline (needs a rule for how late a queued check-in may be recorded), and push notifications (needs VAPID keys).
 9. **Curriculum and testing:** video uploads; belt-testing payment in the app.
 10. **CI:** the workflow is written and every step passes locally, but it hasn't run on GitHub yet (it starts on the first pull request). Consider making it a required check.
-11. **Accessibility:** axe audit and screen-reader pass; light theme.
+11. **Accessibility:** an axe-core audit (`tests/e2e/a11y.cjs`, WCAG 2.1 A/AA) passes on 14 main pages in both themes, and the light theme and a Dark / Light / Match device switch are in. Still open: a screen-reader pass by a person, and auditing the less-used pages (reports, import, developers, fight team).
 12. **Starter tier:** define what Starter includes, then gate with one helper (see above).
 13. **Leads and phones:** run the Twilio test in docs/MISSED_CALLS_SETUP.md with a staff phone before any gym relies on it; an admin screen for registering gym phone numbers (SQL today).
 14. **Pick a product name.** Everything still says `[ProductName]`.

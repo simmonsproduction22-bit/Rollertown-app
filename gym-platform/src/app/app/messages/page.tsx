@@ -81,7 +81,7 @@ async function Inbox({ ctx, role, coachId, threadId }: { ctx: Ctx; role: string;
       <Card className="lg:col-span-1">
         <ul className="divide-y divide-line">
           {threads.map((t) => (
-            <li key={t.id}><Link href={`/app/messages?thread=${t.id}`} className={cx("block py-3", active?.id === t.id && "text-brand")}>
+            <li key={t.id}><Link href={`/app/messages?thread=${t.id}`} className={cx("block py-3", active?.id === t.id && "text-brand-ink")}>
               <div className="flex justify-between gap-2"><span className="font-medium">{t.contact_name}</span>{t.unread_count > 0 && <Badge tone="brand">{t.unread_count}</Badge>}</div>
               <div className="text-xs text-muted">{t.coach_id ? `${coaches.find((c) => c.id === t.coach_id)?.display_name}'s inbox` : "Gym inbox"} · {ago(t.last_message_at, ctx.now())}{t.lead_id ? " · lead" : ""}</div>
             </Link></li>

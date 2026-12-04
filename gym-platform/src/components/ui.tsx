@@ -8,7 +8,7 @@ const variants: Record<Variant, string> = {
   primary: "bg-brand text-brand-fg hover:brightness-110",
   secondary: "border border-line bg-raised text-fg hover:border-muted",
   ghost: "text-fg hover:bg-raised",
-  danger: "bg-bad text-white hover:brightness-110",
+  danger: "bg-bad text-bg hover:brightness-110",
 };
 const btn = "inline-flex min-h-11 items-center justify-center gap-2 rounded-lg px-4 text-sm font-semibold transition disabled:opacity-50";
 
@@ -35,7 +35,7 @@ export function Stat({ label, value, hint, tone }: { label: string; value: React
     </div>
   );
 }
-const tones = { neutral: "bg-raised text-fg", ok: "bg-ok/15 text-ok", warn: "bg-warn/15 text-warn", bad: "bg-bad/15 text-bad", brand: "bg-brand/15 text-brand" };
+const tones = { neutral: "bg-raised text-fg", ok: "bg-ok/15 text-ok", warn: "bg-warn/15 text-warn", bad: "bg-bad/15 text-bad", brand: "bg-brand/15 text-brand-ink" };
 export function Badge({ tone = "neutral", children }: { tone?: keyof typeof tones; children: ReactNode }) {
   return <span className={cx("inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold", tones[tone])}>{children}</span>;
 }
@@ -55,7 +55,7 @@ export function Select({ label, name, children, ...p }: ComponentProps<"select">
 }
 export function Table({ head, children, empty }: { head: string[]; children: ReactNode; empty?: string }) {
   return (
-    <div className="-mx-4 overflow-x-auto sm:mx-0">
+    <div className="-mx-4 overflow-x-auto sm:mx-0" tabIndex={0} role="group" aria-label={`Table: ${head.filter(Boolean).join(", ") || "details"}. Scroll sideways for more.`}>
       <table className="w-full min-w-[560px] border-collapse">
         <thead className="border-b border-line"><tr>{head.map((h) => <th key={h} className="th" scope="col">{h}</th>)}</tr></thead>
         <tbody className="divide-y divide-line">{children}</tbody>
@@ -69,9 +69,9 @@ export function Flash({ msg, err }: { msg?: string; err?: string }) {
   if (!msg && !err) return null;
   return <div role="status" className={cx("mb-4 rounded-lg border px-4 py-3 text-sm font-medium", err ? "border-bad/40 bg-bad/10 text-bad" : "border-ok/40 bg-ok/10 text-ok")}>{err ?? msg}</div>;
 }
-export function Bar({ value, max, tone = "brand" }: { value: number; max: number; tone?: "brand" | "ok" | "warn" }) {
+export function Bar({ value, max, tone = "brand", label = "Progress" }: { value: number; max: number; tone?: "brand" | "ok" | "warn"; label?: string }) {
   const pct = max > 0 ? Math.min(100, Math.round((value / max) * 100)) : 0;
-  return <div className="h-2 w-full rounded-full bg-raised" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><div className={cx("h-2 rounded-full", tone === "brand" ? "bg-brand" : tone === "ok" ? "bg-ok" : "bg-warn")} style={{ width: `${pct}%` }} /></div>;
+  return <div className="h-2 w-full rounded-full bg-raised" role="progressbar" aria-label={label} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><div className={cx("h-2 rounded-full", tone === "brand" ? "bg-brand" : tone === "ok" ? "bg-ok" : "bg-warn")} style={{ width: `${pct}%` }} /></div>;
 }
 export function Tabs({ tabs, active }: { tabs: { href: string; label: string; key: string }[]; active: string }) {
   return (

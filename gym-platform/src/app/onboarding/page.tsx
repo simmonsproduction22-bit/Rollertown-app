@@ -20,7 +20,7 @@ export default async function Onboarding({ searchParams }: { searchParams: SP })
   const Hidden = () => <><input type="hidden" name="step" value={step} /><input type="hidden" name="next" value={next ?? "done"} /></>;
   return (
     <main id="main" className="mx-auto max-w-2xl px-4 py-10">
-      <Link href="/" className="font-black"><span className="text-brand">■</span> [ProductName]</Link>
+      <Link href="/" className="font-black"><span className="text-brand-ink">■</span> [ProductName]</Link>
       <h1 className="mt-6 text-3xl font-bold">Set up your gym</h1>
       <p className="mt-1 text-muted">About 15 minutes. No sales call. Everything is included from day one.</p>
       {isDemoMode() && <p className="mt-3 rounded-lg bg-warn/10 p-3 text-sm text-warn">Demo mode: steps are walk-through only. Add Supabase keys to create a real gym.</p>}

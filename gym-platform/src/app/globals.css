@@ -2,22 +2,40 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Theme tokens. Dark by default (gyms run at night), light via [data-theme=light]. */
+/*
+ * Theme tokens. Dark by default (gyms run at night). <html data-theme> picks
+ * the theme: "light", "dark", or "system" to follow the device.
+ *   --brand      the gym's accent, for filled buttons and borders
+ *   --brand-fg   readable text on top of --brand
+ *   --brand-ink  the accent adjusted so it reads as TEXT on this theme's background
+ */
 :root {
   --bg: 10 10 12; --surface: 20 20 24; --raised: 30 30 36; --line: 51 51 60;
-  --fg: 244 244 245; --muted: 161 161 170; --brand: 244 63 94; --brand-fg: 255 255 255;
-  --ok: 34 197 94; --warn: 245 158 11; --bad: 239 68 68;
+  --fg: 244 244 245; --muted: 161 161 170; --brand: 244 63 94; --brand-fg: 255 255 255; --brand-ink: 251 113 133;
+  --ok: 34 197 94; --warn: 245 158 11; --bad: 248 113 113;
   color-scheme: dark;
 }
 :root[data-theme="light"] {
   --bg: 250 250 250; --surface: 255 255 255; --raised: 244 244 245; --line: 212 212 216;
-  --fg: 9 9 11; --muted: 82 82 91; --brand: 225 29 72; --brand-fg: 255 255 255;
-  --ok: 21 128 61; --warn: 180 83 9; --bad: 185 28 28;
+  --fg: 9 9 11; --muted: 82 82 91; --brand: 225 29 72; --brand-fg: 255 255 255; --brand-ink: 190 18 60;
+  --ok: 22 101 52; --warn: 146 64 14; --bad: 153 27 27;
   color-scheme: light;
 }
+@media (prefers-color-scheme: light) {
+  :root[data-theme="system"] {
+    --bg: 250 250 250; --surface: 255 255 255; --raised: 244 244 245; --line: 212 212 216;
+    --fg: 9 9 11; --muted: 82 82 91; --brand: 225 29 72; --brand-fg: 255 255 255; --brand-ink: 190 18 60;
+    --ok: 22 101 52; --warn: 146 64 14; --bad: 153 27 27;
+    color-scheme: light;
+  }
+}
+/* A gym's own accent (set by brandProps): pick the text shade that suits the theme. */
+[data-brand] { --brand-ink: var(--brand-ink-on-dark); }
+:root[data-theme="light"] [data-brand] { --brand-ink: var(--brand-ink-on-light); }
+@media (prefers-color-scheme: light) { :root[data-theme="system"] [data-brand] { --brand-ink: var(--brand-ink-on-light); } }
 html, body { background: rgb(var(--bg)); color: rgb(var(--fg)); }
 body { -webkit-font-smoothing: antialiased; }
-:focus-visible { outline: 3px solid rgb(var(--brand)); outline-offset: 2px; border-radius: 6px; }
+:focus-visible { outline: 3px solid rgb(var(--brand-ink)); outline-offset: 2px; border-radius: 6px; }
 @layer components {
   .input { @apply w-full min-h-11 rounded-lg border border-line bg-bg px-3 text-base text-fg placeholder:text-muted focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/40; }
   .label { @apply mb-1 block text-sm font-medium text-fg; }

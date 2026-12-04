@@ -107,7 +107,7 @@ export default async function MemberPage({ params, searchParams }: { params: Pro
                     <td className="td"><Badge tone={t.status === "succeeded" ? "ok" : t.status === "failed" ? "bad" : "warn"}>{t.status.replace("_", " ")}</Badge>{t.failure_reason && <div className="text-xs text-bad">{t.failure_reason}</div>}</td>
                     <td className="td">
                       {q && q.refundable > 0 && (
-                        <details><summary className="cursor-pointer text-sm font-semibold text-brand">Refund</summary>
+                        <details><summary className="cursor-pointer text-sm font-semibold text-brand-ink">Refund</summary>
                           <form action={refundAction} className="mt-2 w-64 space-y-2 text-xs">
                             <input type="hidden" name="transactionId" value={t.id} /><input type="hidden" name="back" value={here} />
                             <p className="text-muted">Policy: {q.rule}. Allows <strong className="text-fg">{money(q.policyAmount)}</strong> of {money(q.refundable)}.</p>
@@ -115,11 +115,11 @@ export default async function MemberPage({ params, searchParams }: { params: Pro
                             <input name="reason" required minLength={3} placeholder="Reason (required)" className="input min-h-9" aria-label="Reason" />
                             <select name="credits" className="input min-h-9" aria-label="Credits"><option value="auto">Remove matching credits</option><option value="restore">Restore 1 credit</option><option value="none">Don&apos;t touch credits</option></select>
                             <label className="flex items-center gap-1"><input type="checkbox" name="override" /> Override policy (logged)</label>
-                            <button className="min-h-9 w-full rounded bg-bad font-semibold text-white">Refund now</button>
+                            <button className="min-h-9 w-full rounded bg-bad font-semibold text-bg">Refund now</button>
                           </form>
                         </details>
                       )}
-                      {t.status === "failed" && <form action={retryPaymentAction}><input type="hidden" name="transactionId" value={t.id} /><input type="hidden" name="back" value={here} /><button className="text-sm font-semibold text-brand">Retry</button></form>}
+                      {t.status === "failed" && <form action={retryPaymentAction}><input type="hidden" name="transactionId" value={t.id} /><input type="hidden" name="back" value={here} /><button className="text-sm font-semibold text-brand-ink">Retry</button></form>}
                     </td>
                   </tr>
                 );

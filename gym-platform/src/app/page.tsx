@@ -42,7 +42,7 @@ export default function Home() {
     <div>
       <header className="sticky top-0 z-20 border-b border-line bg-bg/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
-          <Link href="/" className="text-lg font-black"><span className="text-brand">■</span> [ProductName]</Link>
+          <Link href="/" className="text-lg font-black"><span className="text-brand-ink">■</span> [ProductName]</Link>
           <nav aria-label="Marketing" className="hidden gap-6 text-sm text-muted md:flex">
             <a href="#switch" className="hover:text-fg">Why switch</a><a href="#martial-arts" className="hover:text-fg">Martial arts</a>
             <a href="#coaches" className="hover:text-fg">Private coaching</a><a href="#pricing" className="hover:text-fg">Pricing</a><a href="#faq" className="hover:text-fg">FAQ</a>
@@ -53,7 +53,7 @@ export default function Home() {
 
       <main id="main">
         <section className="mx-auto max-w-6xl px-4 pb-16 pt-16 sm:pt-24">
-          <p className="text-sm font-semibold uppercase tracking-widest text-brand">For BJJ, Muay Thai, MMA, boxing & kickboxing gyms</p>
+          <p className="text-sm font-semibold uppercase tracking-widest text-brand-ink">For BJJ, Muay Thai, MMA, boxing & kickboxing gyms</p>
           <h1 className="mt-3 max-w-3xl text-4xl font-black leading-tight tracking-tight sm:text-6xl">Run your gym. Not your software bill.</h1>
           <p className="mt-5 max-w-2xl text-lg text-muted">Schedule, privates, memberships, belts, fight team, texting and payments in one app, for one monthly price. No add-ons, no marketplace cut, and refunds that actually work.</p>
           <div className="mt-8 flex flex-wrap gap-3"><LinkButton href="/onboarding" className="px-6 text-base">Start free, no sales call</LinkButton><LinkButton href="/login" variant="secondary" className="px-6 text-base">Explore the live demo</LinkButton></div>
@@ -65,7 +65,7 @@ export default function Home() {
             <h2 className="text-3xl font-bold">Why gyms switch from Mindbody, Zen Planner and Booksy</h2>
             <div className="mt-8 overflow-x-auto">
               <table className="w-full min-w-[640px] text-left text-sm">
-                <thead><tr className="border-b border-line"><th className="th" scope="col">&nbsp;</th><th className="th" scope="col">Typical incumbent</th><th className="th text-brand" scope="col">[ProductName]</th></tr></thead>
+                <thead><tr className="border-b border-line"><th className="th" scope="col">&nbsp;</th><th className="th" scope="col">Typical incumbent</th><th className="th text-brand-ink" scope="col">[ProductName]</th></tr></thead>
                 <tbody className="divide-y divide-line">{compare.map(([k, a, b]) => <tr key={k}><th scope="row" className="td font-semibold">{k}</th><td className="td text-muted">{a}</td><td className="td font-medium">{b}</td></tr>)}</tbody>
               </table>
             </div>
@@ -131,7 +131,7 @@ export default function Home() {
         <section className="mx-auto max-w-6xl px-4 py-16">
           <h2 className="text-3xl font-bold">Our migration promise</h2>
           <ol className="mt-6 grid gap-4 md:grid-cols-4">
-            {["Export from your old system (we show you where)", "Upload CSVs; we map the fields for Mindbody, Zen Planner, Booksy, Gymdesk", "Send our ready-made letter to move saved cards to Stripe (a few weeks; we track each step). Cards that transfer don't need re-entering", "Packages, balances & belt ranks carry over. Go live."].map((x, i) => <li key={x} className="rounded-xl border border-line bg-surface p-5 text-sm"><span className="text-2xl font-black text-brand">{i + 1}</span><p className="mt-2">{x}</p></li>)}
+            {["Export from your old system (we show you where)", "Upload CSVs; we map the fields for Mindbody, Zen Planner, Booksy, Gymdesk", "Send our ready-made letter to move saved cards to Stripe (a few weeks; we track each step). Cards that transfer don't need re-entering", "Packages, balances & belt ranks carry over. Go live."].map((x, i) => <li key={x} className="rounded-xl border border-line bg-surface p-5 text-sm"><span className="text-2xl font-black text-brand-ink">{i + 1}</span><p className="mt-2">{x}</p></li>)}
           </ol>
         </section>
 

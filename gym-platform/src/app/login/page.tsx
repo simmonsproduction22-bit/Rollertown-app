@@ -24,7 +24,7 @@ export default function LoginPage() {
   const demo = isDemoMode();
   return (
     <main id="main" className="mx-auto max-w-3xl px-4 py-12">
-      <Link href="/" className="text-lg font-black"><span className="text-brand">■</span> [ProductName]</Link>
+      <Link href="/" className="text-lg font-black"><span className="text-brand-ink">■</span> [ProductName]</Link>
       <h1 className="mt-6 text-3xl font-bold">Sign in</h1>
       {demo ? (
         <>

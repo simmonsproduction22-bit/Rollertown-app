@@ -14,6 +14,7 @@ export default {
         muted: "rgb(var(--muted) / <alpha-value>)",
         brand: "rgb(var(--brand) / <alpha-value>)",
         "brand-fg": "rgb(var(--brand-fg) / <alpha-value>)",
+        "brand-ink": "rgb(var(--brand-ink) / <alpha-value>)",
         ok: "rgb(var(--ok) / <alpha-value>)",
         warn: "rgb(var(--warn) / <alpha-value>)",
         bad: "rgb(var(--bad) / <alpha-value>)",

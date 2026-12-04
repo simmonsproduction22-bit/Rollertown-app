@@ -1,4 +1,4 @@
-import { brandVars } from "@/lib/domain/brand";
+import { brandProps } from "@/lib/domain/brand";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { one, publicCtx, type SP } from "@/lib/ctx";
@@ -26,7 +26,7 @@ export default async function CoachPublicPage({ params, searchParams }: { params
   const slots = lt ? await privateSlots(ctx, { coachId: coach.id, lessonTypeId: lt.id, date }) : [];
   const here = `/g/${slug}/coach/${coachSlug}`;
   return (
-    <main id="main" className="mx-auto max-w-3xl px-4 py-10" style={brandVars(ctx.gym.brand_color) as React.CSSProperties}>
+    <main id="main" className="mx-auto max-w-3xl px-4 py-10" {...brandProps(ctx.gym.brand_color)}>
       <Link href={`/g/${slug}`} className="text-sm text-muted underline">← {ctx.gym.name}</Link>
       <h1 className="mt-3 text-4xl font-black">{coach.display_name}</h1>
       <p className="mt-2 text-muted">{coach.bio}</p>

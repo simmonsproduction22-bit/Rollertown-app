@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { brandVars, gymInitials } from "@/lib/domain/brand";
+import { brandProps, gymInitials } from "@/lib/domain/brand";
 import { randomUUID } from "node:crypto";
 import { one, pageCtx, type SP } from "@/lib/ctx";
 import { Flash } from "@/components/ui";
@@ -68,7 +68,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
   const nc = t.stats.nextClass;
 
   return (
-    <div className="mx-auto grid max-w-xl gap-4" style={brandVars(gym.brand_color) as React.CSSProperties} data-today>
+    <div className="mx-auto grid max-w-xl gap-4" {...brandProps(gym.brand_color)} data-today>
       <header className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
           {gym.logo_path

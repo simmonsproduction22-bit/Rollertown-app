@@ -194,7 +194,7 @@ export default async function SettingsPage({ searchParams }: { searchParams: SP 
                         <form action={removeStaffAction} className="mt-2 space-y-2">
                           <input type="hidden" name="gymUserId" value={u.id} />
                           <label className="flex items-start gap-2"><input type="checkbox" name="confirm" value="yes" required className="mt-0.5 h-5 w-5" /> <span>Remove {staffName(u, coaches)}&apos;s {ROLE_LABELS[u.role]} access. Their history stays.</span></label>
-                          <button className="min-h-9 rounded-lg bg-bad px-3 text-sm font-semibold text-white">Remove</button>
+                          <button className="min-h-9 rounded-lg bg-bad px-3 text-sm font-semibold text-bg">Remove</button>
                         </form>
                       </details>
                     </div>
