@@ -19,6 +19,7 @@
     "@stripe/stripe-js": "10.1.0",
     "@supabase/ssr": "0.7.0",
     "@supabase/supabase-js": "2.57.4",
+    "jsqr": "1.4.0",
     "jszip": "3.10.1",
     "next": "15.5.29",
     "papaparse": "5.5.3",

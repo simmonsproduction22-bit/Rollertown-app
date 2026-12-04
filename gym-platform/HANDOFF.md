@@ -23,7 +23,7 @@ DATABASE_URL=postgres://... scripts/verify-schema.sh   # migrations 0001–0019 
 
 Go to `/login` and pick a role. Key routes: `/app` (staff), `/m` (member phone app), `/kiosk`, `/g/iron-mma` (public page with Buy), `/onboarding`.
 
-Browser checks: `npm run build && npm run e2e` runs every suite in `tests/e2e/` (smoke, round2, billing, zenplanner, leads, automations, today, team), each against a fresh demo-mode server on port 3100. `npm run e2e today` runs one.
+Browser checks: `npm run build && npm run e2e` runs every suite in `tests/e2e/` (smoke, round2, billing, zenplanner, leads, automations, today, team, kiosk, pwa), each against a fresh demo-mode server on port 3100. `npm run e2e today` runs one.
 
 CI: `.github/workflows/gym-platform.yml` runs lint, typecheck, unit tests, the schema/RLS check (Postgres 16 service) and the browser tests on every pull request that touches `gym-platform/`, and on pushes to `main`. Sample data only, no secrets.
 
@@ -95,7 +95,7 @@ The product name is still `[ProductName]`. The sample gym is **Iron MMA** (slug 
 5. **Enforce plan class caps** at booking. Add a second webhook secret for Connect account events.
 6. **Auth:** changing roles, removing people and assigning locations are done (Settings → Roles, `src/lib/services/team.ts`, migration 0019). Still open: a staff member's assigned locations are recorded but don't yet filter what they see, and there's no multi-gym switcher.
 7. **Shared rate limiting** (Redis or Upstash) and a CAPTCHA on public forms.
-8. **Kiosk and phone app:** camera QR, offline kiosk, service worker, push notifications.
+8. **Kiosk and phone app:** done: camera QR scanning on the kiosk (`src/components/qr-scanner.tsx`), a per-gym install manifest and icon for the member app (`/m/manifest.webmanifest`, `/m/icon`), and a service worker (`public/sw.js`) that keeps the member's check-in code available offline. Still open: kiosk check-ins while the kiosk itself is offline (needs a rule for how late a queued check-in may be recorded), and push notifications (needs VAPID keys).
 9. **Curriculum and testing:** video uploads; belt-testing payment in the app.
 10. **CI:** the workflow is written and every step passes locally, but it hasn't run on GitHub yet (it starts on the first pull request). Consider making it a required check.
 11. **Accessibility:** axe audit and screen-reader pass; light theme.
