@@ -6,7 +6,7 @@ const { chromium } = require('playwright');
   const p = await b.newPage();
   const B = process.env.BASE_URL ?? 'http://localhost:3000';
   // 1. Public trial booking with only an email
-  await p.goto(B + '/g/demo-mma');
+  await p.goto(B + '/g/iron-mma');
   await p.fill('input[name=name]', 'Casey Two');
   await p.fill('input[name=email]', 'casey.two@example.com');
   await p.check('input[name=waiver]');

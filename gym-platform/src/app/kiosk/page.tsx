@@ -1,3 +1,4 @@
+import { brandVars } from "@/lib/domain/brand";
 import { one, pageCtx, type SP } from "@/lib/ctx";
 import { staffCheckInAction } from "@/app/actions/staff";
 import { kioskQrAction } from "@/app/actions/member";
@@ -21,8 +22,8 @@ export default async function Kiosk({ searchParams }: { searchParams: SP }) {
   const matches = q.length >= 2 ? members.filter((m) => `${m.first_name} ${m.last_name}`.toLowerCase().includes(q) && m.status !== "cancelled").slice(0, 8) : [];
   const msg = one(sp.msg), err = one(sp.err);
   return (
-    <main id="main" className="mx-auto flex min-h-screen max-w-3xl flex-col px-4 py-8">
-      <h1 className="text-center text-3xl font-black">{ctx.gym.name}</h1>
+    <main id="main" className="mx-auto flex min-h-screen max-w-3xl flex-col px-4 py-8" style={brandVars(ctx.gym.brand_color) as React.CSSProperties}>
+      <h1 className="text-center text-3xl font-black uppercase tracking-wide">{ctx.gym.name}</h1>
       <p className="mt-1 text-center text-muted">Next up: {sessions.map((s) => `${types.find((t) => t.id === s.class_type_id)?.name} ${timeFmt(s.starts_at, tz)}`).join(" · ") || "no classes soon"}</p>
       {(msg || err) && <div role="status" aria-live="assertive" className={`mt-6 rounded-2xl p-6 text-center text-2xl font-bold ${err ? "bg-bad/20 text-bad" : "bg-ok/20 text-ok"}`}>{err ?? msg}</div>}
       <form className="mt-8" role="search"><label className="sr-only" htmlFor="q">Your name</label><input id="q" name="q" defaultValue={q} autoFocus autoComplete="off" placeholder="Type your name…" className="input min-h-16 text-center text-2xl" /></form>

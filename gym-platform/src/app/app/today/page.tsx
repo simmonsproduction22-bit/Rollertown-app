@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { brandVars, gymInitials } from "@/lib/domain/brand";
 import { randomUUID } from "node:crypto";
 import { one, pageCtx, type SP } from "@/lib/ctx";
 import { Flash } from "@/components/ui";
@@ -16,16 +17,6 @@ export const metadata = { title: "Today" };
 
 const BACK = "/app/today";
 
-/** "#e11d48" → "225 29 72", plus a readable text color for it. */
-function brandVars(hex: string): Record<string, string> {
-  const m = /^#([0-9a-f]{6})$/i.exec(hex);
-  if (!m) return {};
-  const n = parseInt(m[1], 16);
-  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
-  const lum = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
-  return { "--brand": `${r} ${g} ${b}`, "--brand-fg": lum > 0.6 ? "17 17 17" : "255 255 255" };
-}
-const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("") || "G";
 const minsAgo = (iso: string, now: Date) => {
   const m = Math.max(0, Math.round((now.getTime() - new Date(iso).getTime()) / 60_000));
   return m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} hr ago` : Math.round(m / 1440) === 1 ? "1 day ago" : `${Math.round(m / 1440)} days ago`;
@@ -83,7 +74,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
           {gym.logo_path
             // eslint-disable-next-line @next/next/no-img-element
             ? <img src={gym.logo_path} alt={`${gym.name} logo`} className="h-10 w-10 shrink-0 rounded-xl border border-line bg-surface object-contain" data-gym-logo />
-            : <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand text-sm font-black text-brand-fg" aria-hidden data-gym-initials>{initials(gym.name)}</span>}
+            : <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand text-sm font-black text-brand-fg" aria-hidden data-gym-initials>{gymInitials(gym.name)}</span>}
           <div className="min-w-0">
             <div className="truncate font-black tracking-tight" data-gym-name>{gym.name}</div>
             <div className="text-xs text-muted">{greet}, {firstName} · {dateFmt(now, tz, { weekday: "short", month: "short", day: "numeric" })}</div>

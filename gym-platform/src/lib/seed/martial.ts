@@ -5,7 +5,7 @@ import type { GymSeed } from "./gym";
 
 const g = DEMO_GYM_ID;
 
-const WAIVER_V1 = `RELEASE OF LIABILITY (v1)\n\nI understand martial arts training involves physical contact and risk of injury. I voluntarily assume all risks and release Demo MMA Academy, its owners, coaches and staff from liability for injuries arising from participation, except in cases of gross negligence.`;
+const WAIVER_V1 = `RELEASE OF LIABILITY (v1)\n\nI understand martial arts training involves physical contact and risk of injury. I voluntarily assume all risks and release Iron MMA, its owners, coaches and staff from liability for injuries arising from participation, except in cases of gross negligence.`;
 const WAIVER_V2 = `${WAIVER_V1.replace("(v1)", "(v2)")}\n\nMEDIA: I consent to photos/video taken during class being used on the academy's social media. I may opt out at any time by emailing the front desk.\n\nMEDICAL: I confirm I have disclosed any medical conditions that affect my ability to train safely.`;
 
 export function seedMartialArts(b: SeedBuilder, gs: GymSeed): void {

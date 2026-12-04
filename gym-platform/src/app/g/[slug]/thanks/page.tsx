@@ -1,3 +1,4 @@
+import { brandVars } from "@/lib/domain/brand";
 import Link from "next/link";
 import { one, publicCtx, type SP } from "@/lib/ctx";
 import { Card } from "@/components/ui";
@@ -16,7 +17,7 @@ export default async function ThanksPage({ params, searchParams }: { params: Pro
   const redirect = one(sp.redirect_status);
   const title = st?.status === "succeeded" ? "You're all set" : redirect === "failed" || st?.status === "failed" ? "Payment didn't go through" : "Payment received";
   return (
-    <main id="main" className="mx-auto max-w-lg px-4 py-16">
+    <main id="main" className="mx-auto max-w-lg px-4 py-16" style={brandVars(ctx.gym.brand_color) as React.CSSProperties}>
       <Card title={title}>
         {!st && <p className="text-sm text-muted">We couldn&apos;t find that purchase. If you were charged, check your email for a receipt or contact {ctx.gym.name}.</p>}
         {st?.status === "succeeded" && <p className="text-sm">{st.description}: {money(st.totalCents)} paid. Receipt {st.receipt}. A copy is on its way to your email.</p>}

@@ -20,9 +20,9 @@ export function seedGym(b: SeedBuilder): GymSeed {
   const created = b.iso(400);
   const g = DEMO_GYM_ID;
   b.add("gyms", {
-    id: g, name: "Demo MMA Academy", slug: "demo-mma", timezone: "America/New_York", currency: "usd",
-    email: "hello@demo-mma.test", phone: "+15555550100", website: null, google_review_url: "https://g.page/r/demo-mma-academy/review",
-    logo_path: null, brand_color: "#e11d48", platform_fee_bps: 300, stripe_account_id: "acct_demo_gym",
+    id: g, name: "Iron MMA", slug: "iron-mma", timezone: "America/New_York", currency: "usd",
+    email: "hello@iron-mma.test", phone: "+15555550100", website: null, google_review_url: "https://g.page/r/iron-mma/review",
+    logo_path: null, brand_color: "#d9a441", platform_fee_bps: 300, stripe_account_id: "acct_demo_gym",
     stripe_charges_enabled: true, stripe_payouts_enabled: true, onboarding_step: "done", is_public: true, tier: "premium",
     settings: { ...DEFAULT_SETTINGS, missed_calls: { ...DEFAULT_MISSED_CALLS, text_back_enabled: true, forward_to: "+15555550101" } }, created_at: created, updated_at: created,
   });
@@ -52,7 +52,7 @@ export function seedGym(b: SeedBuilder): GymSeed {
       specialties: ["Muay Thai", "Kickboxing", "Clinch"], color: "#16a34a", default_coach_split_bps: 6500,
     }),
     coach(DEMO_COACH_IDS.marcus, DEMO_USERS.independent_coach, {
-      bio: "Independent boxing coach. Private and partner sessions for all levels. Rents ring time at Demo MMA.",
+      bio: "Independent boxing coach. Private and partner sessions for all levels. Rents ring time at Iron MMA.",
       specialties: ["Boxing", "Footwork", "Pad work"], color: "#f59e0b", employment: "independent",
       default_coach_split_bps: 8500, rent_model: "flat_monthly", rent_amount_cents: 35000,
     }),
@@ -68,7 +68,7 @@ export function seedGym(b: SeedBuilder): GymSeed {
     const joinedDaysAgo = b.rng.int(20, 700);
     return b.add("members", {
       id: b.id(), gym_id: g, user_id: null, family_id: null, home_location_id: DEMO_LOCATION_ID, first_name: first, last_name: last,
-      email: `${slug(first)}.${slug(last)}@demo-mma.test`, phone: `+1555555${String(b.rng.int(1000, 9999))}`,
+      email: `${slug(first)}.${slug(last)}@iron-mma.test`, phone: `+1555555${String(b.rng.int(1000, 9999))}`,
       date_of_birth: `${b.rng.int(1978, 2004)}-0${b.rng.int(1, 9)}-1${b.rng.int(0, 9)}`, status: "active",
       emergency_contact: null, medical_notes: null, pickup_notes: null, notes: null, tags: [], stripe_customer_id: null, source: "internal", mindbody_client_id: null, zenplanner_person_id: null,
       external_ref: b.rng.chance(0.7) ? `MB-${b.rng.int(10000, 99999)}` : null, joined_on: b.date(joinedDaysAgo),

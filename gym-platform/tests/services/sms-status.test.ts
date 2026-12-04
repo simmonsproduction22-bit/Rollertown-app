@@ -25,7 +25,7 @@ describe("text delivery reports", () => {
     const lead = await createLead(ctx, { firstName: "Del", phone: "(555) 300-9000", source: "manual" }, { trigger: null });
     const t = await threadFor(ctx, { leadId: lead.id });
     await sendThreadMessage(ctx, { threadId: t.id, body: "Hi Del" });
-    expect(sent.sms[0].callback).toBe("https://gym.example.com/api/webhooks/sms/status?gym=demo-mma");
+    expect(sent.sms[0].callback).toBe("https://gym.example.com/api/webhooks/sms/status?gym=iron-mma");
     expect(await smsDeliveryUpdate(ctx, { sid: sent.sms[0].sid, status: "sent" })).toBe("ignored");
     expect(await smsDeliveryUpdate(ctx, { sid: sent.sms[0].sid, status: "delivered" })).toBe("delivered");
     // A late "failed" for the same text doesn't undo delivered.

@@ -1,3 +1,4 @@
+import { brandVars } from "@/lib/domain/brand";
 import Link from "next/link";
 import { one, publicCtx, type SP } from "@/lib/ctx";
 import { Card, Flash } from "@/components/ui";
@@ -28,8 +29,8 @@ export default async function GymPublicPage({ params, searchParams }: { params: 
   const tname = (id: string) => types.find((t) => t.id === id)?.name;
 
   return (
-    <main id="main" className="mx-auto max-w-4xl px-4 py-10">
-      <header><h1 className="text-4xl font-black">{g.name}</h1><p className="mt-2 text-muted">{locations.map((l) => `${l.name}: ${l.address}, ${l.city}`).join(" · ")}</p></header>
+    <main id="main" className="mx-auto max-w-4xl px-4 py-10" style={brandVars(g.brand_color) as React.CSSProperties}>
+      <header><h1 className="text-4xl font-black uppercase tracking-wide"><span className="text-brand">■</span> {g.name}</h1><p className="mt-2 text-muted">{locations.map((l) => `${l.name}: ${l.address}, ${l.city}`).join(" · ")}</p></header>
       <div className="mt-6"><Flash msg={one(sp.msg)} err={one(sp.err)} /></div>
 
       <Card className="mt-6" title="Try a free class">

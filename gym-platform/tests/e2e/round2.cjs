@@ -46,7 +46,7 @@ const status = (p) => p.locator('[role=status],[role=alert]').first().textConten
 
   // Public page Buy (demo stub)
   await p.context().clearCookies();
-  await p.goto(B + '/g/demo-mma');
+  await p.goto(B + '/g/iron-mma');
   await p.locator('li:has-text("E2E Unlimited") button:has-text("Buy")').click();
   const form = p.locator('li:has-text("E2E Unlimited") form');
   await form.locator('input[name=name]').fill('Robin Buyer');
