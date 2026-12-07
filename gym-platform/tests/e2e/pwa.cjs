@@ -14,7 +14,7 @@ const { chromium } = require('playwright');
   // Install details.
   const man = await (await c.request.get(B + '/m/manifest.webmanifest')).json();
   out.installName = man.name; out.startUrl = man.start_url; out.icons = man.icons.length;
-  if (man.name !== 'Iron MMA' || man.start_url !== '/m' || man.display !== 'standalone') fail('manifest: ' + JSON.stringify(man));
+  if (man.name !== 'Fortis MMA' || man.start_url !== '/m' || man.display !== 'standalone') fail('manifest: ' + JSON.stringify(man));
   const icon = await c.request.get(B + '/m/icon?size=192');
   out.iconType = icon.headers()['content-type'];
   if (!icon.ok() || !/image\/png/.test(out.iconType)) fail('icon: ' + icon.status() + ' ' + out.iconType);

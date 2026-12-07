@@ -5,7 +5,7 @@
 const { chromium } = require('playwright');
 const axe = require('axe-core');
 const PAGES = [
-  ['public', null, '/g/iron-mma'], ['login', null, '/login'],
+  ['public', null, '/g/fortis-mma'], ['login', null, '/login'],
   ['today', 'front_desk', '/app/today'], ['dashboard', 'owner', '/app'], ['members', 'owner', '/app/members'],
   ['schedule', 'owner', '/app/schedule'], ['payments', 'owner', '/app/payments'], ['leads', 'front_desk', '/app/leads'],
   ['settings-roles', 'owner', '/app/settings?tab=roles'], ['settings-branding', 'owner', '/app/settings?tab=branding'],

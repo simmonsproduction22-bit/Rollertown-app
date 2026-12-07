@@ -47,7 +47,7 @@ export function seedComms(b: SeedBuilder, gs: GymSeed, sch: ScheduleSeed): void 
   };
   const A = gs.adults;
   thread(`${leadRows[0].first_name} ${leadRows[0].last_name}`, leadRows[0].phone, { leadId: leadRows[0].id }, [
-    ["outbound", "Hi Jamie! Thanks for reaching out to Iron MMA. Want to try a free BJJ Fundamentals class this week?", 20],
+    ["outbound", "Hi Jamie! Thanks for reaching out to Fortis MMA. Want to try a free BJJ Fundamentals class this week?", 20],
     ["inbound", "Yes! Is Thursday 6pm ok? Never trained before.", 3],
   ]);
   thread(`${A[0].first_name} ${A[0].last_name}`, A[0].phone, { memberId: DEMO_MEMBER_ID }, [
@@ -98,7 +98,7 @@ export function seedComms(b: SeedBuilder, gs: GymSeed, sch: ScheduleSeed): void 
   const ago = (min: number) => new Date(b.now.getTime() - min * 60_000).toISOString();
   const caller = b.add("leads", { id: b.id(), gym_id: g, first_name: "Unknown", last_name: null, email: null, phone: "+15555561090", interest: null, source: "missed_call", stage: "new", owner_coach_id: null, member_id: null, trial_session_id: null, lost_reason: null, notes: null, created_at: ago(40), stage_changed_at: ago(40), sms_opt_out: false, email_opt_out: false, last_contact_at: null, next_follow_up_at: ago(40), contact_attempts: 0, assigned_user_id: null, assigned_label: null, merged_into_id: null });
   const callerThread = b.add("message_threads", { id: b.id(), gym_id: g, coach_id: null, member_id: null, lead_id: caller.id, contact_name: "Unknown caller (555) 556-1090", contact_phone: caller.phone, contact_email: null, last_message_at: ago(40), unread_count: 0, is_archived: false });
-  const textBack = "Hi, this is Iron MMA. Sorry we missed your call! How can we help? Reply here and we'll get right back to you. Reply STOP to opt out.";
+  const textBack = "Hi, this is Fortis MMA. Sorry we missed your call! How can we help? Reply here and we'll get right back to you. Reply STOP to opt out.";
   b.add("messages", { id: b.id(), gym_id: g, thread_id: callerThread.id, direction: "outbound", channel: "sms", body: textBack, status: "not_sent", provider_id: null, sent_by_user: null, automation_id: null, created_at: ago(40) });
   act(caller, "missed_call", "Missed call (no answer).", 40 / 60);
   // The demo gym's own number (a 555 test number; nothing is ever sent from the demo).
@@ -116,7 +116,7 @@ export function seedComms(b: SeedBuilder, gs: GymSeed, sch: ScheduleSeed): void 
   for (const s of future.slice(0, 2)) {
     b.add("notifications_outbox", { id: b.id(), gym_id: g, channel: "sms", to_address: A[0].phone ?? "", subject: null, body: "Reminder: BJJ Fundamentals tomorrow. Reply C to cancel (12h policy).", category: "reminder", ref_id: s.id, send_after: new Date(new Date(s.starts_at).getTime() - 24 * 3_600_000).toISOString(), sent_at: null, status: "queued", error: null, created_at: b.iso(1) });
   }
-  b.add("notifications_outbox", { id: b.id(), gym_id: g, channel: "email", to_address: A[7].email ?? "", subject: "Your receipt from Iron MMA", body: "Receipt R-1004 · $189.00", category: "receipt", ref_id: null, send_after: b.iso(3), sent_at: b.iso(3), status: "sent", error: null, created_at: b.iso(3) });
+  b.add("notifications_outbox", { id: b.id(), gym_id: g, channel: "email", to_address: A[7].email ?? "", subject: "Your receipt from Fortis MMA", body: "Receipt R-1004 · $189.00", category: "receipt", ref_id: null, send_after: b.iso(3), sent_at: b.iso(3), status: "sent", error: null, created_at: b.iso(3) });
 
   b.add("import_jobs", { id: b.id(), gym_id: g, source_system: "mindbody", entity: "members", file_name: "mindbody_clients_export.csv", mapping: { first_name: "First Name", last_name: "Last Name", email: "Email" }, status: "completed", row_count: 40, imported_count: 38, error_count: 2, errors: [{ row: 17, messages: ["email: Invalid email"] }, { row: 33, messages: ["last name is required"] }], created_by: DEMO_USERS.owner.id, created_at: b.iso(18) });
   b.add("import_jobs", { id: b.id(), gym_id: g, source_system: "mindbody", entity: "packages", file_name: "mindbody_pricing_options.csv", mapping: {}, status: "completed", row_count: 14, imported_count: 14, error_count: 0, errors: [], created_by: DEMO_USERS.owner.id, created_at: b.iso(18) });
@@ -124,7 +124,7 @@ export function seedComms(b: SeedBuilder, gs: GymSeed, sch: ScheduleSeed): void 
   // A demo API key. Only the hash is stored; the raw key is never kept.
   const rawKey = `gp_live_demo_${b.id().replace(/-/g, "")}`;
   b.add("api_keys", { id: b.id(), gym_id: g, name: "Website integration", key_prefix: rawKey.slice(0, 12), key_hash: createHash("sha256").update(rawKey).digest("hex"), scopes: ["read"], last_used_at: b.iso(1), revoked_at: null, created_at: b.iso(60) });
-  const hook = b.add("webhook_endpoints", { id: b.id(), gym_id: g, url: "https://hooks.example.com/iron-mma", events: ["booking.created", "payment.succeeded", "checkin.created"], secret: `whsec_${b.id().replace(/-/g, "")}`, is_active: true, created_at: b.iso(60) });
+  const hook = b.add("webhook_endpoints", { id: b.id(), gym_id: g, url: "https://hooks.example.com/fortis-mma", events: ["booking.created", "payment.succeeded", "checkin.created"], secret: `whsec_${b.id().replace(/-/g, "")}`, is_active: true, created_at: b.iso(60) });
   b.add("webhook_deliveries", { gym_id: g, endpoint_id: hook.id, event: "checkin.created", payload: { member_id: DEMO_MEMBER_ID }, status_code: 200, attempt: 1, delivered_at: b.iso(1), created_at: b.iso(1) });
   b.add("audit_log", { gym_id: g, actor_user_id: DEMO_USERS.manager.id, actor_label: DEMO_USERS.manager.name, action: "policy.updated", entity: "gyms", entity_id: g, details: { cancellation_window_hours: { from: 6, to: 12 } }, created_at: b.iso(45) });
   b.add("audit_log", { gym_id: g, actor_user_id: DEMO_USERS.front_desk.id, actor_label: DEMO_USERS.front_desk.name, action: "late_cancel.override", entity: "class_bookings", entity_id: null, details: { member: `${A[3].first_name} ${A[3].last_name}`, reason: "Family emergency" }, created_at: b.iso(9) });

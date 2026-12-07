@@ -42,7 +42,7 @@ function qrVideo(text, file) {
   let p = await c.newPage();
   await p.goto(B + '/kiosk');
   out.heading = (await p.locator('h1').textContent())?.trim();
-  if (!/iron mma/i.test(out.heading ?? '')) fail('kiosk heading: ' + out.heading);
+  if (!/fortis mma/i.test(out.heading ?? '')) fail('kiosk heading: ' + out.heading);
   await p.locator('button:has-text("Scan with camera")').click();
   await p.waitForURL(/msg=|err=/, { timeout: 20000 });
   out.scanned = (await p.locator('[role=status]').first().textContent())?.trim();

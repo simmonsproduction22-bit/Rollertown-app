@@ -61,7 +61,7 @@ is owed but no declined charge is on record. The list keeps them apart.
   are in Stripe's reports.
 - **Templates** (Settings → Templates).
 
-## Before Iron MMA uses it for real
+## Before Fortis MMA uses it for real
 
 - [ ] Apply migrations `0017` and `0018` to the production Supabase project
       (payment recording needs `0018`), then run `supabase/test/rls_test.sql`

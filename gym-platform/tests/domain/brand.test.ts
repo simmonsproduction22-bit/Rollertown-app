@@ -28,7 +28,7 @@ describe("gym branding", () => {
     expect(brandVars("red")).toEqual({});
     expect(brandProps(null)).toEqual({});
     expect(brandProps("#d9a441")["data-brand"]).toBe("");
-    expect(gymInitials("Iron MMA")).toBe("IM");
+    expect(gymInitials("Fortis MMA")).toBe("FM");
     expect(gymInitials("")).toBe("G");
   });
 });

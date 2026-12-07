@@ -1,5 +1,5 @@
 /**
- * Seeds "Iron MMA".
+ * Seeds "Fortis MMA".
  *   npm run seed            → inserts into Supabase (needs SUPABASE_SERVICE_ROLE_KEY)
  *   npm run seed -- --sql   → writes supabase/seed.sql (used by `supabase db reset`)
  * Demo users are created through the Auth admin API (live) or inserted into

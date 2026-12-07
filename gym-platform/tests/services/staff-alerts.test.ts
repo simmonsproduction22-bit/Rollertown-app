@@ -148,13 +148,13 @@ describe("still-waiting reminders", () => {
     await createLead(off, { firstName: "Bo", lastName: "Lind", phone: "(555) 300-8003", source: "web_form" });
     expect(await remindWaitingLeads(at(off, 60))).toBe(0);
 
-    // 10:30pm in New York: quiet hours.
+    // 9:30pm in Dallas: quiet hours.
     const night = await gymCtx({ waiting_minutes: 15 }, new Date("2026-11-11T03:30:00Z"));
     await createLead(night, { firstName: "Kit", lastName: "Noor", phone: "(555) 300-8004", source: "web_form" });
     const later = (m: number): Ctx => ({ ...night, now: () => new Date(Date.parse("2026-11-11T03:30:00Z") + m * 60_000) });
     expect(await remindWaitingLeads(later(30))).toBe(0);
-    // 8:30am (EST): quiet hours over, still waiting, reminded.
-    await remindWaitingLeads(later(10 * 60));
+    // 8:30am in Dallas: quiet hours over, still waiting, reminded.
+    await remindWaitingLeads(later(11 * 60));
     expect(reminders("Kit Noor")).toHaveLength(1);
   });
 });

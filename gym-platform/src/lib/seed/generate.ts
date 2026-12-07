@@ -8,7 +8,7 @@ import { seedMartialArts } from "./martial";
 import { seedSchedule } from "./schedule";
 
 /**
- * Builds the complete "Iron MMA" dataset. Deterministic for a given
+ * Builds the complete "Fortis MMA" dataset. Deterministic for a given
  * seed; dates are relative to `now` so the demo always looks current.
  */
 export function generateDemoDataset(now: Date = new Date(), seed = 42): Dataset {

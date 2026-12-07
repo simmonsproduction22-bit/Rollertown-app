@@ -21,7 +21,7 @@ npm run check        # lint + typecheck + tests
 DATABASE_URL=postgres://... scripts/verify-schema.sh   # migrations 0001–0019 + 101 RLS checks on an empty Postgres
 ```
 
-Go to `/login` and pick a role. Key routes: `/app` (staff), `/m` (member phone app), `/kiosk`, `/g/iron-mma` (public page with Buy), `/onboarding`.
+Go to `/login` and pick a role. Key routes: `/app` (staff), `/m` (member phone app), `/kiosk`, `/g/fortis-mma` (public page with Buy), `/onboarding`.
 
 Browser checks: `npm run build && npm run e2e` runs every suite in `tests/e2e/` (smoke, round2, billing, zenplanner, leads, automations, today, team, kiosk, pwa, a11y), each against a fresh demo-mode server on port 3100. `npm run e2e today` runs one.
 
@@ -46,7 +46,7 @@ Verified by: 289 vitest tests; 96 row-level-security checks on real Postgres 16 
 - **Zen Planner (`src/lib/integrations/zenplanner/csv-source.ts`, `src/lib/services/zenplanner-import.ts`):** staff upload a declined-payments or past-due-balances CSV exported from Zen Planner in Settings → Integrations. Columns are guessed and can be changed; Preview is a dry run and Import only accepts the exact file just previewed (hash match, 2 hours). Card-number files are refused. Matching goes by Zen Planner person ID, then unique email. "Complete file" resolves missing issues of that kind only. No Zen Planner API is used: the official one (Daxko Partners, OAuth 2.0) is partner-gated and unread; see the doc.
 - **Missed calls and lead follow-up (Messages & leads; `src/lib/services/calls.ts`, `leads.ts`, `comms.ts`, `staff-alerts.ts`, `automations.ts`; migration `0017`):** Twilio voice webhooks ring the gym's forwarding number, then record the call as answered or missed (deduplicated by CallSid, signature-checked). A missed call from someone new becomes a lead; a member is matched instead. Optional text-back, once per number per 12 hours. A Missed calls list with call-back outcomes (including spam, which quiets that number), a manual "log a missed call" for gyms without Twilio, a To do list ranked replied → called → missed their trial → new → follow-up due, filtered by Everyone, Mine or Unassigned (the first person to log contact picks up an unassigned lead), a lead page (book a trial class, contact, who it's assigned to, stage with required lost reason, follow-up date, log a call or note, text, history), duplicate leads merged by phone or email (and by hand from the lead page), staff alerts by email or text, and a Results tab (leads by source, a six-month trend, booked a trial, joined, typical time to first staff reply, missed calls returned). Booking a trial online, checking in to a trial class and buying a membership move the lead along by themselves. Automated emails to leads carry the gym's address and a signed unsubscribe link (`/u/<token>`). STOP/START handling for members and leads, quiet hours for automations, and opted-out contacts can't be texted. Automations have an editor (owners/managers) with checks, three plain starter sequences, and only triggers the app fires. **Every text, sequence step and alert is recorded but not sent unless `OUTREACH_SEND_ENABLED=true`.**
 - **Scheduling, waivers, check-in, martial arts, growth, reports, data in and out, onboarding:** unchanged from round 1. Recurring classes, waitlists, privates, versioned waivers, QR check-in, rank systems, belt testing, fight team, leads, automations, SMS inbox, CSV import and ZIP export, REST API, signed outgoing webhooks, and the onboarding wizard.
-- **Seed:** "Iron MMA": 2 locations, 3 coaches (one independent), 40 members (2 alumni, 1 trial, 1 lead, plus frozen and past-due examples), 22 weekly classes, about 1,100 bookings, 176 transactions, a coach ledger with paid periods, and an in-progress card migration.
+- **Seed:** "Fortis MMA": 2 locations, 3 coaches (one independent), 40 members (2 alumni, 1 trial, 1 lead, plus frozen and past-due examples), 22 weekly classes, about 1,100 bookings, 176 transactions, a coach ledger with paid periods, and an in-progress card migration.
 
 ## Stripe (test mode)
 
@@ -84,7 +84,7 @@ Verified by: 289 vitest tests; 96 row-level-security checks on real Postgres 16 
 
 ## Branding
 
-The product name is still `[ProductName]`. The sample gym is **Iron MMA** (slug `iron-mma`, accent `#d9a441` brass on the dark theme). A gym's name, logo and accent color come from its `gyms` row (Settings → Branding) and are applied through `brandProps()` in `src/lib/domain/brand.ts` (use `text-brand-ink` for accent-colored text so it stays readable on both themes) on the staff shell, member app, kiosk and public pages. The sample addresses, phone numbers, coaches and class names are made up, not Iron MMA's real details.
+The product name is still `[ProductName]`. The sample gym is **Fortis MMA** (slug `fortis-mma`, accent `#d9a441` brass on the dark theme). A gym's name, logo and accent color come from its `gyms` row (Settings → Branding) and are applied through `brandProps()` in `src/lib/domain/brand.ts` (use `text-brand-ink` for accent-colored text so it stays readable on both themes) on the staff shell, member app, kiosk and public pages. The sample addresses, phone numbers, coaches and class names are made up, not Fortis MMA's real details.
 
 ## Needs work, in priority order
 
