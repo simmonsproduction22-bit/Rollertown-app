@@ -28,7 +28,7 @@ export default async function CoachPublicPage({ params, searchParams }: { params
   return (
     <main id="main" className="mx-auto max-w-3xl px-4 py-10" {...brandProps(ctx.gym.brand_color)}>
       <Link href={`/g/${slug}`} className="text-sm text-muted underline">← {ctx.gym.name}</Link>
-      <h1 className="mt-3 text-4xl font-black">{coach.display_name}</h1>
+      <h1 className="mt-3 text-4xl font-bold">{coach.display_name}</h1>
       <p className="mt-2 text-muted">{coach.bio}</p>
       <p className="mt-1 text-sm">{coach.specialties.join(" · ")}{coach.employment === "independent" ? ` · independent coach at ${ctx.gym.name}` : ""}</p>
       <div className="mt-6"><Flash msg={one(sp.msg)} err={one(sp.err)} /></div>

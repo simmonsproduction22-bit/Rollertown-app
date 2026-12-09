@@ -35,7 +35,7 @@ export function Stat({ label, value, hint, tone }: { label: string; value: React
     </div>
   );
 }
-const tones = { neutral: "bg-raised text-fg", ok: "bg-ok/15 text-ok", warn: "bg-warn/15 text-warn", bad: "bg-bad/15 text-bad", brand: "bg-brand/15 text-brand-ink" };
+const tones = { neutral: "bg-raised text-fg", ok: "bg-ok/15 text-ok", warn: "bg-warn/15 text-warn", bad: "bg-bad/15 text-bad", brand: "bg-raised text-brand-ink" };
 export function Badge({ tone = "neutral", children }: { tone?: keyof typeof tones; children: ReactNode }) {
   return <span className={cx("inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold", tones[tone])}>{children}</span>;
 }

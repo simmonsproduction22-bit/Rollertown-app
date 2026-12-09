@@ -203,7 +203,8 @@ export async function settingsAction(f: FormData) {
       dunning: { ...cur.dunning, retry_days: retry.days },
     });
     const logo = f.has("logo_url") ? s(f, "logo_url") : ctx.gym.logo_path ?? "";
-    if (logo && !/^https:\/\/[^\s"'<>]{4,500}$/i.test(logo)) throw new AppError("The logo link must start with https:// (for example a link to the logo on your website).");
+    // A link to the logo, or a logo file that ships with the app (/brand/…).
+    if (logo && !/^https:\/\/[^\s"'<>]{4,500}$/i.test(logo) && !/^\/brand\/[a-z0-9._-]{1,80}$/i.test(logo)) throw new AppError("The logo link must start with https:// (for example a link to the logo on your website).");
     await ctx.store.update("gyms", ctx.gym.id, { settings: next, logo_path: logo || null, name: s(f, "name") || ctx.gym.name, google_review_url: s(f, "review_url") || null, brand_color: /^#[0-9a-f]{6}$/i.test(s(f, "brand_color")) ? s(f, "brand_color") : ctx.gym.brand_color });
     await audit(ctx, "policy.updated", "gyms", ctx.gym.id, { cancellation: next.cancellation, refunds: next.refunds, retry_days: next.dunning.retry_days });
     return "Settings saved.";

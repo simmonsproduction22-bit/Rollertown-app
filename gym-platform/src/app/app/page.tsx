@@ -55,7 +55,7 @@ export default async function Dashboard() {
               const wait = b.filter((y) => y.status === "waitlisted").length;
               return (
                 <li key={x.id} className="flex items-center gap-3 py-3">
-                  <span className="h-10 w-1.5 rounded" style={{ background: t?.color }} />
+                  <span className="h-10 w-1 rounded bg-line" />
                   <div className="flex-1"><div className="font-medium">{t?.name}</div><div className="text-sm text-muted">{timeFmt(x.starts_at, tz)} · {coaches.find((c) => c.id === x.coach_id)?.display_name}</div></div>
                   <div className="text-right text-sm"><div className="font-semibold tabular-nums">{booked}/{x.capacity}</div>{wait > 0 && <Badge tone="warn">{wait} waitlist</Badge>}</div>
                 </li>
@@ -125,9 +125,9 @@ export default async function Dashboard() {
 
 function BigTile({ label, value, hint, href, tone }: { label: string; value: string; hint: string; href?: string; tone?: "ok" | "bad" }) {
   const body = (
-    <div className="h-full rounded-2xl border border-line bg-surface p-6">
+    <div className="h-full rounded-xl border border-line bg-surface p-6">
       <div className="text-base font-medium text-muted">{label}</div>
-      <div className={`mt-2 text-5xl font-black tabular-nums ${tone === "bad" ? "text-bad" : ""}`}>{value}</div>
+      <div className={`mt-2 text-5xl font-bold tabular-nums ${tone === "bad" ? "text-bad" : ""}`}>{value}</div>
       <p className="mt-3 text-sm text-muted">{hint}</p>
     </div>
   );

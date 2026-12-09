@@ -80,11 +80,11 @@ export function QrScanner({ inputName, label = "Scan with camera" }: { inputName
     <div ref={holder} className="mt-3 text-center" data-qr-scanner>
       {on ? (
         <div>
-          <video ref={video} playsInline muted className="mx-auto aspect-square w-full max-w-xs rounded-2xl border-2 border-brand bg-black object-cover" aria-label="Camera preview. Hold your QR code in front of the camera." />
+          <video ref={video} playsInline muted className="mx-auto aspect-square w-full max-w-xs rounded-xl border-2 border-brand bg-black object-cover" aria-label="Camera preview. Hold your QR code in front of the camera." />
           <button type="button" onClick={stop} className="mt-3 min-h-11 rounded-lg border border-line px-5 font-semibold">Stop camera</button>
         </div>
       ) : (
-        <button type="button" onClick={() => { setError(null); setOn(true); }} className="min-h-14 rounded-2xl bg-brand px-6 text-lg font-bold text-brand-fg">{label}</button>
+        <button type="button" onClick={() => { setError(null); setOn(true); }} className="min-h-14 rounded-xl bg-brand px-6 text-lg font-bold text-brand-fg">{label}</button>
       )}
       {error && <p role="alert" className="mt-3 text-sm text-warn">{error}</p>}
     </div>

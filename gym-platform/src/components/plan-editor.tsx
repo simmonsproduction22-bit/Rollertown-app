@@ -58,9 +58,9 @@ export function PlanEditor({ initial, action }: { initial: Plan | null; action: 
 
       <aside className="lg:col-span-2" aria-live="polite">
         <div className="label mb-2">Preview: what members see</div>
-        <div className="rounded-2xl border border-line bg-surface p-5">
+        <div className="rounded-xl border border-line bg-surface p-5">
           <div className="text-lg font-bold">{p.name || "Plan name"}</div>
-          <div className="mt-1 text-3xl font-black tabular-nums">{formatCents(p.priceCents)}<span className="text-base font-medium text-muted">/{p.interval}</span></div>
+          <div className="mt-1 text-3xl font-bold tabular-nums">{formatCents(p.priceCents)}<span className="text-base font-medium text-muted">/{p.interval}</span></div>
           {p.description && <p className="mt-2 text-sm text-muted">{p.description}</p>}
           <ul className="mt-3 space-y-1 text-sm">{lines.map((l) => <li key={l}>• {l}</li>)}</ul>
           <div className="mt-4 rounded-lg bg-raised p-3 text-sm">First charge today: <strong className="tabular-nums">{formatCents(firstChargeCents(p))}</strong></div>

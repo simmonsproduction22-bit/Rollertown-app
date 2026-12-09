@@ -11,8 +11,8 @@
 
 type Rgb = readonly [number, number, number];
 
-const DARK_SURFACE: Rgb = [30, 30, 36];     // --raised, dark theme (the lightest dark background)
-const LIGHT_SURFACE: Rgb = [244, 244, 245]; // --raised, light theme (the darkest light background)
+const DARK_SURFACE: Rgb = [28, 28, 28];     // --raised, dark theme (the lightest dark background)
+const LIGHT_SURFACE: Rgb = [243, 243, 243]; // --raised, light theme (the darkest light background)
 const AA = 4.5;
 
 function parseHex(hex: string | null | undefined): Rgb | null {

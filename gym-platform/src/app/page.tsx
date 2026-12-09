@@ -42,7 +42,7 @@ export default function Home() {
     <div>
       <header className="sticky top-0 z-20 border-b border-line bg-bg/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
-          <Link href="/" className="text-lg font-black"><span className="text-brand-ink">■</span> [ProductName]</Link>
+          <Link href="/" className="text-lg font-bold"><span className="text-brand-ink">■</span> [ProductName]</Link>
           <nav aria-label="Marketing" className="hidden gap-6 text-sm text-muted md:flex">
             <a href="#switch" className="hover:text-fg">Why switch</a><a href="#martial-arts" className="hover:text-fg">Martial arts</a>
             <a href="#coaches" className="hover:text-fg">Private coaching</a><a href="#pricing" className="hover:text-fg">Pricing</a><a href="#faq" className="hover:text-fg">FAQ</a>
@@ -54,7 +54,7 @@ export default function Home() {
       <main id="main">
         <section className="mx-auto max-w-6xl px-4 pb-16 pt-16 sm:pt-24">
           <p className="text-sm font-semibold uppercase tracking-widest text-brand-ink">For BJJ, Muay Thai, MMA, boxing & kickboxing gyms</p>
-          <h1 className="mt-3 max-w-3xl text-4xl font-black leading-tight tracking-tight sm:text-6xl">Run your gym. Not your software bill.</h1>
+          <h1 className="mt-3 max-w-3xl text-4xl font-bold leading-tight tracking-tight sm:text-6xl">Run your gym. Not your software bill.</h1>
           <p className="mt-5 max-w-2xl text-lg text-muted">Schedule, privates, memberships, belts, fight team, texting and payments in one app, for one monthly price. No add-ons, no marketplace cut, and refunds that actually work.</p>
           <div className="mt-8 flex flex-wrap gap-3"><LinkButton href="/onboarding" className="px-6 text-base">Start free, no sales call</LinkButton><LinkButton href="/login" variant="secondary" className="px-6 text-base">Explore the live demo</LinkButton></div>
           <p className="mt-4 text-sm text-muted">${PRICE}/mo all-in · {FEE} transaction fee, shown on every receipt · free migration · cancel anytime</p>
@@ -115,8 +115,8 @@ export default function Home() {
         <section id="pricing" className="border-y border-line bg-surface py-16">
           <div className="mx-auto max-w-3xl px-4 text-center">
             <h2 className="text-3xl font-bold">One plan. Everything included.</h2>
-            <div className="mt-8 rounded-2xl border-2 border-brand bg-bg p-8">
-              <div className="text-5xl font-black">${PRICE}<span className="text-lg font-medium text-muted">/month per location</span></div>
+            <div className="mt-8 rounded-xl border-2 border-brand bg-bg p-8">
+              <div className="text-5xl font-bold">${PRICE}<span className="text-lg font-medium text-muted">/month per location</span></div>
               <p className="mt-2 text-muted">+ {FEE} per card transaction. That&apos;s the only fee, and it&apos;s on every receipt.</p>
               <ul className="mx-auto mt-6 grid max-w-xl gap-2 text-left text-sm sm:grid-cols-2">
                 {["Unlimited members & staff", "Unlimited coaches (staff or independent)", "SMS & email, two-way inbox", "Automations & lead pipeline", "Belts, curriculum, testing", "Fight team tools", "Kiosk + member app", "Public API & webhooks", "Free card & data migration", "One-click full export"].map((x) => <li key={x}>✓ {x}</li>)}
@@ -131,7 +131,7 @@ export default function Home() {
         <section className="mx-auto max-w-6xl px-4 py-16">
           <h2 className="text-3xl font-bold">Our migration promise</h2>
           <ol className="mt-6 grid gap-4 md:grid-cols-4">
-            {["Export from your old system (we show you where)", "Upload CSVs; we map the fields for Mindbody, Zen Planner, Booksy, Gymdesk", "Send our ready-made letter to move saved cards to Stripe (a few weeks; we track each step). Cards that transfer don't need re-entering", "Packages, balances & belt ranks carry over. Go live."].map((x, i) => <li key={x} className="rounded-xl border border-line bg-surface p-5 text-sm"><span className="text-2xl font-black text-brand-ink">{i + 1}</span><p className="mt-2">{x}</p></li>)}
+            {["Export from your old system (we show you where)", "Upload CSVs; we map the fields for Mindbody, Zen Planner, Booksy, Gymdesk", "Send our ready-made letter to move saved cards to Stripe (a few weeks; we track each step). Cards that transfer don't need re-entering", "Packages, balances & belt ranks carry over. Go live."].map((x, i) => <li key={x} className="rounded-xl border border-line bg-surface p-5 text-sm"><span className="text-2xl font-bold text-brand-ink">{i + 1}</span><p className="mt-2">{x}</p></li>)}
           </ol>
         </section>
 

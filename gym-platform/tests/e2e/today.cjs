@@ -45,7 +45,7 @@ const total = async (p) => (await p.locator('[data-total]').textContent())?.trim
   out.landsOnToday = p.url().replace(B, '');
   await p.goto(B + '/app/today');
   out.gymName = await p.locator('[data-gym-name]').textContent();
-  out.initials = await p.locator('[data-gym-initials]').textContent();
+  out.initials = await p.locator('[data-today] [data-gym-initials]').textContent();
   out.heroColor = await p.locator('[data-hero]').evaluate((e) => getComputedStyle(e).backgroundColor);
   out.start = { total: await total(p), calls: await count(p, 'calls'), money: await count(p, 'money'), leads: await count(p, 'leads'), recovered: await p.locator('[data-recovered]').textContent() };
   await p.screenshot({ path: 'docs/screenshots/today.png', fullPage: true });

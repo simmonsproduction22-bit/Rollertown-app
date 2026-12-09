@@ -22,7 +22,7 @@ export function seedGym(b: SeedBuilder): GymSeed {
   b.add("gyms", {
     id: g, name: "Iron MMA", slug: "iron-mma", timezone: "America/New_York", currency: "usd",
     email: "hello@iron-mma.test", phone: "+15555550100", website: null, google_review_url: "https://g.page/r/iron-mma/review",
-    logo_path: null, brand_color: "#d9a441", platform_fee_bps: 300, stripe_account_id: "acct_demo_gym",
+    logo_path: "/brand/iron-mma.png", brand_color: "#d72f24", platform_fee_bps: 300, stripe_account_id: "acct_demo_gym",
     stripe_charges_enabled: true, stripe_payouts_enabled: true, onboarding_step: "done", is_public: true, tier: "premium",
     settings: { ...DEFAULT_SETTINGS, missed_calls: { ...DEFAULT_MISSED_CALLS, text_back_enabled: true, forward_to: "+15555550101" } }, created_at: created, updated_at: created,
   });

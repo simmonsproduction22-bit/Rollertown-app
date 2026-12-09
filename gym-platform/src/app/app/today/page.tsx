@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { brandProps, gymInitials } from "@/lib/domain/brand";
+import { brandProps } from "@/lib/domain/brand";
+import { GymLogo } from "@/components/gym-logo";
 import { randomUUID } from "node:crypto";
 import { one, pageCtx, type SP } from "@/lib/ctx";
 import { Flash } from "@/components/ui";
@@ -25,14 +26,14 @@ const minsAgo = (iso: string, now: Date) => {
 // ------------------------------------------------------------------ small pieces
 function Pill({ children, tone = "neutral" }: { children: React.ReactNode; tone?: "neutral" | "warn" | "bad" | "ok" }) {
   const c = { neutral: "bg-raised text-fg", warn: "bg-warn/15 text-warn", bad: "bg-bad/15 text-bad", ok: "bg-ok/15 text-ok" }[tone];
-  return <span className={`whitespace-nowrap rounded-md px-2 py-1 font-mono text-[11px] font-semibold uppercase tracking-wide ${c}`}>{children}</span>;
+  return <span className={`whitespace-nowrap rounded-md px-2 py-1 text-[11px] font-semibold uppercase tracking-wide ${c}`}>{children}</span>;
 }
 const Submit = ({ children, name, value, ghost }: { children: React.ReactNode; name?: string; value?: string; ghost?: boolean }) => (
   <button name={name} value={value} className={`min-h-11 rounded-lg px-4 text-sm font-semibold ${ghost ? "border border-line" : "bg-brand text-brand-fg"}`}>{children}</button>
 );
 function Item({ who, ctx, pill, href, children, data }: { who: string; ctx: React.ReactNode; pill: React.ReactNode; href?: string; children: React.ReactNode; data: string }) {
   return (
-    <li className="grid gap-2 rounded-2xl border border-line bg-surface p-3" data-item={data}>
+    <li className="grid gap-2 rounded-xl border border-line bg-surface p-3" data-item={data}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="font-bold">{href ? <Link href={href} className="hover:underline">{who}</Link> : who}</div>
@@ -47,8 +48,8 @@ function Item({ who, ctx, pill, href, children, data }: { who: string; ctx: Reac
 function Section({ title, count, empty, children, id }: { title: string; count: number; empty: string; children: React.ReactNode; id: string }) {
   return (
     <section className="grid gap-2" aria-labelledby={`h-${id}`} data-section={id}>
-      <h2 id={`h-${id}`} className="flex items-baseline justify-between px-1 font-mono text-[11px] font-semibold uppercase tracking-widest text-muted"><span>{title}</span><span>{count}</span></h2>
-      {count ? <ul className="grid gap-2">{children}</ul> : <p className="rounded-2xl border border-dashed border-line px-3 py-4 text-center text-sm text-muted">{empty}</p>}
+      <h2 id={`h-${id}`} className="flex items-baseline justify-between px-1 text-xs font-semibold uppercase tracking-wide text-muted"><span>{title}</span><span>{count}</span></h2>
+      {count ? <ul className="grid gap-2">{children}</ul> : <p className="rounded-xl border border-dashed border-line px-3 py-4 text-center text-sm text-muted">{empty}</p>}
     </section>
   );
 }
@@ -71,44 +72,41 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
     <div className="mx-auto grid max-w-xl gap-4" {...brandProps(gym.brand_color)} data-today>
       <header className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
-          {gym.logo_path
-            // eslint-disable-next-line @next/next/no-img-element
-            ? <img src={gym.logo_path} alt={`${gym.name} logo`} className="h-10 w-10 shrink-0 rounded-xl border border-line bg-surface object-contain" data-gym-logo />
-            : <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand text-sm font-black text-brand-fg" aria-hidden data-gym-initials>{gymInitials(gym.name)}</span>}
+          {!gym.logo_path && <GymLogo name={gym.name} logo={null} className="h-10 lg:hidden" />}
           <div className="min-w-0">
-            <div className="truncate font-black tracking-tight" data-gym-name>{gym.name}</div>
+            <div className="truncate font-bold tracking-tight" data-gym-name>{gym.name}</div>
             <div className="text-xs text-muted">{greet}, {firstName} · {dateFmt(now, tz, { weekday: "short", month: "short", day: "numeric" })}</div>
           </div>
         </div>
         <Link href="/app" className="shrink-0 text-xs text-muted underline">Dashboard</Link>
       </header>
 
-      {isDemoMode() && <p className="rounded-xl border border-warn/40 bg-warn/10 px-3 py-2 text-xs" data-demo-note>Sample data. Every button works, but no text or email leaves this server: nothing is connected to a phone or email service.</p>}
+      {isDemoMode() && <p className="rounded-lg border border-line bg-surface px-3 py-2 text-xs text-muted" data-demo-note>Sample data. Every button works, but no text or email leaves this server: nothing is connected to a phone or email service.</p>}
       <Flash msg={one(sp.msg)} err={one(sp.err)} />
 
-      <div className="rounded-3xl bg-brand p-4 text-brand-fg" data-hero>
+      <div className="rounded-xl border border-line border-l-4 border-l-brand bg-surface p-4" data-hero>
         {total ? (
           <>
-            <div className="text-4xl font-black tracking-tight tabular-nums"><span data-total>{total}</span> <span className="text-base font-bold tracking-normal">{total === 1 ? "thing needs you" : "things need you"}</span></div>
-            <p className="mt-1 text-sm opacity-90">Work down the list. Each card has what you need to clear it.</p>
+            <div className="text-4xl font-bold tracking-tight tabular-nums"><span data-total className="text-brand-ink">{total}</span> <span className="text-base font-bold tracking-normal">{total === 1 ? "thing needs you" : "things need you"}</span></div>
+            <p className="mt-1 text-sm text-muted">Work down the list. Each card has what you need to clear it.</p>
           </>
         ) : (
           <>
-            <div className="text-3xl font-black tracking-tight" data-total>All clear</div>
-            <p className="mt-1 text-sm opacity-90">No calls to return, nobody owes money, and no lead is waiting on you.</p>
+            <div className="text-3xl font-bold tracking-tight" data-total>All clear</div>
+            <p className="mt-1 text-sm text-muted">No calls to return, nobody owes money, and no lead is waiting on you.</p>
           </>
         )}
         <div className="mt-3 flex flex-wrap gap-1.5 text-xs font-semibold">
-          {t.can.calls && <a href="#calls" className="rounded-full bg-brand-fg/15 px-3 py-1.5">{t.calls.length} {t.calls.length === 1 ? "call" : "calls"}</a>}
-          {t.can.money && <a href="#money" className="rounded-full bg-brand-fg/15 px-3 py-1.5">{t.debts.length} owe {money(t.stats.owedCents)}</a>}
-          {t.can.leads && <a href="#leads" className="rounded-full bg-brand-fg/15 px-3 py-1.5">{t.leads.length} {t.leads.length === 1 ? "lead" : "leads"}</a>}
+          {t.can.calls && <a href="#calls" className="rounded-md border border-line bg-raised px-3 py-1.5">{t.calls.length} {t.calls.length === 1 ? "call" : "calls"}</a>}
+          {t.can.money && <a href="#money" className="rounded-md border border-line bg-raised px-3 py-1.5">{t.debts.length} owe {money(t.stats.owedCents)}</a>}
+          {t.can.leads && <a href="#leads" className="rounded-md border border-line bg-raised px-3 py-1.5">{t.leads.length} {t.leads.length === 1 ? "lead" : "leads"}</a>}
         </div>
       </div>
 
       <div className="grid grid-cols-3 gap-2" data-stats>
-        {t.can.money && <div className="min-w-0 rounded-2xl border border-line bg-surface p-3"><div className="text-lg font-black tabular-nums" data-recovered>{money(t.stats.recoveredCents)}</div><div className="text-[11px] leading-tight text-muted">recovered, last 30 days</div></div>}
-        <div className="min-w-0 rounded-2xl border border-line bg-surface p-3"><div className="text-lg font-black tabular-nums">{t.stats.activeMembers}</div><div className="text-[11px] leading-tight text-muted">active members{t.stats.newThisMonth ? ` · +${t.stats.newThisMonth} this month` : ""}</div></div>
-        <div className="min-w-0 rounded-2xl border border-line bg-surface p-3"><div className="text-lg font-black tabular-nums">{nc ? `${nc.booked}/${nc.capacity}` : "-"}</div><div className="truncate text-[11px] leading-tight text-muted">{nc ? `${nc.name} ${nc.now ? "now" : timeFmt(nc.startsAt, tz)}` : "no more classes today"}</div></div>
+        {t.can.money && <div className="min-w-0 rounded-xl border border-line bg-surface p-3"><div className="text-lg font-bold tabular-nums" data-recovered>{money(t.stats.recoveredCents)}</div><div className="text-[11px] leading-tight text-muted">recovered, last 30 days</div></div>}
+        <div className="min-w-0 rounded-xl border border-line bg-surface p-3"><div className="text-lg font-bold tabular-nums">{t.stats.activeMembers}</div><div className="text-[11px] leading-tight text-muted">active members{t.stats.newThisMonth ? ` · +${t.stats.newThisMonth} this month` : ""}</div></div>
+        <div className="min-w-0 rounded-xl border border-line bg-surface p-3"><div className="text-lg font-bold tabular-nums">{nc ? `${nc.booked}/${nc.capacity}` : "-"}</div><div className="truncate text-[11px] leading-tight text-muted">{nc ? `${nc.name} ${nc.now ? "now" : timeFmt(nc.startsAt, tz)}` : "no more classes today"}</div></div>
       </div>
 
       {t.can.calls && (

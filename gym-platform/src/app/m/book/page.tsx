@@ -43,7 +43,7 @@ export default async function BookPage({ searchParams }: { searchParams: SP }) {
               const my = mine.find((b) => b.session_id === x.id && ["booked", "waitlisted"].includes(b.status));
               return (
                 <li key={x.id} className="flex items-center gap-3 rounded-xl border border-line bg-surface p-3">
-                  <span className="h-12 w-1.5 rounded" style={{ background: t.color }} />
+                  <span className="h-12 w-1 rounded bg-line" />
                   <div className="flex-1"><div className="font-semibold">{t.name}</div><div className="text-sm text-muted">{timeFmt(x.starts_at, tz)} · {coaches.find((c) => c.id === x.coach_id)?.display_name.split(" ")[0]} · {Math.max(0, x.capacity - taken)} spots</div></div>
                   {my ? <Badge tone={my.status === "booked" ? "ok" : "warn"}>{my.status === "booked" ? "Booked" : `Waitlist #${my.waitlist_position}`}</Badge> : (
                     <form action={memberBookAction}><input type="hidden" name="sessionId" value={x.id} /><input type="hidden" name="memberId" value={active.id} /><input type="hidden" name="back" value={back} />

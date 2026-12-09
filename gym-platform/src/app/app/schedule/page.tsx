@@ -49,7 +49,7 @@ export default async function SchedulePage({ searchParams }: { searchParams: SP 
     const n = b.filter((y) => ["booked", "attended"].includes(y.status)).length;
     const w = b.filter((y) => y.status === "waitlisted").length;
     return (
-      <Link href={qs({ session: x.id })} className="block rounded-lg border-l-4 bg-raised p-2 text-sm hover:brightness-125" style={{ borderColor: t?.color }}>
+      <Link href={qs({ session: x.id })} className="block rounded-lg border border-line bg-surface p-2.5 text-sm hover:border-muted">
         <div className="font-semibold">{t?.name}</div>
         <div className="text-xs text-muted">{timeFmt(x.starts_at, tz)} · {coaches.find((c) => c.id === x.coach_id)?.display_name.split(" ")[0]} · {rooms.find((r) => r.id === x.room_id)?.name}</div>
         <div className="mt-1 flex gap-1 text-xs"><span className={cx("tabular-nums", n >= x.capacity && "text-warn")}>{n}/{x.capacity}</span>{w > 0 && <Badge tone="warn">+{w} wait</Badge>}</div>

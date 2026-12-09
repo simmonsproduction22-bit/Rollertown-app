@@ -92,7 +92,7 @@ async function Inbox({ ctx, role, coachId, threadId }: { ctx: Ctx; role: string;
         action={active?.lead_id && role !== "independent_coach" ? <Link href={`/app/leads/${active.lead_id}`} className="text-sm underline">Lead page</Link> : active?.member_id ? <Link href={`/app/members/${active.member_id}`} className="text-sm underline">Member profile</Link> : undefined}>
         <ol className="flex max-h-[28rem] flex-col gap-2 overflow-y-auto" aria-live="polite">
           {msgs.map((m) => (
-            <li key={m.id} className={cx("max-w-[80%] rounded-2xl px-3 py-2 text-sm", m.direction === "outbound" ? (m.status === "not_sent" || m.status === "failed" ? "self-end border border-dashed border-warn/60 bg-warn/10" : "self-end bg-brand text-brand-fg") : "self-start bg-raised")}>
+            <li key={m.id} className={cx("max-w-[80%] rounded-xl px-3 py-2 text-sm", m.direction === "outbound" ? (m.status === "not_sent" || m.status === "failed" ? "self-end border border-dashed border-warn/60 bg-warn/10" : "self-end bg-brand text-brand-fg") : "self-start bg-raised")}>
               {m.body}
               <div className="mt-1 text-[10px] opacity-70">{dateFmt(m.created_at, tz, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}{m.automation_id ? " · automated" : ""}{m.status === "not_sent" ? " · NOT SENT (sending is off on this server)" : m.status === "failed" ? ` · FAILED${m.error ? `: ${m.error}` : ""}` : m.status === "delivered" ? " · delivered" : ""}</div>
             </li>

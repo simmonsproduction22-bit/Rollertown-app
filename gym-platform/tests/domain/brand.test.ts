@@ -14,8 +14,8 @@ describe("gym branding", () => {
   it("gives every accent a text shade that passes AA on both themes", () => {
     for (const hex of ["#d9a441", "#1f3a8a", "#e11d48", "#000000", "#ffffff", "#0f766e", "#facc15"]) {
       const v = brandVars(hex);
-      expect(contrast(rgb(v["--brand-ink-on-dark"]), [30, 30, 36]), `${hex} on dark`).toBeGreaterThanOrEqual(4.5);
-      expect(contrast(rgb(v["--brand-ink-on-light"]), [244, 244, 245]), `${hex} on light`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(rgb(v["--brand-ink-on-dark"]), [28, 28, 28]), `${hex} on dark`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(rgb(v["--brand-ink-on-light"]), [243, 243, 243]), `${hex} on light`).toBeGreaterThanOrEqual(4.5);
       expect(contrast(rgb(v["--brand"]), rgb(v["--brand-fg"])), `${hex} button text`).toBeGreaterThanOrEqual(4.5);
     }
   });

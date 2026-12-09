@@ -1,3 +1,4 @@
+import { GymLogo } from "@/components/gym-logo";
 import { brandProps } from "@/lib/domain/brand";
 import Link from "next/link";
 import { one, publicCtx, type SP } from "@/lib/ctx";
@@ -30,7 +31,7 @@ export default async function GymPublicPage({ params, searchParams }: { params: 
 
   return (
     <main id="main" className="mx-auto max-w-4xl px-4 py-10" {...brandProps(g.brand_color)}>
-      <header><h1 className="text-4xl font-black uppercase tracking-wide"><span className="text-brand-ink">■</span> {g.name}</h1><p className="mt-2 text-muted">{locations.map((l) => `${l.name}: ${l.address}, ${l.city}`).join(" · ")}</p></header>
+      <header className="flex flex-col items-start gap-4 sm:flex-row sm:items-center">{g.logo_path && <GymLogo name={g.name} logo={g.logo_path} decorative className="h-24" />}<div><h1 className="text-3xl font-bold uppercase tracking-wide">{g.name}</h1><p className="mt-1 text-muted">{locations.map((l) => `${l.name}: ${l.address}, ${l.city}`).join(" · ")}</p></div></header>
       <div className="mt-6"><Flash msg={one(sp.msg)} err={one(sp.err)} /></div>
 
       <Card className="mt-6" title="Try a free class">
