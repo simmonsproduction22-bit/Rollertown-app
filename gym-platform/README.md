@@ -20,7 +20,7 @@ npm install && npm run dev   # http://localhost:3000
 - `/app/payments`, `/app/reports`, `/app/messages` (SMS inbox, lead pipeline, automations), `/app/ranks`, `/app/fight-team`, `/app/pos`, `/app/import`, `/app/settings`, `/app/developers`
 - `/kiosk`: front-desk check-in (name search or QR scanner)
 - `/m`: member PWA (QR code, waiver signing, bookings, packages, belt progress, family switcher); `/m/book`, `/m/privates`, `/m/pay`
-- `/g/fortis-mma` and `/g/fortis-mma/coach/marcus-bell`: public booking with only an email
+- `/g/iron-mma` and `/g/iron-mma/coach/marcus-bell`: public booking with only an email
 - `/onboarding`: gym setup wizard
 
 ## Stack
@@ -36,7 +36,7 @@ supabase/seed.sql      generated demo data (npm run seed -- --sql)
 src/lib/domain/        pure business rules (splits, refunds, policy, promotion, slots, pricing, liability, retention, dunning, recurrence)
 src/lib/import/        CSV field-mapping presets (Mindbody, Zen Planner, Booksy, Gymdesk) + zod row validation
 src/lib/data/          Store interface (repository pattern): SupabaseStore (RLS) + MemoryStore (demo mode)
-src/lib/seed/          deterministic "Fortis MMA" generator
+src/lib/seed/          deterministic "Iron MMA" generator
 src/lib/services/      checkout, refunds, bookings, check-in, waivers, ranks, reports, comms, dunning, webhooks, notify
 src/lib/payments/      PaymentsProvider: Stripe Connect implementation + test-mode stub
 src/lib/messaging/     SMS (console | Twilio) and email (console | Resend)
@@ -143,7 +143,7 @@ Example: Marcus's $400 boxing pack has an 85% coach split. The platform gets $12
   - CSV import mapping and validation for Mindbody, Zen Planner, Booksy and Gymdesk.
   - Outgoing webhooks signed with HMAC.
 - **Seed data**
-  - Fortis MMA: 2 locations, 5 rooms, 3 coaches (one independent), 40 members (28 adults and 12 kids with guardians), and 22 weekly classes.
+  - Iron MMA: 2 locations, 5 rooms, 3 coaches (one independent), 40 members (28 adults and 12 kids with guardians), and 22 weekly classes.
   - About 1,100 bookings, 188 transactions, packages, one refund, a failed payment in dunning, and a card migration in progress.
   - A 5-fighter team with records, camps, weigh-ins and expiring documents, plus leads, threads and automations.
 

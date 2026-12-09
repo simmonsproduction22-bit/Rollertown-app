@@ -4,14 +4,14 @@ export const DEMO_LOCATION_ID = "d0000000-0000-4000-8000-000000000010";
 export const DEMO_LOCATION_2_ID = "d0000000-0000-4000-8000-000000000011";
 
 export const DEMO_USERS = {
-  owner: { id: "d0000000-0000-4000-8000-0000000000a1", name: "Dana Reyes", email: "owner@fortis-mma.test" },
-  manager: { id: "d0000000-0000-4000-8000-0000000000a2", name: "Sam Whitaker", email: "manager@fortis-mma.test" },
-  front_desk: { id: "d0000000-0000-4000-8000-0000000000a3", name: "Jordan Lee", email: "desk@fortis-mma.test" },
-  head_coach: { id: "d0000000-0000-4000-8000-0000000000a4", name: "Rafael Costa", email: "rafael@fortis-mma.test" },
-  coach: { id: "d0000000-0000-4000-8000-0000000000a5", name: "Nina Okafor", email: "nina@fortis-mma.test" },
-  independent_coach: { id: "d0000000-0000-4000-8000-0000000000a6", name: "Marcus Bell", email: "marcus@fortis-mma.test" },
-  member: { id: "d0000000-0000-4000-8000-0000000000a7", name: "Alex Morgan", email: "alex.morgan@fortis-mma.test" },
-  guardian: { id: "d0000000-0000-4000-8000-0000000000a8", name: "Priya Shah", email: "priya.shah@fortis-mma.test" },
+  owner: { id: "d0000000-0000-4000-8000-0000000000a1", name: "Dana Reyes", email: "owner@iron-mma.test" },
+  manager: { id: "d0000000-0000-4000-8000-0000000000a2", name: "Sam Whitaker", email: "manager@iron-mma.test" },
+  front_desk: { id: "d0000000-0000-4000-8000-0000000000a3", name: "Jordan Lee", email: "desk@iron-mma.test" },
+  head_coach: { id: "d0000000-0000-4000-8000-0000000000a4", name: "Rafael Costa", email: "rafael@iron-mma.test" },
+  coach: { id: "d0000000-0000-4000-8000-0000000000a5", name: "Nina Okafor", email: "nina@iron-mma.test" },
+  independent_coach: { id: "d0000000-0000-4000-8000-0000000000a6", name: "Marcus Bell", email: "marcus@iron-mma.test" },
+  member: { id: "d0000000-0000-4000-8000-0000000000a7", name: "Alex Morgan", email: "alex.morgan@iron-mma.test" },
+  guardian: { id: "d0000000-0000-4000-8000-0000000000a8", name: "Priya Shah", email: "priya.shah@iron-mma.test" },
 } as const;
 
 export const DEMO_COACH_IDS = {

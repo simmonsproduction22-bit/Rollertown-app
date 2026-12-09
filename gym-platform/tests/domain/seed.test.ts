@@ -6,7 +6,7 @@ const d = generateDemoDataset(now);
 
 describe("demo dataset", () => {
   it("has the demo gym, 3 coaches (1 independent) and 40 members", () => {
-    expect(d.gyms[0].name).toBe("Fortis MMA");
+    expect(d.gyms[0].name).toBe("Iron MMA");
     expect(d.coaches).toHaveLength(3);
     expect(d.coaches.filter((c) => c.employment === "independent")).toHaveLength(1);
     expect(d.members).toHaveLength(40);

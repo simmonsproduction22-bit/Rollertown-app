@@ -201,9 +201,9 @@ describe("follow-up list and lead page", () => {
     const lead = await createLead(ctx, { firstName: "Fio", phone: "+15552010103", source: "manual" }, { trigger: null });
     await logLeadContact(ctx, { leadId: lead.id, kind: "call", outcome: "voicemail", body: "Left a message", followUpOn: "2026-11-12" });
     const l = (await ctx.store.get("leads", lead.id))!;
-    expect(l).toMatchObject({ stage: "contacted", contact_attempts: 1, next_follow_up_at: "2026-11-12T18:00:00.000Z" }); // noon in Dallas
+    expect(l).toMatchObject({ stage: "contacted", contact_attempts: 1, next_follow_up_at: "2026-11-12T17:00:00.000Z" }); // noon New York
     expect((await followUpQueue(ctx)).some((i) => i.lead.id === lead.id)).toBe(false);
-    expect((await followUpQueue(at(ctx, 51))).find((i) => i.lead.id === lead.id)?.reason).toBe("due");
+    expect((await followUpQueue(at(ctx, 50))).find((i) => i.lead.id === lead.id)?.reason).toBe("due");
     await setFollowUp(ctx, { leadId: lead.id, followUpOn: "" });
     expect((await ctx.store.get("leads", lead.id))!.next_follow_up_at).toBeNull();
     await expect(setFollowUp(ctx, { leadId: lead.id, followUpOn: "soon" })).rejects.toThrow(/Pick a date/);

@@ -20,15 +20,15 @@ const post = async (path, form) => { const r = await fetch(B + path, { method: '
   const as = async (role) => { const ctx = await b.newContext(); await ctx.addCookies([{ name: 'gp_demo_role', value: role, url: B }]); return ctx.newPage(); };
 
   // Twilio: a call rings the forwarding number, nobody answers.
-  const incoming = await post('/api/webhooks/voice?gym=fortis-mma', { CallSid: 'CAe2e1', From: '+15558675309', To: '+15555550100' });
-  out.incomingTwiml = /<Dial timeout="20" action="[^"]+\/api\/webhooks\/voice\/after-dial\?gym=fortis-mma"/.test(incoming.body);
-  const after = await post('/api/webhooks/voice/after-dial?gym=fortis-mma', { CallSid: 'CAe2e1', From: '+15558675309', To: '+15555550100', DialCallStatus: 'no-answer' });
+  const incoming = await post('/api/webhooks/voice?gym=iron-mma', { CallSid: 'CAe2e1', From: '+15558675309', To: '+15555550100' });
+  out.incomingTwiml = /<Dial timeout="20" action="[^"]+\/api\/webhooks\/voice\/after-dial\?gym=iron-mma"/.test(incoming.body);
+  const after = await post('/api/webhooks/voice/after-dial?gym=iron-mma', { CallSid: 'CAe2e1', From: '+15558675309', To: '+15555550100', DialCallStatus: 'no-answer' });
   out.afterDial = after.body.includes('<Say>') && after.body.includes('<Hangup/>');
-  await post('/api/webhooks/voice/after-dial?gym=fortis-mma', { CallSid: 'CAe2e1', From: '+15558675309', To: '+15555550100', DialCallStatus: 'no-answer' }); // Twilio retry
+  await post('/api/webhooks/voice/after-dial?gym=iron-mma', { CallSid: 'CAe2e1', From: '+15558675309', To: '+15555550100', DialCallStatus: 'no-answer' }); // Twilio retry
   // The caller leaves a voicemail; a link that isn't Twilio's is refused politely.
   const rec = `https://api.twilio.com/2010-04-01/Accounts/AC${'1'.repeat(32)}/Recordings/RE${'2'.repeat(32)}`;
-  out.voicemailForged = (await post('/api/webhooks/voice/voicemail?gym=fortis-mma', { CallSid: 'CAe2e1', To: '+15555550100', RecordingUrl: 'https://evil.example.com/x', RecordingDuration: '9' })).body.includes('Goodbye');
-  out.voicemailSaved = (await post('/api/webhooks/voice/voicemail?gym=fortis-mma', { CallSid: 'CAe2e1', To: '+15555550100', RecordingUrl: rec, RecordingDuration: '21' })).body.includes('we got your message');
+  out.voicemailForged = (await post('/api/webhooks/voice/voicemail?gym=iron-mma', { CallSid: 'CAe2e1', To: '+15555550100', RecordingUrl: 'https://evil.example.com/x', RecordingDuration: '9' })).body.includes('Goodbye');
+  out.voicemailSaved = (await post('/api/webhooks/voice/voicemail?gym=iron-mma', { CallSid: 'CAe2e1', To: '+15555550100', RecordingUrl: rec, RecordingDuration: '21' })).body.includes('we got your message');
 
   const desk = await as('front_desk');
   await desk.goto(B + '/app');
@@ -80,12 +80,12 @@ const post = async (path, form) => { const r = await fetch(B + path, { method: '
   out.changeTrialCard = await desk.locator('h2:has-text("Change their trial class")').count();
   await desk.screenshot({ path: 'docs/screenshots/lead-page.png', fullPage: true });
 
-  out.statusCallback = (await post('/api/webhooks/sms/status?gym=fortis-mma', { MessageSid: 'SMunknown', MessageStatus: 'undelivered', ErrorCode: '30006', From: '+15555550100' })).status;
+  out.statusCallback = (await post('/api/webhooks/sms/status?gym=iron-mma', { MessageSid: 'SMunknown', MessageStatus: 'undelivered', ErrorCode: '30006', From: '+15555550100' })).status;
   // The gym's own number routes to it; ?gym= naming another gym is refused.
   out.numberRoutes = (await post('/api/webhooks/sms', { From: '+15558670001', To: '+15555550100', Body: 'hi' })).status;
   out.numberCrossed = (await post('/api/webhooks/sms?gym=some-other-gym', { From: '+15558670001', To: '+15555550100', Body: 'hi' })).status;
   // The caller texts STOP: no more texts to them, from anywhere.
-  const stop = await post('/api/webhooks/sms?gym=fortis-mma', { From: '+15558675309', Body: 'STOP' });
+  const stop = await post('/api/webhooks/sms?gym=iron-mma', { From: '+15558675309', Body: 'STOP' });
   out.smsWebhook = stop.status;
   await desk.reload(); await desk.waitForLoadState('networkidle');
   out.optedOutBadge = await desk.locator('text=Opted out of texts (STOP)').count();
@@ -120,7 +120,7 @@ const post = async (path, form) => { const r = await fetch(B + path, { method: '
   out.settingsSaved = await act(owner, 'button:has-text("Save"):below(textarea[name=text_back])');
   await owner.reload();
   out.afterHoursSaved = await owner.inputValue('textarea[name=text_back_after_hours]');
-  out.voicemailPrompt = (await post('/api/webhooks/voice/after-dial?gym=fortis-mma', { CallSid: 'CAe2e9', From: '+15558670009', To: '+15555550100', DialCallStatus: 'busy' })).body.includes('<Record action=');
+  out.voicemailPrompt = (await post('/api/webhooks/voice/after-dial?gym=iron-mma', { CallSid: 'CAe2e9', From: '+15558670009', To: '+15555550100', DialCallStatus: 'busy' })).body.includes('<Record action=');
   // Staff alerts: a bad phone is refused, then saved.
   await owner.fill('#staff-alerts input[name=alert_email]', 'desk@example.com');
   await owner.fill('#staff-alerts input[name=alert_phone]', '555-0199');

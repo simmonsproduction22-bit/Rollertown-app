@@ -28,7 +28,7 @@ export default function LoginPage() {
       <h1 className="mt-6 text-3xl font-bold">Sign in</h1>
       {demo ? (
         <>
-          <p className="mt-2 text-muted">Demo mode: no keys configured, so you&apos;re exploring <strong className="text-fg">Fortis MMA</strong> with seeded data. Pick a role:</p>
+          <p className="mt-2 text-muted">Demo mode: no keys configured, so you&apos;re exploring <strong className="text-fg">Iron MMA</strong> with seeded data. Pick a role:</p>
           <div className="mt-6 grid gap-3 sm:grid-cols-2">
             {(Object.keys(DEMO_USERS) as (keyof typeof DEMO_USERS)[]).map((role) => (
               <form key={role} action={switchDemoRole}>
@@ -40,7 +40,7 @@ export default function LoginPage() {
               </form>
             ))}
           </div>
-          <p className="mt-6 text-sm text-muted">Also try the public pages: <Link className="underline" href="/g/fortis-mma">gym booking page</Link> · <Link className="underline" href="/g/fortis-mma/coach/marcus-bell">coach page</Link>.</p>
+          <p className="mt-6 text-sm text-muted">Also try the public pages: <Link className="underline" href="/g/iron-mma">gym booking page</Link> · <Link className="underline" href="/g/iron-mma/coach/marcus-bell">coach page</Link>.</p>
         </>
       ) : (
         <Card className="mt-6"><MagicLinkForm /><p className="mt-3 text-xs text-muted">No password. We email you a one-time sign-in link.</p></Card>

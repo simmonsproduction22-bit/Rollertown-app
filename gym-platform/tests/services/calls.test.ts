@@ -36,7 +36,7 @@ describe("phone webhooks", () => {
     envState.send = true;
     const ctx = await gymCtx();
     const xml = await onIncomingCall(ctx, call("+15553330001"));
-    expect(xml).toContain("<Say>Thanks for calling Fortis MMA. Sorry we can&apos;t pick up right now. We&apos;ll text you at this number in a moment.</Say><Hangup/>");
+    expect(xml).toContain("<Say>Thanks for calling Iron MMA. Sorry we can&apos;t pick up right now. We&apos;ll text you at this number in a moment.</Say><Hangup/>");
     const [c] = await ctx.store.list("call_events", { where: { from_phone: "+15553330001" } });
     expect(c).toMatchObject({ outcome: "missed", provider: "twilio", text_back_status: "sent", followup_status: "open", dial_status: "not-forwarded" });
     const lead = (await ctx.store.get("leads", c.lead_id!))!;
@@ -52,7 +52,7 @@ describe("phone webhooks", () => {
     envState.send = true;
     const ctx = await gymCtx({ forward_to: "+15555550101", ring_seconds: 18 });
     const xml = await onIncomingCall(ctx, call("+15553330002"));
-    expect(xml).toContain('<Dial timeout="18" action="https://gym.example.com/api/webhooks/voice/after-dial?gym=fortis-mma" method="POST"><Number>+15555550101</Number></Dial>');
+    expect(xml).toContain('<Dial timeout="18" action="https://gym.example.com/api/webhooks/voice/after-dial?gym=iron-mma" method="POST"><Number>+15555550101</Number></Dial>');
     expect(await ctx.store.list("call_events", { where: { from_phone: "+15553330002" } })).toHaveLength(0);
 
     expect(await onDialFinished(ctx, call("+15553330002", { DialCallStatus: "completed" }))).toContain("<Response/>");
@@ -72,9 +72,9 @@ describe("phone webhooks", () => {
     envState.token = "test-token";
     const params = { CallSid: "CA1", From: "+15553330009" };
     const req = (url: string, sig: string) => new Request(url, { method: "POST", headers: { "x-twilio-signature": sig, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(params) });
-    const pub = "https://gym.example.com/api/webhooks/voice?gym=fortis-mma";
+    const pub = "https://gym.example.com/api/webhooks/voice?gym=iron-mma";
     expect(await verifyTwilioRequest(req(pub, twilioSignature(pub, params, "test-token")))).toMatchObject({ ok: true, params });
-    expect(await verifyTwilioRequest(req("http://10.0.0.5:3000/api/webhooks/voice?gym=fortis-mma", twilioSignature(pub, params, "test-token")))).toMatchObject({ ok: true });
+    expect(await verifyTwilioRequest(req("http://10.0.0.5:3000/api/webhooks/voice?gym=iron-mma", twilioSignature(pub, params, "test-token")))).toMatchObject({ ok: true });
     expect(await verifyTwilioRequest(req(pub, twilioSignature(pub, params, "other-token")))).toMatchObject({ ok: false, status: 403 });
     expect(await verifyTwilioRequest(req(pub, ""))).toMatchObject({ ok: false, status: 403 });
   });
@@ -206,7 +206,7 @@ describe("voicemail", () => {
     const c = call("+15553330091");
     const xml = await onIncomingCall(ctx, c);
     expect(xml).toContain("leave a message after the tone");
-    expect(xml).toContain('<Record action="https://gym.example.com/api/webhooks/voice/voicemail?gym=fortis-mma" method="POST" maxLength="120"');
+    expect(xml).toContain('<Record action="https://gym.example.com/api/webhooks/voice/voicemail?gym=iron-mma" method="POST" maxLength="120"');
     // Forwarded and not answered: same prompt.
     const fwd = await gymCtx({ forward_to: "+15555550101", voicemail_enabled: true });
     expect(await onDialFinished(fwd, call("+15553330092", { DialCallStatus: "no-answer" }))).toContain("<Record");
@@ -238,7 +238,7 @@ describe("voicemail", () => {
     await recordCall(ctx, { provider: "twilio", callSid: "CAday1", from: "+15553330201", outcome: "missed" });
     // 11pm in New York (quiet hours 9pm to 8am): the after-hours one.
     await recordCall(at(ctx, 13), { provider: "twilio", callSid: "CAnight1", from: "+15553330202", outcome: "missed" });
-    expect(sent.sms.map((x) => x.body)).toEqual([expect.stringContaining("Sorry we missed your call"), "Fortis MMA is closed now. We'll call you in the morning. Reply STOP to opt out."]);
+    expect(sent.sms.map((x) => x.body)).toEqual([expect.stringContaining("Sorry we missed your call"), "Iron MMA is closed now. We'll call you in the morning. Reply STOP to opt out."]);
     // Not set: the usual message at night too.
     const plain = await gymCtx();
     await recordCall(at(plain, 13), { provider: "twilio", callSid: "CAnight2", from: "+15553330203", outcome: "missed" });
