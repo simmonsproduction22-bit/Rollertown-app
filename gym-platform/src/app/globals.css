@@ -42,3 +42,6 @@ body { -webkit-font-smoothing: antialiased; }
   .th { @apply px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-muted; }
   .td { @apply px-3 py-3 align-top text-sm; }
 }
+
+/* A form whose submit is still being handled: dim its buttons so a second tap is clearly not needed. */
+form[data-busy] button { opacity: 0.6; cursor: progress; }

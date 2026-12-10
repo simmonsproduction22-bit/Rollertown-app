@@ -1,5 +1,5 @@
 import "server-only";
-import { env } from "@/lib/env";
+import { env, isDemoMode } from "@/lib/env";
 import { log } from "@/lib/log";
 
 export interface SmsResult {
@@ -22,7 +22,11 @@ const E164 = /^\+[1-9]\d{7,14}$/;
 class ConsoleSms implements SmsProvider {
   readonly name = "console";
   async send(to: string, body: string, from?: string): Promise<SmsResult> {
-    log.info("sms.stub", { to, from: from ?? env.twilioFrom, body });
+    const real = !isDemoMode() && process.env.NODE_ENV === "production";
+    // Message text can hold personal details (names, payment links): on a real server log its length only.
+    log.info("sms.stub", real ? { chars: body.length } : { to, from: from ?? env.twilioFrom, body });
+    // A real gym must never be told a text went out when it didn't.
+    if (real) return { providerId: "", status: "failed", error: "Texting isn't set up yet." };
     return { providerId: `stub_${crypto.randomUUID().slice(0, 8)}`, status: "sent" };
   }
   async fetchStatus(): Promise<null> {
@@ -34,15 +38,22 @@ class TwilioSms implements SmsProvider {
   readonly name = "twilio";
   async send(to: string, body: string, from?: string, statusCallback?: string): Promise<SmsResult> {
     const url = `https://api.twilio.com/2010-04-01/Accounts/${env.twilioSid}/Messages.json`;
-    const res = await fetch(url, {
+    let res: Response;
+    try {
+      res = await fetch(url, {
       method: "POST",
       headers: {
         Authorization: `Basic ${Buffer.from(`${env.twilioSid}:${env.twilioToken}`).toString("base64")}`,
         "Content-Type": "application/x-www-form-urlencoded",
       },
       body: new URLSearchParams({ To: to, From: from || env.twilioFrom, Body: body, ...(statusCallback ? { StatusCallback: statusCallback } : {}) }),
-    });
-    const json = (await res.json()) as { sid?: string; message?: string };
+      });
+    } catch (e) {
+      // Network trouble must not break the booking, sale or scheduled run that wanted to send this.
+      log.warn("sms.twilio_unreachable", { error: e instanceof Error ? e.message : String(e) });
+      return { providerId: "", status: "failed", error: "Could not reach the texting service" };
+    }
+    const json = (await res.json().catch(() => ({}))) as { sid?: string; message?: string };
     if (!res.ok) {
       log.warn("sms.twilio_failed", { status: res.status });
       return { providerId: "", status: "failed", error: json.message ?? "SMS failed" };

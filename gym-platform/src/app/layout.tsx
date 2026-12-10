@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import "./globals.css";
+import { SubmitGuard } from "@/components/submit-guard";
 
 export const metadata: Metadata = {
   title: { default: "[ProductName]: gym software for martial arts", template: "%s · [ProductName]" },
@@ -20,6 +21,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className="min-h-screen font-sans">
         <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-brand focus:px-3 focus:py-2 focus:text-brand-fg">Skip to content</a>
         {children}
+        <SubmitGuard />
       </body>
     </html>
   );

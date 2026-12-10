@@ -85,7 +85,9 @@ export const stripePayments: PaymentsProvider = {
     await stripe().subscriptions.update(subscriptionId, { pause_collection: { behavior: "void", resumes_at: Math.floor(Date.parse(resumesAt) / 1000) } });
   },
   async transferToGym({ amountCents, currency, gymAccountId, transferGroup, sourceCharge }) {
-    const t = await stripe().transfers.create({ amount: amountCents, currency, destination: gymAccountId, transfer_group: transferGroup, ...(sourceCharge ? { source_transaction: sourceCharge } : {}) });
+    const t = await stripe().transfers.create({ amount: amountCents, currency, destination: gymAccountId, transfer_group: transferGroup, ...(sourceCharge ? { source_transaction: sourceCharge } : {}) },
+      // One transfer per sale. If the same sale is settled twice (two webhooks, a retry), Stripe returns the first transfer instead of sending the money again.
+      { idempotencyKey: `transfer_${transferGroup}_${amountCents}` });
     return { transferId: t.id };
   },
   async refund({ paymentIntentId, amountCents, reason }) {

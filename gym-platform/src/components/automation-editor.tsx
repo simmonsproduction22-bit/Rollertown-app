@@ -34,7 +34,7 @@ export function AutomationEditor({ a, action, deleteAction }: { a: Automation | 
   return (
     <section className="mb-4 rounded-xl border border-line bg-surface p-4 sm:p-5">
       <div className="mb-3 flex items-center justify-between gap-2"><h2 className="text-base font-semibold">{a ? `Edit: ${a.name}` : "New sequence"}</h2><Link href="/app/messages?tab=automations" className="text-sm underline">Close</Link></div>
-      <form action={formAction} className="space-y-3 text-sm" id="automation-editor">
+      <form data-noguard action={formAction} className="space-y-3 text-sm" id="automation-editor">
         <input type="hidden" name="id" value={a?.id ?? ""} />
         <div className="grid gap-2 sm:grid-cols-2">
           <label className="block"><span className="label">Name</span><input name="name" value={name} onChange={(e) => { setServerErr(null); setName(e.target.value); }} required maxLength={80} className="input" /></label>
@@ -61,7 +61,7 @@ export function AutomationEditor({ a, action, deleteAction }: { a: Automation | 
         {(serverErr || live) && <p role="alert" className="text-sm text-bad" data-editor-error>{serverErr ?? live}</p>}
         <button disabled={pending} className="min-h-11 rounded-lg bg-brand px-4 text-sm font-semibold text-brand-fg disabled:opacity-60">{pending ? "Saving…" : "Save sequence"}</button>
       </form>
-      {a && <form action={deleteAction} className="mt-3"><input type="hidden" name="id" value={a.id} /><button className="text-xs text-bad underline">Delete (pauses it instead if anyone has been through it)</button></form>}
+      {a && <form data-noguard action={deleteAction} className="mt-3"><input type="hidden" name="id" value={a.id} /><button className="text-xs text-bad underline">Delete (pauses it instead if anyone has been through it)</button></form>}
     </section>
   );
 }

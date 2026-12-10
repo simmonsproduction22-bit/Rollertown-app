@@ -102,6 +102,14 @@ export class SupabaseStore implements Store {
     return data as Tables[N];
   }
 
+  async updateIf<N extends TableName>(table: N, id: string, expect: Partial<Tables[N]>, patch: Partial<Tables[N]>): Promise<Tables[N] | null> {
+    let q = this.client.from(table).update(patch as never).eq("id", id);
+    for (const [col, v] of Object.entries(expect)) q = v === null ? q.is(col, null) : q.eq(col, v as never);
+    const { data, error } = await q.select("*").maybeSingle();
+    if (error) fail(table, error);
+    return (data as Tables[N]) ?? null;
+  }
+
   async remove<N extends TableName>(table: N, id: string): Promise<void> {
     const { error } = await this.client.from(table).delete().eq("id", id);
     if (error) fail(table, error);

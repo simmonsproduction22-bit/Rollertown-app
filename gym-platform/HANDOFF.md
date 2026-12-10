@@ -14,11 +14,11 @@ Screenshots are in `docs/screenshots/`.
 cd gym-platform
 npm install
 npm run dev          # http://localhost:3000, demo mode when Supabase keys are blank
-npm test             # 289 vitest tests
+npm test             # 302 vitest tests
 npm run typecheck
 npm run lint         # ESLint (Next.js rules), zero warnings allowed
 npm run check        # lint + typecheck + tests
-DATABASE_URL=postgres://... scripts/verify-schema.sh   # migrations 0001–0019 + 101 RLS checks on an empty Postgres
+DATABASE_URL=postgres://... scripts/verify-schema.sh   # migrations 0001–0021 + 116 RLS checks on an empty Postgres
 ```
 
 Go to `/login` and pick a role. Key routes: `/app` (staff), `/m` (member phone app), `/kiosk`, `/g/iron-mma` (public page with Buy), `/onboarding`.
@@ -29,7 +29,7 @@ CI: `.github/workflows/gym-platform.yml` runs lint, typecheck, unit tests, the s
 
 ## Done and verified
 
-Verified by: 289 vitest tests; 96 row-level-security checks on real Postgres 16 (76 tables, all with RLS forced); the full seed loading under every constraint; `next build` passing; and Playwright runs of trial booking, refunds, member booking, the Simple dashboard, the Alumni tab, Coach payouts, the plan editor, the card migration Start flow, public-page Buy, payment recovery, the Zen Planner preview/import, missed calls and lead follow-up, and the automation editor (demo).
+Verified by: 302 vitest tests; 116 row-level-security checks on real Postgres 16 (76 tables, all with RLS forced); the full seed loading under every constraint; `next build` passing; and Playwright runs of trial booking, refunds, member booking, the Simple dashboard, the Alumni tab, Coach payouts, the plan editor, the card migration Start flow, public-page Buy, payment recovery, the Zen Planner preview/import, missed calls and lead follow-up, and the automation editor (demo).
 
 - **Database:** migrations `0001`–`0017`, every table with RLS enabled and forced. Roles: owner, manager, front desk, head coach, staff coach, independent coach, member, guardian, anonymous storefront. Tests confirm gyms can't see each other's data.
 - **Security (round 2):** members can only change their own contact fields (`0010` trigger allowlist). They can no longer write bookings directly. Member self-service runs on the service store, but only after ownership and gym checks. Staff actions that took a bare ID now go through `mustGet`, which checks `gym_id`.
@@ -47,6 +47,21 @@ Verified by: 289 vitest tests; 96 row-level-security checks on real Postgres 16 
 - **Missed calls and lead follow-up (Messages & leads; `src/lib/services/calls.ts`, `leads.ts`, `comms.ts`, `staff-alerts.ts`, `automations.ts`; migration `0017`):** Twilio voice webhooks ring the gym's forwarding number, then record the call as answered or missed (deduplicated by CallSid, signature-checked). A missed call from someone new becomes a lead; a member is matched instead. Optional text-back, once per number per 12 hours. A Missed calls list with call-back outcomes (including spam, which quiets that number), a manual "log a missed call" for gyms without Twilio, a To do list ranked replied → called → missed their trial → new → follow-up due, filtered by Everyone, Mine or Unassigned (the first person to log contact picks up an unassigned lead), a lead page (book a trial class, contact, who it's assigned to, stage with required lost reason, follow-up date, log a call or note, text, history), duplicate leads merged by phone or email (and by hand from the lead page), staff alerts by email or text, and a Results tab (leads by source, a six-month trend, booked a trial, joined, typical time to first staff reply, missed calls returned). Booking a trial online, checking in to a trial class and buying a membership move the lead along by themselves. Automated emails to leads carry the gym's address and a signed unsubscribe link (`/u/<token>`). STOP/START handling for members and leads, quiet hours for automations, and opted-out contacts can't be texted. Automations have an editor (owners/managers) with checks, three plain starter sequences, and only triggers the app fires. **Every text, sequence step and alert is recorded but not sent unless `OUTREACH_SEND_ENABLED=true`.**
 - **Scheduling, waivers, check-in, martial arts, growth, reports, data in and out, onboarding:** unchanged from round 1. Recurring classes, waitlists, privates, versioned waivers, QR check-in, rank systems, belt testing, fight team, leads, automations, SMS inbox, CSV import and ZIP export, REST API, signed outgoing webhooks, and the onboarding wizard.
 - **Seed:** "Iron MMA": 2 locations, 3 coaches (one independent), 40 members (2 alumni, 1 trial, 1 lead, plus frozen and past-due examples), 22 weekly classes, about 1,100 bookings, 176 transactions, a coach ledger with paid periods, and an in-progress card migration.
+
+## Going live on real Supabase (reviewed, not yet run)
+
+Two reviews (security, and "what breaks on day one against real Supabase") were done by reading the code. Their fixes are in and covered by tests, but **none of this has been run against a hosted Supabase project yet**. Do one pass per role there before a gym uses it.
+
+- **Demo mode is opt-in on a deployed server.** `DEMO_MODE=true` must be set for a demo site; a real site sets `DEMO_MODE=false`. Blank on a production build means real mode (it fails with a configuration error instead of letting anyone sign in as owner).
+- **No payment keys, no sales.** Outside demo mode with no Stripe key, every charge is refused ("Card payments aren't set up for this gym yet"). There is no way to record cash yet.
+- **No email or text keys, nothing is "sent".** Outside demo mode the console senders report failure. A failed staff invite shows its link to the owner instead.
+- **Scheduled work:** `netlify/functions/cron.mts` calls `/api/cron` every 15 minutes with `CRON_SECRET`. It needs `CRON_SECRET` and `NEXT_PUBLIC_APP_URL` set on the Netlify site, and the site's base directory set to `gym-platform` (see `netlify.toml`). One failing step or gym no longer stops the rest; reminders and payment retries are claimed first so overlapping runs don't repeat them; reminders for cancelled bookings are dropped.
+- **Sessions** are renewed in `src/middleware.ts`. **Members and parents** are connected to their record by confirmed email on first sign-in (`src/lib/services/account-link.ts`, called from the auth callback); two people at one gym sharing an email are not linked automatically.
+- **Lists** are read in pages of 1000 (`SupabaseStore.list`), so nothing is cut off, but several pages still load whole tables and filter in code. Fine for one gym; narrow the queries (date windows for sessions, bookings, missed calls, leads) before a gym has years of history.
+- **Double taps:** `Store.updateIf` claims refunds, cancels, credit use, reminders and retries; `SubmitGuard` ignores a second submit of the same form; transfers carry a Stripe idempotency key.
+- **Migrations 0020 and 0021** (coach and gym write guards; history log readable by its author) are not applied to the hosted test project yet.
+
+Still open from those reviews: Supabase Auth needs its own email sender (the built-in one allows only a few emails an hour) and the Site URL set; coaches booking a member may hit desk-only tables (entitlements, outbox) under row-level security; member import overwrites siblings who share a parent's email and is slow for thousands of rows; data export will outgrow Netlify's response size; some dates use UTC where the gym's day is meant (monthly report buckets, membership start, "promise due"); outgoing webhooks need protection against internal addresses; rate limiting is per-server and trusts `x-forwarded-for`; one participant can cancel a whole group lesson; public private-lesson booking in real Stripe mode needs a card-entry step.
 
 ## Stripe (test mode)
 
@@ -112,7 +127,7 @@ The product name is still `[ProductName]`. The sample gym is **Iron MMA** (slug 
 - **Business logic** lives in `src/lib/services/*` as functions taking a `Ctx`. Pure rules live in `src/lib/domain/*` with unit tests.
 - **Money paths:** `openTransaction` → charge → `settleTransaction` / `failTransaction` (`src/lib/services/checkout.ts`). Webhooks settle the same rows. `grantProduct` is idempotent.
 - **Server actions** use `runAction(capability, backUrl, fn)` (or `runMemberAction` for members). `redirect()` must be called outside try/catch.
-- **A new table** needs: a numbered migration (`0019+`) with RLS enabled and forced plus policies; a row type and entry in `Tables`; a place in `TABLE_ORDER`; demo defaults in `defaults.ts`; secret columns excluded from export in `data-io.ts`; and checks in `supabase/test/rls_test.sql`.
+- **A new table** needs: a numbered migration (`0022+`) with RLS enabled and forced plus policies; a row type and entry in `Tables`; a place in `TABLE_ORDER`; demo defaults in `defaults.ts`; secret columns excluded from export in `data-io.ts`; and checks in `supabase/test/rls_test.sql`.
 - **Tests** mock `server-only` at the top: `vi.mock("server-only", () => ({}))`.
 
 ## Env names (fill in yourself; never commit)

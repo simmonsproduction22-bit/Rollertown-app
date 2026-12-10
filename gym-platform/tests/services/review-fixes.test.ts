@@ -52,3 +52,24 @@ describe("links back from a form stay on this site", () => {
     expect(withParam("/app/members?tab=a", "ok", "1")).toBe("/app/members?tab=a&ok=1");
   });
 });
+
+describe("a step can be claimed so it only happens once", () => {
+  it("changes a row only if it still looks the way the caller saw it", async () => {
+    const ctx = await makeCtx();
+    const t = (await ctx.store.list("transactions", { where: { gym_id: ctx.gym.id, status: "succeeded" } }))[0];
+    const first = await ctx.store.updateIf("transactions", t.id, { refunded_cents: t.refunded_cents }, { refunded_cents: t.refunded_cents + 100 });
+    expect(first?.refunded_cents).toBe(t.refunded_cents + 100);
+    // A second click read the same starting amount: it must lose.
+    expect(await ctx.store.updateIf("transactions", t.id, { refunded_cents: t.refunded_cents }, { refunded_cents: t.refunded_cents + 100 })).toBeNull();
+    expect((await ctx.store.get("transactions", t.id))!.refunded_cents).toBe(t.refunded_cents + 100);
+  });
+
+  it("counts every credit and never spends more than the pack holds", async () => {
+    const { changeCreditsUsed } = await import("@/lib/services/bookings");
+    const ctx = await makeCtx();
+    const pack = (await ctx.store.list("entitlements", { where: { gym_id: ctx.gym.id, status: "active" } })).find((e) => e.credits_total - e.credits_used >= 2)!;
+    await Promise.all([changeCreditsUsed(ctx, pack.id, 1), changeCreditsUsed(ctx, pack.id, 1)]);
+    expect((await ctx.store.get("entitlements", pack.id))!.credits_used).toBe(pack.credits_used + 2);
+    await expect(changeCreditsUsed(ctx, pack.id, pack.credits_total)).rejects.toThrow("No credits left");
+  });
+});

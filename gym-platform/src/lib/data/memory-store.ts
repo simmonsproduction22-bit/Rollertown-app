@@ -95,6 +95,12 @@ export class MemoryStore implements Store {
     return clone(next);
   }
 
+  async updateIf<N extends TableName>(table: N, id: string, expect: Partial<Tables[N]>, patch: Partial<Tables[N]>): Promise<Tables[N] | null> {
+    const current = this.rows(table).find((r) => (r as { id?: unknown }).id === id) as Record<string, unknown> | undefined;
+    if (!current || Object.entries(expect).some(([k, v]) => current[k] !== v)) return null;
+    return this.update(table, id, patch);
+  }
+
   async remove<N extends TableName>(table: N, id: string): Promise<void> {
     if (table === "audit_log") throw new StoreError("audit_log is append-only", "IMMUTABLE");
     this.data = { ...this.data, [table]: this.rows(table).filter((r) => (r as { id?: unknown }).id !== id) };

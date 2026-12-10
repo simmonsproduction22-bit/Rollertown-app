@@ -45,7 +45,7 @@ function BuyForm({ slug, product, stripePromise, onClose }: { slug: string; prod
     );
   }
   return (
-    <form
+    <form data-noguard
       className="mt-3 space-y-2"
       onSubmit={async (e) => {
         e.preventDefault();
@@ -77,7 +77,7 @@ function PayStep({ slug, transactionId }: { slug: string; transactionId: string 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
-    <form
+    <form data-noguard
       className="mt-3 space-y-3"
       onSubmit={async (e) => {
         e.preventDefault();

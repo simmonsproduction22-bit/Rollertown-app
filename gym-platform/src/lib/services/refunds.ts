@@ -60,9 +60,21 @@ export async function refundTransaction(ctx: Ctx, input: z.input<typeof refundSc
     totalCents: txn.total_cents, refundedCents: txn.refunded_cents, refundCents: amount,
   });
 
-  const stripeRefund = ext ? { refundId: ext.stripeId } : txn.stripe_payment_intent_id
-    ? await ctx.payments.refund({ paymentIntentId: txn.stripe_payment_intent_id, amountCents: amount, reason: args.reason })
-    : { refundId: null };
+  // Claim the amount before any money moves. If a second click (or a second staff member) got here
+  // first, the payment no longer looks the way we read it and this refund stops, so nothing is refunded twice.
+  const refunded = txn.refunded_cents + amount;
+  const claimed = await ctx.store.updateIf("transactions", txn.id, { refunded_cents: txn.refunded_cents, status: txn.status }, { refunded_cents: refunded, status: refunded >= txn.total_cents ? "refunded" : "partially_refunded" });
+  if (!claimed) throw new AppError("This payment was just refunded by someone else. Reload the page to see what's left.", 409);
+  let stripeRefund: { refundId: string | null };
+  try {
+    stripeRefund = ext ? { refundId: ext.stripeId } : txn.stripe_payment_intent_id
+      ? await ctx.payments.refund({ paymentIntentId: txn.stripe_payment_intent_id, amountCents: amount, reason: args.reason })
+      : { refundId: null };
+  } catch (e) {
+    // The card refund didn't happen: put the payment back the way it was.
+    await ctx.store.updateIf("transactions", txn.id, { refunded_cents: refunded }, { refunded_cents: txn.refunded_cents, status: txn.status });
+    throw e;
+  }
   // Gym and coach lines share one transfer (to the gym), so reverse per transfer.
   const perTransfer = new Map<string, number>();
   for (const r of reversal) {
@@ -71,8 +83,6 @@ export async function refundTransaction(ctx: Ctx, input: z.input<typeof refundSc
     await ctx.store.update("splits", split.id, { reversed_cents: split.reversed_cents + r.reverseCents });
   }
   for (const [transferId, cents] of perTransfer) await ctx.payments.reverseTransfer({ transferId, amountCents: cents });
-  const refunded = txn.refunded_cents + amount;
-  await ctx.store.update("transactions", txn.id, { refunded_cents: refunded, status: refunded >= txn.total_cents ? "refunded" : "partially_refunded" });
 
   const credits = await adjustCredits(ctx, txn.id, amount, args.creditsAction);
   const ledger = await reconcileLedgerAfterRefund(ctx, txn.id);

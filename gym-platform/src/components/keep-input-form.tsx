@@ -26,7 +26,7 @@ export function KeepInputForm({ action, children, className, id }: { action: (pr
     return () => clearTimeout(t);
   }, [state]);
   return (
-    <form ref={ref} action={formAction} className={className} id={id}>
+    <form data-noguard ref={ref} action={formAction} className={className} id={id}>
       {state.error && <p role="alert" data-form-error className="rounded-lg border border-bad/40 bg-bad/10 px-3 py-2 text-sm font-medium text-bad">{state.error}</p>}
       {children}
     </form>

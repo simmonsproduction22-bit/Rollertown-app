@@ -1,0 +1,6 @@
+# Netlify settings for the gym platform.
+# In the Netlify site settings, set "Base directory" to gym-platform so this
+# file is used (the repo root holds a different, unrelated site).
+[build]
+  command = "npm run build"
+  publish = ".next"

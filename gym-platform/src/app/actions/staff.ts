@@ -256,7 +256,7 @@ export async function inviteAction(f: FormData) {
   await runAction("settings.manage", "/app/settings?tab=roles", async (ctx) => {
     const kind = z.enum(["staff_coach", "independent_coach", "head_coach", "manager", "front_desk"]).parse(s(f, "kind"));
     const r = await inviteStaff(ctx, { email: s(f, "email"), kind, name: s(f, "name") || undefined });
-    return r.emailed ? `Invite emailed to ${r.invite.email}.` : `Invite created, but the email failed to send. Revoke it and try again.`;
+    return r.emailed ? `Invite emailed to ${r.invite.email}.` : `The invite email could not be sent, so send ${r.invite.email} this link yourself. It works once, for that email address only: ${r.url}`;
   });
 }
 

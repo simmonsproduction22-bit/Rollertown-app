@@ -1,3 +1,5 @@
+import { notFound } from "next/navigation";
+import { AppError } from "@/lib/result";
 import Link from "next/link";
 import { one, pageCtx, type SP } from "@/lib/ctx";
 import { memberProfile } from "@/lib/services/people";
@@ -13,7 +15,8 @@ export default async function MemberPage({ params, searchParams }: { params: Pro
   const { id } = await params;
   const sp = await searchParams;
   const { s, ctx } = await pageCtx("members.view");
-  const p = await memberProfile(ctx, id);
+  // A mistyped or old link is "not found", not an error.
+  const p = await memberProfile(ctx, id).catch((e) => { if (e instanceof AppError && e.status === 404) notFound(); throw e; });
   const tz = ctx.gym.timezone;
   const m = p.member;
   const here = `/app/members/${id}`;

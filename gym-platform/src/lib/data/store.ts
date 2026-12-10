@@ -25,6 +25,13 @@ export interface Store {
   insert<N extends TableName>(table: N, row: Insert<Tables[N]>): Promise<Tables[N]>;
   insertMany<N extends TableName>(table: N, rows: readonly Insert<Tables[N]>[]): Promise<Tables[N][]>;
   update<N extends TableName>(table: N, id: string, patch: Partial<Tables[N]>): Promise<Tables[N]>;
+  /**
+   * Change a row only if it still looks the way the caller last saw it
+   * (every field in `expect` must match). Returns the changed row, or null if
+   * someone else changed it first. Use this to "claim" a step so a double
+   * click or two overlapping runs can't both refund, charge or send.
+   */
+  updateIf<N extends TableName>(table: N, id: string, expect: Partial<Tables[N]>, patch: Partial<Tables[N]>): Promise<Tables[N] | null>;
   remove<N extends TableName>(table: N, id: string): Promise<void>;
 }
 

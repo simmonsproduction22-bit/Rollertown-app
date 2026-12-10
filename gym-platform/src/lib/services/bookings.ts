@@ -23,17 +23,32 @@ export async function findClassEntitlement(ctx: Ctx, memberId: string): Promise<
   return { membershipId: null, entitlement: packs[0] ?? null };
 }
 
+/**
+ * Adds to (or takes from) the credits used on a pack. Two bookings at the same
+ * moment must each count: we only save if the pack still shows the number we
+ * read, and read again if someone else got there first.
+ */
+export async function changeCreditsUsed(ctx: Ctx, entId: string, delta: number): Promise<Entitlement | null> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const ent = await ctx.store.get("entitlements", entId);
+    if (!ent) return null;
+    const used = ent.credits_used + delta;
+    if (used < 0) return null;
+    if (used > ent.credits_total) throw new AppError("No credits left on this pack.", 402, "NO_CREDITS");
+    const saved = await ctx.store.updateIf("entitlements", ent.id, { credits_used: ent.credits_used }, { credits_used: used, status: used >= ent.credits_total ? "exhausted" : "active" });
+    if (saved) return saved;
+  }
+  throw new AppError("This pack is being used right now. Try again.", 409);
+}
+
 async function spendCredit(ctx: Ctx, ent: Entitlement, refId: string, delta = 1, reason = "booking"): Promise<void> {
-  const used = ent.credits_used + delta;
-  await ctx.store.update("entitlements", ent.id, { credits_used: used, status: used >= ent.credits_total ? "exhausted" : "active" });
+  await changeCreditsUsed(ctx, ent.id, delta);
   await ctx.store.insert("credit_ledger", { gym_id: ctx.gym.id, entitlement_id: ent.id, delta: -delta, reason, ref_id: refId, created_at: ctx.now().toISOString() });
 }
 
 async function returnCredit(ctx: Ctx, entId: string, refId: string): Promise<void> {
-  const ent = await ctx.store.get("entitlements", entId);
-  if (!ent || ent.credits_used === 0) return;
-  await ctx.store.update("entitlements", ent.id, { credits_used: ent.credits_used - 1, status: "active" });
-  await ctx.store.insert("credit_ledger", { gym_id: ctx.gym.id, entitlement_id: ent.id, delta: 1, reason: "cancel_restore", ref_id: refId, created_at: ctx.now().toISOString() });
+  if (!(await changeCreditsUsed(ctx, entId, -1))) return;
+  await ctx.store.insert("credit_ledger", { gym_id: ctx.gym.id, entitlement_id: entId, delta: 1, reason: "cancel_restore", ref_id: refId, created_at: ctx.now().toISOString() });
 }
 
 export const bookClassSchema = z.object({ sessionId: z.string().uuid(), memberId: z.string().uuid(), trial: z.boolean().default(false), source: z.string().max(30).default("app") });
@@ -80,9 +95,18 @@ export async function bookClass(ctx: Ctx, input: z.input<typeof bookClassSchema>
     waitlist_position: full ? waitlist.length + 1 : null, is_trial: args.trial, is_drop_in: false,
     entitlement_id: full ? null : entitlement?.id ?? null, membership_id: membershipId, source: args.source, cancelled_at: null, fee_cents: 0,
   };
-  const booking = existing ? await ctx.store.update("class_bookings", existing.id, row) : await ctx.store.insert("class_bookings", { ...row, created_at: ctx.now().toISOString() });
-  if (!full && entitlement) await spendCredit(ctx, entitlement, booking.id);
-  if (!full) {
+  const save = (r: typeof row) => existing ? ctx.store.update("class_bookings", existing.id, r) : ctx.store.insert("class_bookings", { ...r, created_at: ctx.now().toISOString() });
+  let booking: ClassBooking;
+  let seated = !full;
+  try { booking = await save(row); }
+  catch (e) {
+    // Someone took the last spot in the same instant (the database refuses to overfill a class): join the waitlist instead.
+    if (!(seated && e instanceof Error && e.message.includes("CLASS_FULL"))) throw e;
+    seated = false;
+    booking = await save({ ...row, status: "waitlisted", waitlist_position: waitlist.length + 1, entitlement_id: null });
+  }
+  if (seated && entitlement) await spendCredit(ctx, entitlement, booking.id);
+  if (seated) {
     await queueReminders(ctx, member, { refId: booking.id, startsAt: new Date(session.starts_at), label: type.name, kind: "class" });
     await emitWebhook(ctx, "booking.created", { booking_id: booking.id, type: "class", session_id: session.id, member_id: member.id });
   }
@@ -98,12 +122,14 @@ export async function cancelClassBooking(ctx: Ctx, input: z.input<typeof cancelS
   if (!["booked", "waitlisted"].includes(booking.status)) throw new AppError("This booking can't be cancelled.");
   const session = await mustGet(ctx, "class_sessions", booking.session_id);
   if (booking.status === "waitlisted") {
-    await ctx.store.update("class_bookings", booking.id, { status: "cancelled", cancelled_at: ctx.now().toISOString(), waitlist_position: null });
+    await ctx.store.updateIf("class_bookings", booking.id, { status: "waitlisted" }, { status: "cancelled", cancelled_at: ctx.now().toISOString(), waitlist_position: null });
     return { kind: "free" as const, feeCents: 0, explanation: "Removed from waitlist." };
   }
   const decision = evaluateCancellation({ startsAt: new Date(session.starts_at), now: ctx.now(), policy: ctx.gym.settings.cancellation, override: args.override });
   const member = await mustGet(ctx, "members", booking.member_id);
-  await ctx.store.update("class_bookings", booking.id, { status: decision.kind === "free" ? "cancelled" : "late_cancelled", cancelled_at: ctx.now().toISOString(), fee_cents: decision.feeCents });
+  // Only one cancel wins. A double tap must not return the credit, charge the fee or fill the spot twice.
+  const cancelled = await ctx.store.updateIf("class_bookings", booking.id, { status: "booked" }, { status: decision.kind === "free" ? "cancelled" : "late_cancelled", cancelled_at: ctx.now().toISOString(), fee_cents: decision.feeCents });
+  if (!cancelled) throw new AppError("This booking was already cancelled.");
   if (decision.restoreCredit && booking.entitlement_id) await returnCredit(ctx, booking.entitlement_id, booking.id);
   if (decision.feeCents > 0 && !booking.is_trial) {
     await chargeAndSplit(ctx, { member, coach: null, product: null, totalCents: decision.feeCents, description: "Late-cancel fee", items: [{ name: "Late-cancel fee", quantity: 1, unit_price_cents: decision.feeCents }] });
@@ -215,7 +241,7 @@ export async function cancelPrivate(ctx: Ctx, input: z.input<typeof cancelSchema
   const b = await mustGet(ctx, "private_bookings", args.bookingId);
   if (b.status !== "confirmed") throw new AppError("This lesson can't be cancelled.");
   const decision = evaluateCancellation({ startsAt: new Date(b.starts_at), now: ctx.now(), policy: ctx.gym.settings.cancellation, override: args.override });
-  await ctx.store.update("private_bookings", b.id, { status: decision.kind === "free" ? "cancelled" : "late_cancelled", cancelled_at: ctx.now().toISOString() });
+  if (!(await ctx.store.updateIf("private_bookings", b.id, { status: "confirmed" }, { status: decision.kind === "free" ? "cancelled" : "late_cancelled", cancelled_at: ctx.now().toISOString() }))) throw new AppError("This lesson was already cancelled.");
   const ledger = await ctx.store.list("credit_ledger", { where: { ref_id: b.id, reason: "booking" } });
   if (decision.restoreCredit) for (const l of ledger) await returnCredit(ctx, l.entitlement_id, b.id);
   // Paid by card and cancelled within policy → automatic full refund (splits reverse).

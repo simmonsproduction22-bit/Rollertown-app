@@ -4,7 +4,7 @@ import type { CheckIn, ClassSession, Member } from "@/lib/data/types";
 import { signingSecret } from "@/lib/env";
 import { AppError } from "@/lib/result";
 import { audit, mustGet, type Ctx } from "./context";
-import { findClassEntitlement } from "./bookings";
+import { changeCreditsUsed, findClassEntitlement } from "./bookings";
 import { waiverStatus } from "./waivers";
 import { emitWebhook } from "./webhooks";
 
@@ -82,7 +82,7 @@ export async function checkIn(ctx: Ctx, input: z.input<typeof checkInSchema>): P
       if (booking) await ctx.store.update("class_bookings", booking.id, row);
       else await ctx.store.insert("class_bookings", { ...row, created_at: ctx.now().toISOString() });
       if (entitlement) {
-        await ctx.store.update("entitlements", entitlement.id, { credits_used: entitlement.credits_used + 1, status: entitlement.credits_used + 1 >= entitlement.credits_total ? "exhausted" : "active" });
+        await changeCreditsUsed(ctx, entitlement.id, 1);
         await ctx.store.insert("credit_ledger", { gym_id: ctx.gym.id, entitlement_id: entitlement.id, delta: -1, reason: "booking", ref_id: session.id, created_at: ctx.now().toISOString() });
       }
     }
