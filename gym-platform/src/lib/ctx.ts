@@ -9,6 +9,7 @@ import { loadGym, type Ctx } from "@/lib/services/context";
 import { DEMO_GYM_ID } from "@/lib/seed/constants";
 import { fail } from "@/lib/result";
 import { isDemoMode } from "@/lib/env";
+import { safeNext } from "@/lib/auth/safe-next";
 
 export async function ctxFor(s: Session): Promise<Ctx> {
   return { store: s.store, gym: await loadGym(s.store, s.gymId), actor: { userId: s.userId, label: s.name, role: s.role }, payments: payments(), now: () => new Date() };
@@ -112,7 +113,9 @@ export async function elevate(ctx: Ctx): Promise<Ctx> {
   return { ...ctx, store: await serviceStore() };
 }
 
-export function withParam(url: string, key: string, value: string): string {
+/** Adds ?key=value to a same-site path. `url` often comes from a form field, so anything off-site falls back to "/". */
+export function withParam(rawUrl: string, key: string, value: string): string {
+  const url = safeNext(rawUrl, "/");
   const hashAt = url.indexOf("#");
   const hash = hashAt >= 0 ? url.slice(hashAt) : "";
   const [path, q = ""] = (hashAt >= 0 ? url.slice(0, hashAt) : url).split("?");

@@ -341,6 +341,80 @@ select pg_temp.expect('owner can make a manager an owner', (select count(*) from
 update gym_users set role = 'manager' where user_id = '00000000-0000-0000-0000-0000000000a5';
 select pg_temp.expect('owner can demote an owner', (select count(*) from gym_users where gym_id = '10000000-0000-0000-0000-00000000000a' and role = 'owner'), 1);
 
+-- ---- coach and gym write guards (0020) ----
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a3'; -- independent coach, gym A
+do $$ begin
+  begin
+    insert into products(gym_id, coach_id, kind, name, price_cents) values ('10000000-0000-0000-0000-00000000000b', '30000000-0000-0000-0000-000000000001', 'lesson_pack', 'Planted in gym B', 100);
+    raise exception 'FAIL: coach planted a product in another gym';
+  exception when insufficient_privilege then raise notice 'ok  coach cannot add a product to another gym';
+  end;
+  begin
+    insert into lesson_types(gym_id, coach_id, name, duration_min, price_cents) values ('10000000-0000-0000-0000-00000000000b', '30000000-0000-0000-0000-000000000001', 'Planted', 60, 100);
+    raise exception 'FAIL: coach planted a lesson type in another gym';
+  exception when insufficient_privilege then raise notice 'ok  coach cannot add a lesson type to another gym';
+  end;
+  begin
+    insert into message_threads(gym_id, coach_id, member_id) values ('10000000-0000-0000-0000-00000000000b', '30000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000003');
+    raise exception 'FAIL: coach opened a message thread in another gym';
+  exception when insufficient_privilege then raise notice 'ok  coach cannot message into another gym';
+  end;
+  begin
+    update coaches set default_coach_split_bps = 10000 where id = '30000000-0000-0000-0000-000000000001';
+    raise exception 'FAIL: coach raised their own pay split';
+  exception when insufficient_privilege then raise notice 'ok  coach cannot change their own pay split';
+  end;
+  begin
+    update coaches set rent_amount_cents = 0, employment = 'staff' where id = '30000000-0000-0000-0000-000000000001';
+    raise exception 'FAIL: coach changed their own rent or employment';
+  exception when insufficient_privilege then raise notice 'ok  coach cannot change their own rent or employment';
+  end;
+end $$;
+update coaches set bio = 'Boxing since 2009' where id = '30000000-0000-0000-0000-000000000001';
+select pg_temp.expect('coach can edit their own profile', (select count(*) from coaches where id = '30000000-0000-0000-0000-000000000001' and bio = 'Boxing since 2009'), 1);
+insert into lesson_types(id, gym_id, coach_id, name, duration_min, price_cents) values ('b1000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-00000000000a', '30000000-0000-0000-0000-000000000001', 'Boxing private', 60, 9000);
+insert into private_bookings(id, gym_id, coach_id, lesson_type_id, starts_at, ends_at) values ('b2000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-00000000000a', '30000000-0000-0000-0000-000000000001', 'b1000000-0000-0000-0000-000000000001', now() + interval '1 day', now() + interval '1 day 1 hour');
+select pg_temp.expect('coach can still add a lesson type and booking in their own gym', (select count(*) from private_bookings where id = 'b2000000-0000-0000-0000-000000000001'), 1);
+do $$ begin
+  begin
+    insert into private_booking_participants(gym_id, booking_id, member_id, price_cents) values ('10000000-0000-0000-0000-00000000000a', 'b2000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000003', 0);
+    raise exception 'FAIL: coach added a member of another gym to their booking';
+  exception when insufficient_privilege then raise notice 'ok  coach cannot add another gym''s member to a booking';
+  end;
+end $$;
+select pg_temp.expect('coach still cannot read the other gym''s member', (select count(*) from members where id = '20000000-0000-0000-0000-000000000003'), 0);
+
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a1'; -- owner gym A
+do $$ begin
+  begin
+    update gyms set platform_fee_bps = 0 where id = '10000000-0000-0000-0000-00000000000a';
+    raise exception 'FAIL: owner zeroed the platform fee';
+  exception when insufficient_privilege then raise notice 'ok  owner cannot change the platform fee';
+  end;
+  begin
+    update gyms set stripe_account_id = 'acct_someone_else', stripe_charges_enabled = true where id = '10000000-0000-0000-0000-00000000000a';
+    raise exception 'FAIL: owner rewrote the payment account';
+  exception when insufficient_privilege then raise notice 'ok  owner cannot rewrite the payment account';
+  end;
+end $$;
+update gyms set name = 'Gym A Renamed' where id = '10000000-0000-0000-0000-00000000000a';
+select pg_temp.expect('owner can still rename their gym', (select count(*) from gyms where id = '10000000-0000-0000-0000-00000000000a' and name = 'Gym A Renamed'), 1);
+insert into gyms(id, name, slug, platform_fee_bps, stripe_charges_enabled) values ('10000000-0000-0000-0000-00000000000c', 'Gym C', 'gym-c', 0, true);
+select pg_temp.expect('a new gym always starts on the standard fee with payments off', (select count(*) from gyms where id = '10000000-0000-0000-0000-00000000000c' and platform_fee_bps = 300 and not stripe_charges_enabled), 1);
+set local role postgres;
+delete from gyms where id = '10000000-0000-0000-0000-00000000000c';
+update gyms set name = 'Gym A' where id = '10000000-0000-0000-0000-00000000000a';
+
+-- 0021: the app saves a history entry and reads it back in one step. That must work for front desk.
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a4';
+with saved as (
+  insert into audit_log(gym_id, actor_user_id, action, entity) values ('10000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-0000000000a4', 'test.desk_sale', 'transactions') returning id
+) select pg_temp.expect('front desk can save a history entry and read it back', (select count(*) from saved), 1);
+select pg_temp.expect('front desk reads only the history entries they wrote', (select count(*) from audit_log where actor_user_id is distinct from '00000000-0000-0000-0000-0000000000a4'), 0);
+set local role postgres;
+
 set local role anon;
 select pg_temp.expect('anon sees public gyms', (select count(*) from gyms), 2);
 select pg_temp.expect('anon sees public products', (select count(*) from products), 1);

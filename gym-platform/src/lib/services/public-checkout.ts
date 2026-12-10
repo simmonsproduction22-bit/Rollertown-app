@@ -14,15 +14,32 @@ export const guestSchema = z.object({
   phone: z.string().trim().max(30).optional(),
 });
 
-/** Find the visitor by email, or add them as a prospect. Accounts are optional. */
-export async function findOrCreateGuest(ctx: Ctx, input: z.input<typeof guestSchema>): Promise<Member> {
+/**
+ * Find the visitor by email, or add them as a prospect. Accounts are optional.
+ *
+ * An email typed into a public form proves nothing about who is typing it.
+ * `created: false` means the email belongs to someone already on file, so the
+ * caller must not do anything on that person's behalf that costs them money
+ * or signs for them (charge a saved card, sign a waiver, replace their card).
+ */
+export async function findGuest(ctx: Ctx, input: z.input<typeof guestSchema>): Promise<{ member: Member; created: boolean }> {
   const g = guestSchema.parse(input);
   const name = g.name.split(/\s+/).filter(Boolean);
   const existing = await ctx.store.first("members", { where: { gym_id: ctx.gym.id, email: g.email } });
-  return existing ?? ctx.store.insert("members", {
+  if (existing) return { member: existing, created: false };
+  const member = await ctx.store.insert("members", {
     gym_id: ctx.gym.id, first_name: name[0].slice(0, 60), last_name: name.slice(1).join(" ").slice(0, 60) || "-",
     email: g.email, phone: g.phone || null, status: "trial", created_at: ctx.now().toISOString(),
   });
+  return { member, created: true };
+}
+export async function findOrCreateGuest(ctx: Ctx, input: z.input<typeof guestSchema>): Promise<Member> {
+  return (await findGuest(ctx, input)).member;
+}
+
+/** True when this person has a card or payment account on file that a charge could land on. */
+export async function hasPaymentOnFile(ctx: Ctx, member: Member): Promise<boolean> {
+  return !!member.stripe_customer_id || (await ctx.store.count("payment_methods", { where: { member_id: member.id } })) > 0;
 }
 
 export const publicCheckoutSchema = guestSchema.extend({ productId: z.string().uuid() });

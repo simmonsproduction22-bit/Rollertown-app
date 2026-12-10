@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { ctxFor, elevate, runAction, runMemberAction, publicCtx, withParam } from "@/lib/ctx";
 import { AppError, fail } from "@/lib/result";
+import { safeNext } from "@/lib/auth/safe-next";
 import { bookClass, bookPrivate, cancelClassBooking, cancelPrivate } from "@/lib/services/bookings";
 import { purchaseProduct } from "@/lib/services/checkout";
 import { signWaiver } from "@/lib/services/waivers";
@@ -13,8 +14,8 @@ import { markTrialAttended } from "@/lib/services/leads";
 import { unsubscribeLeadEmail, verifyUnsubscribeToken } from "@/lib/services/unsubscribe";
 import { serviceStore } from "@/lib/data";
 import { updateMyProfile } from "@/lib/services/people";
-import { findOrCreateGuest as guest, startPublicCheckout, type PublicCheckoutStart } from "@/lib/services/public-checkout";
-import type { Ctx } from "@/lib/services/context";
+import { findGuest, hasPaymentOnFile, startPublicCheckout, type PublicCheckoutStart } from "@/lib/services/public-checkout";
+import { mustGet, type Ctx } from "@/lib/services/context";
 
 const s = (f: FormData, k: string) => String(f.get(k) ?? "").trim();
 const escapeXml = (v: string) => v.replace(/[<>&"']/g, "");
@@ -57,7 +58,10 @@ export async function memberBuyAction(f: FormData) {
   await runMemberAction("/m/pay", async (ctx, sess) => {
     const memberId = s(f, "memberId") || sess.memberId || "";
     await assertMine(ctx, memberId, sess.memberId);
-    const r = await purchaseProduct(ctx, { productId: s(f, "productId"), memberId });
+    // Same rule as the public page: only what the gym sells online. Staff-only, hidden and $0 items are sold at the desk.
+    const product = await mustGet(ctx, "products", s(f, "productId"));
+    if (!product.is_active || !product.is_public || product.price_cents <= 0 || ["testing_fee", "mat_rent", "retail"].includes(product.kind)) throw new AppError("That option isn't for sale in the app. Ask the front desk.", 404);
+    const r = await purchaseProduct(ctx, { productId: product.id, memberId });
     if (r.transaction.status !== "succeeded") throw new AppError(`Card declined: ${r.transaction.failure_reason}. Update your card and try again.`);
     return `Paid $${(r.transaction.total_cents / 100).toFixed(2)}. Receipt ${r.transaction.receipt_number} emailed.`;
   });
@@ -128,23 +132,26 @@ async function limit(key: string, max = 5, windowMs = 10 * 60_000): Promise<void
   hits.set(k, [...recent, now]);
 }
 
-async function findOrCreateGuest(ctx: Ctx, f: FormData) {
-  return guest(ctx, { name: s(f, "name"), email: s(f, "email"), phone: s(f, "phone") || undefined });
+async function guestFromForm(ctx: Ctx, f: FormData) {
+  return findGuest(ctx, { name: s(f, "name"), email: s(f, "email"), phone: s(f, "phone") || undefined });
 }
 
 /** Book a trial class or a private with only an email. Accounts are optional. */
 export async function publicBookAction(f: FormData) {
   const slug = s(f, "slug");
-  const backUrl = s(f, "back") || `/g/${slug}`;
+  const backUrl = safeNext(s(f, "back"), `/g/${slug}`);
   let target: string;
   try {
     await limit("public-book");
     const ctx = await publicCtx(slug);
-    const member = await findOrCreateGuest(ctx, f);
+    const { member, created } = await guestFromForm(ctx, f);
+    // Typing an email is not proof of who you are: only a new prospect, or someone still trying the gym out, is signed for here.
+    const mayActFor = created || member.status === "trial" || member.status === "lead";
     if (s(f, "kind") === "trial") {
       if (f.get("waiver") !== "on") throw new AppError("Please accept the waiver to book.");
       const tpl = (await ctx.store.list("waiver_templates", { where: { gym_id: ctx.gym.id, is_current: true } }))[0];
       const signed = tpl ? await ctx.store.first("waiver_signatures", { where: { member_id: member.id, template_id: tpl.id } }) : null;
+      if (tpl && !signed && !mayActFor) throw new AppError("This email already belongs to a member. Sign in to the member app to sign the waiver and book.");
       if (tpl && !signed) {
         await signWaiver(ctx, {
           templateId: tpl.id, memberId: member.id, signerName: s(f, "name"), relationship: "self", signerEmail: member.email ?? "",
@@ -160,6 +167,8 @@ export async function publicBookAction(f: FormData) {
     } else {
       const lt = await ctx.store.get("lesson_types", s(f, "lessonTypeId"));
       if (!lt || lt.gym_id !== ctx.gym.id) throw new AppError("Lesson not found", 404);
+      // Never charge a card on file from a page that needs no sign-in.
+      if (!created && await hasPaymentOnFile(ctx, member)) throw new AppError("This email already has an account with a card on file. Sign in to the member app to book, or ask the front desk.");
       const b = await bookPrivate(ctx, { coachId: s(f, "coachId"), lessonTypeId: lt.id, startsAt: s(f, "startsAt"), memberIds: [member.id], pay: "card" });
       await ctx.store.update("private_bookings", b.id, { booked_by_email: member.email, booked_by_name: s(f, "name") });
       target = withParam(backUrl, "msg", `Booked! $${(lt.price_cents / 100).toFixed(2)} charged. Confirmation sent to ${member.email}.`);

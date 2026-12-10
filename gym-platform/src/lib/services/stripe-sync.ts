@@ -201,14 +201,18 @@ async function txnByCharge(store: Store, chargeId: string, paymentIntentId: stri
     ?? (paymentIntentId ? store.first("transactions", { where: { stripe_payment_intent_id: paymentIntentId } }) : null);
 }
 
-/** Card entered in the Payment Element becomes the member's default card. */
+/**
+ * Card entered in the Payment Element on the public page. It becomes the
+ * default only when the person has no default card yet: the public page takes
+ * any email, so it must not be able to swap out a member's existing card.
+ */
 async function saveCard(ctx: Ctx, member: Member, customerId: string | null, paymentMethodId: string | null) {
   if (customerId && !member.stripe_customer_id) await ctx.store.update("members", member.id, { stripe_customer_id: customerId });
   if (!paymentMethodId) return;
   const cards = await ctx.store.list("payment_methods", { where: { member_id: member.id } });
   if (cards.some((c) => c.stripe_payment_method_id === paymentMethodId)) return;
-  for (const c of cards.filter((x) => x.is_default)) await ctx.store.update("payment_methods", c.id, { is_default: false });
-  await ctx.store.insert("payment_methods", { gym_id: ctx.gym.id, member_id: member.id, stripe_payment_method_id: paymentMethodId, brand: null, last4: null, exp_month: null, exp_year: null, is_default: true, source: "new", created_at: ctx.now().toISOString() });
+  const isDefault = !cards.some((x) => x.is_default);
+  await ctx.store.insert("payment_methods", { gym_id: ctx.gym.id, member_id: member.id, stripe_payment_method_id: paymentMethodId, brand: null, last4: null, exp_month: null, exp_year: null, is_default: isDefault, source: "new", created_at: ctx.now().toISOString() });
 }
 
 /** Packages bought on the public page: grant credits once. */

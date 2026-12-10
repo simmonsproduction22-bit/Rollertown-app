@@ -20,12 +20,19 @@ const BLURB: Record<keyof typeof DEMO_USERS, string> = {
   guardian: "Priya: parent managing two kids' accounts.",
 };
 
-export default function LoginPage() {
+const PROBLEMS: Record<string, string> = {
+  link: "That sign-in link didn't work. Links expire, and must be opened in the same browser you asked from. Send yourself a new one below.",
+  norole: "You're signed in, but this email isn't linked to a gym yet. Ask the gym to invite this exact email address, or set up a new gym.",
+};
+
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ err?: string }> }) {
   const demo = isDemoMode();
+  const problem = PROBLEMS[(await searchParams).err ?? ""];
   return (
     <main id="main" className="mx-auto max-w-3xl px-4 py-12">
       <Link href="/" className="text-lg font-bold"><span className="text-brand-ink">■</span> [ProductName]</Link>
       <h1 className="mt-6 text-3xl font-bold">Sign in</h1>
+      {problem && !demo && <p role="alert" className="mt-4 rounded-lg border border-line bg-surface p-3 text-sm">{problem} {problem === PROBLEMS.norole && <Link href="/onboarding" className="font-semibold text-brand-ink underline">Set up a gym</Link>}</p>}
       {demo ? (
         <>
           <p className="mt-2 text-muted">Demo mode: no keys configured, so you&apos;re exploring <strong className="text-fg">Iron MMA</strong> with seeded data. Pick a role:</p>

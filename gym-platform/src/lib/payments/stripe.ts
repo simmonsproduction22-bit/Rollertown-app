@@ -1,6 +1,7 @@
 import "server-only";
 import Stripe from "stripe";
-import { env, stripeEnabled } from "@/lib/env";
+import { env, isDemoMode, stripeEnabled } from "@/lib/env";
+import { AppError } from "@/lib/result";
 import type { SyncEvent } from "./events";
 import type { PaymentsProvider, SubscriptionResult } from "./provider";
 import { stubPayments } from "./stub";
@@ -103,8 +104,23 @@ export const stripePayments: PaymentsProvider = {
   },
 };
 
+/**
+ * Stripe when keys are set. The pretend card processor is for demo mode only:
+ * a real gym with no payment keys must not "sell" things without taking money,
+ * so there every payment call is refused with a plain message.
+ */
+const NOT_SET_UP = "Card payments aren't set up for this gym yet.";
+const unconfiguredPayments = new Proxy(stubPayments, {
+  get(target, prop, receiver) {
+    if (prop === "mode") return "stripe";
+    const v = Reflect.get(target, prop, receiver);
+    return typeof v === "function" ? async () => { throw new AppError(NOT_SET_UP, 503, "PAYMENTS_NOT_CONFIGURED"); } : v;
+  },
+}) as PaymentsProvider;
+
 export function payments(): PaymentsProvider {
-  return stripeEnabled() ? stripePayments : stubPayments;
+  if (stripeEnabled()) return stripePayments;
+  return isDemoMode() ? stubPayments : unconfiguredPayments;
 }
 
 export function stripeClient(): Stripe | null {

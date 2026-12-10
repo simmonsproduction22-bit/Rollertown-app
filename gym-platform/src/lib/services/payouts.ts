@@ -91,6 +91,12 @@ export async function completePrivateLesson(ctx: Ctx, input: z.input<typeof less
 
     if (entId) {
       const ent = await mustGet(ctx, "entitlements", entId);
+      // The credit must be this participant's, and really spent on this lesson (bookPrivate writes that ledger row).
+      const spent = ent.member_id === p.member_id && await ctx.store.first("credit_ledger", { where: { entitlement_id: ent.id, ref_id: b.id, reason: "booking" } });
+      if (!spent) {
+        await writeLesson(ctx, { b, coach, memberId: p.member_id, amount: 0, description: `${label}: no credit was used for this lesson. Add an adjustment if the coach is owed.`, transactionId: null, entitlementId: null, earnedOn, nowIso }, entries);
+        continue;
+      }
       const credits = await originalCredits(ctx, ent.id, ent.credits_total);
       const index = await ctx.store.count("coach_ledger_entries", { where: { entitlement_id: ent.id, kind: "lesson" } });
       const pkgTxn = ent.transaction_id ? await ctx.store.get("transactions", ent.transaction_id) : null;

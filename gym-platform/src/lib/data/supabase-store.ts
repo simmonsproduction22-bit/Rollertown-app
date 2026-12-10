@@ -36,19 +36,38 @@ function fail(table: string, error: { message: string; code?: string }): never {
   throw new StoreError(`${table}: ${error.message}`, error.code ?? "DB_ERROR");
 }
 
+const PAGE = 1000;
+
 /** Live store. Pass a client built from the user's session so RLS applies. */
 export class SupabaseStore implements Store {
   readonly kind = "supabase" as const;
   constructor(private readonly client: SupabaseClient) {}
 
+  /**
+   * Hosted Supabase returns at most 1000 rows per request. Without a limit we
+   * read page after page so long lists (members, sessions, bookings) are never
+   * silently cut short. `id` breaks ties so pages don't overlap or skip rows.
+   */
   async list<N extends TableName>(table: N, query?: Query<Tables[N]>): Promise<Tables[N][]> {
-    const { data, error } = await applyQuery(this.client.from(table).select("*"), query as Query<unknown>);
-    if (error) fail(table, error);
-    return (data ?? []) as Tables[N][];
+    const q = query as Query<unknown> | undefined;
+    if (q?.limit) {
+      const { data, error } = await applyQuery(this.client.from(table).select("*"), q);
+      if (error) fail(table, error);
+      return (data ?? []) as Tables[N][];
+    }
+    const out: Tables[N][] = [];
+    for (let from = 0; ; from += PAGE) {
+      const { data, error } = await applyQuery(this.client.from(table).select("*"), q).order("id", { ascending: true }).range(from, from + PAGE - 1);
+      if (error) fail(table, error);
+      out.push(...((data ?? []) as Tables[N][]));
+      if ((data ?? []).length < PAGE) return out;
+    }
   }
 
   async get<N extends TableName>(table: N, id: string): Promise<Tables[N] | null> {
     const { data, error } = await this.client.from(table).select("*").eq("id", id).maybeSingle();
+    // A mistyped link ("not a valid id") is simply "not found", same as the demo store.
+    if (error?.code === "22P02") return null;
     if (error) fail(table, error);
     return (data as Tables[N]) ?? null;
   }

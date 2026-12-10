@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { NextResponse, type NextRequest } from "next/server";
 import { finishScheduledCancellations } from "@/lib/services/memberships";
 import { serviceStore } from "@/lib/data";
@@ -23,7 +24,8 @@ import { log } from "@/lib/log";
  */
 export async function GET(req: NextRequest) {
   const secret = process.env.CRON_SECRET;
-  if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
+  const given = Buffer.from(req.headers.get("authorization") ?? ""), want = Buffer.from(`Bearer ${secret ?? ""}`);
+  if (!secret || given.length !== want.length || !timingSafeEqual(given, want)) return NextResponse.json({ success: false, error: "Unauthorized" }, { status: 401 });
   const store = await serviceStore();
   const now = new Date();
   const summary: Record<string, number> = { reminders: 0, automations: 0, retries: 0, sessions: 0 };

@@ -82,18 +82,21 @@ export async function runImport(ctx: Ctx, input: { text: string; entity: ImportE
 // ---------------------------------------------------------------- export
 const SECRET_COLUMNS: Record<string, string[]> = { api_keys: ["key_hash"], webhook_endpoints: ["secret"], gym_invites: ["token_hash"] };
 
+/** Names come from public forms: keep only characters that are safe in a file name. */
+const fileSafe = (v: string) => v.replace(/[^A-Za-z0-9_-]+/g, "_").slice(0, 40) || "_";
+
 /** One-click full export: a CSV per table + every signed waiver as a PDF. Free, always. */
 export async function exportZip(ctx: Ctx): Promise<Uint8Array> {
   const zip = new JSZip();
   for (const table of TABLE_ORDER) {
     const rows = table === "gyms" ? [ctx.gym] : await ctx.store.list(table, { where: { gym_id: ctx.gym.id } } as never);
     const clean = (rows as unknown as Record<string, unknown>[]).map((r) => Object.fromEntries(Object.entries(r).filter(([k]) => !SECRET_COLUMNS[table]?.includes(k)).map(([k, v]) => [k, v !== null && typeof v === "object" ? JSON.stringify(v) : v])));
-    zip.file(`csv/${table}.csv`, Papa.unparse(clean.length ? clean : [{}]));
+    zip.file(`csv/${table}.csv`, Papa.unparse(clean.length ? clean : [{}], { escapeFormulae: true }));
   }
   const sigs = await ctx.store.list("waiver_signatures", { where: { gym_id: ctx.gym.id } });
   for (const s of sigs) {
     const [tpl, m] = await Promise.all([ctx.store.get("waiver_templates", s.template_id), ctx.store.get("members", s.member_id)]);
-    if (tpl && m) zip.file(`waivers/${m.last_name}_${m.first_name}_${s.id.slice(0, 8)}_v${s.template_version}.pdf`, await waiverPdf(ctx, tpl, s, m));
+    if (tpl && m) zip.file(`waivers/${fileSafe(m.last_name)}_${fileSafe(m.first_name)}_${s.id.slice(0, 8)}_v${s.template_version}.pdf`, await waiverPdf(ctx, tpl, s, m));
   }
   zip.file("README.txt", `Full data export for ${ctx.gym.name}\nGenerated ${ctx.now().toISOString()}\nOne CSV per table (UTF-8, header row). Waivers as signed PDFs. No exit fees, ever.\n`);
   await audit(ctx, "export.downloaded", "gyms", ctx.gym.id, { waivers: sigs.length });

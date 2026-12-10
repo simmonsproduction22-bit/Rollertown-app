@@ -36,9 +36,18 @@ export function mindbodyConfigured(): boolean {
   return Boolean(env.mindbodyApiKey && env.mindbodySiteId && env.mindbodyStaffUsername && env.mindbodyStaffPassword);
 }
 
+/**
+ * Demo mode: sample data in memory, pick-a-role sign-in, nothing real is sent.
+ * A production server is in demo mode ONLY when DEMO_MODE=true is set on
+ * purpose. Missing database settings must never quietly turn a real
+ * deployment into one where anyone can sign in as the owner, so there the
+ * answer is "not demo" and pages fail with a configuration error instead.
+ * Local development and tests still fall back to demo with blank keys.
+ */
 export function isDemoMode(): boolean {
   if (process.env.DEMO_MODE === "true") return true;
   if (process.env.DEMO_MODE === "false") return false;
+  if (process.env.NODE_ENV === "production") return false;
   return !env.supabaseUrl || !env.supabaseAnonKey;
 }
 

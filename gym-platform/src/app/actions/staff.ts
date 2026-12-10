@@ -20,6 +20,8 @@ import { savePlan, setPlanActive } from "@/lib/services/plans";
 import { matchCardMigration, setMigrationStatus, startCardMigration, uploadMappingFile } from "@/lib/services/card-migrations";
 import { mustGet } from "@/lib/services/context";
 import { AppError } from "@/lib/result";
+import { isDemoMode } from "@/lib/env";
+import { GYM_COOKIE } from "@/lib/auth/session";
 import { createApiKey, createWebhook, revokeApiKey, runImport } from "@/lib/services/data-io";
 import { publishWaiverVersion } from "@/lib/services/waivers";
 import { settingsSchema } from "@/lib/domain/settings";
@@ -225,7 +227,7 @@ export async function apiKeyAction(f: FormData) {
   await runAction("developers.manage", "/app/developers", async (ctx) => {
     raw = (await createApiKey(ctx, { name: s(f, "name"), scopes: f.getAll("scope").map(String) as ("read" | "write")[] })).raw;
     // Shown once via a short-lived httpOnly cookie, never in the URL (history/logs).
-    (await cookies()).set("gp_new_key", raw, { httpOnly: true, sameSite: "strict", path: "/app/developers", maxAge: 120 });
+    (await cookies()).set("gp_new_key", raw, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "strict", path: "/app/developers", maxAge: 120 });
     return "Key created. Copy it below now; it won't be shown again.";
   });
 }
@@ -239,7 +241,14 @@ export async function switchDemoRole(f: FormData) {
   redirect(homeFor(role as never));
 }
 export async function signOut() {
-  (await cookies()).delete("gp_demo_role");
+  const jar = await cookies();
+  jar.delete("gp_demo_role");
+  if (!isDemoMode()) {
+    // End the real session too, so the next person at a shared tablet isn't signed in as this one.
+    const { supabaseForUser } = await import("@/lib/supabase/server");
+    await (await supabaseForUser()).auth.signOut().catch(() => {});
+    jar.delete(GYM_COOKIE);
+  }
   redirect("/login");
 }
 
