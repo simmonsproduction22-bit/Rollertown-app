@@ -1,6 +1,7 @@
 import { GymLogo } from "@/components/gym-logo";
 import { RegisterServiceWorker } from "@/components/register-sw";
 import { QrScanner } from "@/components/qr-scanner";
+import { KioskOffline } from "@/components/kiosk-offline";
 import { brandProps } from "@/lib/domain/brand";
 import { one, pageCtx, type SP } from "@/lib/ctx";
 import { staffCheckInAction } from "@/app/actions/staff";
@@ -37,7 +38,8 @@ export default async function Kiosk({ searchParams }: { searchParams: SP }) {
         ))}
         {q.length >= 2 && matches.length === 0 && <li className="text-center text-muted sm:col-span-2">No match. Ask the front desk.</li>}
       </ul>
-      <form action={kioskQrAction} className="mt-auto pt-10"><label className="block text-center text-sm text-muted" htmlFor="token">Or scan your QR code from the member app</label><QrScanner inputName="token" /><input id="token" name="token" autoComplete="off" className="input mt-3 text-center" placeholder="Or use a handheld scanner here" /></form>
+      <KioskOffline formId="kiosk-qr" />
+      <form id="kiosk-qr" action={kioskQrAction} className="mt-auto pt-10"><label className="block text-center text-sm text-muted" htmlFor="token">Or scan your QR code from the member app</label><QrScanner inputName="token" /><input id="token" name="token" autoComplete="off" className="input mt-3 text-center" placeholder="Or use a handheld scanner here" /></form>
       <RegisterServiceWorker />
     </main>
   );

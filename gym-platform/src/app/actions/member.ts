@@ -1,12 +1,13 @@
 "use server";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
-import { elevate, runAction, runMemberAction, publicCtx, withParam } from "@/lib/ctx";
+import { ctxFor, elevate, runAction, runMemberAction, publicCtx, withParam } from "@/lib/ctx";
 import { AppError, fail } from "@/lib/result";
 import { bookClass, bookPrivate, cancelClassBooking, cancelPrivate } from "@/lib/services/bookings";
 import { purchaseProduct } from "@/lib/services/checkout";
 import { signWaiver } from "@/lib/services/waivers";
-import { checkIn, verifyQrToken } from "@/lib/services/checkin";
+import { checkIn, syncOfflineCheckIns, verifyQrToken, type OfflineSyncResult } from "@/lib/services/checkin";
+import { authorize } from "@/lib/auth/session";
 import { createLead, moveLead } from "@/lib/services/comms";
 import { markTrialAttended } from "@/lib/services/leads";
 import { unsubscribeLeadEmail, verifyUnsubscribeToken } from "@/lib/services/unsubscribe";
@@ -101,6 +102,18 @@ export async function kioskQrAction(f: FormData) {
     if (r.trialAttended) await markTrialAttended(await elevate(ctx), r.member.id);
     return `✓ ${r.member.first_name} checked in${r.className ? ` to ${r.className}` : ""}.${r.warnings.length ? ` ⚠ ${r.warnings.join(" · ")}` : ""}`;
   });
+}
+
+/** QR scans the kiosk saved while it had no internet. Called by the kiosk page once it is back online. */
+export async function kioskOfflineSyncAction(scans: { token: string; at: string }[]): Promise<Omit<OfflineSyncResult, "trialMemberIds"> | { error: string }> {
+  try {
+    const ctx = await ctxFor(await authorize("checkin.kiosk"));
+    const { trialMemberIds, ...result } = await syncOfflineCheckIns(ctx, Array.isArray(scans) ? scans : []);
+    if (trialMemberIds.length) { const high = await elevate(ctx); for (const id of trialMemberIds) await markTrialAttended(high, id); }
+    return result;
+  } catch (e) {
+    return { error: fail(e).error ?? "Could not send the saved check-ins." };
+  }
 }
 
 // ------------------------------------------------------------ public (no account)

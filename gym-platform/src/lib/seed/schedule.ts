@@ -45,7 +45,7 @@ export function seedSchedule(b: SeedBuilder, gs: GymSeed): ScheduleSeed {
     ["comp", 5, "19:00", R, "cage", 8], ["boxing", 1, "12:00", N, "ring", 10],
   ];
 
-  const tz = "America/New_York";
+  const tz = "America/Chicago";
   const from = b.date(21), to = b.date(-14);
   const sessions: ClassSession[] = [];
   for (const [key, weekday, time, coach, roomKey, cap] of slots) {

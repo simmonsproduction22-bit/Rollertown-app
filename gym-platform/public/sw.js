@@ -3,15 +3,18 @@
  *  - Built files (/_next/static, icons) are kept on the device, so the app opens fast.
  *  - The member home page (/m, with the check-in QR code) is saved each time it
  *    loads, and shown from that copy when there is no signal.
+ *  - The kiosk page (/kiosk, without a name search) is saved the same way, so a
+ *    tablet that reloads with no internet still opens the kiosk. Scans made
+ *    there are kept by the page itself and sent when the connection returns.
  *  - Any other page with no signal shows a short "you're offline" page.
  *  - Nothing is ever sent from here: forms and payments always need a connection.
  * The saved member page is deleted when the sign-in page loads (i.e. on sign-out).
  */
-const VERSION = "v1";
+const VERSION = "v2";
 const STATIC = `static-${VERSION}`;
 const PAGES = `pages-${VERSION}`;
 const OFFLINE_URL = "/offline.html";
-const SAVED_PAGES = ["/m"];
+const SAVED_PAGES = ["/m", "/kiosk"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(STATIC).then((c) => c.add(OFFLINE_URL)).then(() => self.skipWaiting()));
@@ -34,7 +37,7 @@ self.addEventListener("fetch", (e) => {
       try {
         const res = await fetch(req);
         if (url.pathname === "/login") await caches.delete(PAGES);
-        else if (SAVED_PAGES.includes(url.pathname) && res.ok && !res.redirected) (await caches.open(PAGES)).put(url.pathname, res.clone());
+        else if (SAVED_PAGES.includes(url.pathname) && !url.search && res.ok && !res.redirected) (await caches.open(PAGES)).put(url.pathname, res.clone());
         return res;
       } catch {
         const saved = SAVED_PAGES.includes(url.pathname) ? await (await caches.open(PAGES)).match(url.pathname) : null;

@@ -10,10 +10,11 @@ const os = require('node:os');
 const path = require('node:path');
 
 const MEMBER = 'd0000000-0000-4000-8000-0000000000e1';
-const token = () => {
-  const d = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-  const sig = crypto.createHmac('sha256', process.env.WEBHOOK_SIGNING_SECRET || 'dev-only-qr-secret').update(`${MEMBER}.${d}`).digest('base64url').slice(0, 22);
-  return `${MEMBER}.${d}.${sig}`;
+const GUARDIAN = 'd0000000-0000-4000-8000-0000000000e2';
+const token = (member = MEMBER, when = new Date()) => {
+  const d = when.toISOString().slice(0, 10).replace(/-/g, '');
+  const sig = crypto.createHmac('sha256', process.env.WEBHOOK_SIGNING_SECRET || 'dev-only-qr-secret').update(`${member}.${d}`).digest('base64url').slice(0, 22);
+  return `${member}.${d}.${sig}`;
 };
 
 /** A short Y4M video (what Chromium's fake camera plays) showing one QR code. */
@@ -66,6 +67,35 @@ function qrVideo(text, file) {
   if (!/camera/i.test(out.noCamera ?? '')) fail('no-camera message: ' + out.noCamera);
   out.noSideScroll = await p.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
   if (!out.noSideScroll) fail('kiosk scrolls sideways on a phone');
+  await b.close();
+
+  // 3. No internet: a scanned code is saved on the tablet, then sent when the connection returns.
+  //    A scan older than two hours is not counted and is listed for the front desk.
+  b = await chromium.launch();
+  c = await b.newContext({ viewport: { width: 820, height: 1180 } });
+  await c.addCookies([{ name: 'gp_demo_role', value: 'front_desk', url: B }]);
+  p = await c.newPage();
+  await p.goto(B + '/kiosk');
+  await p.waitForLoadState('networkidle');
+  const old = new Date(Date.now() - 3 * 3600_000);
+  await p.evaluate((scan) => localStorage.setItem('gp_kiosk_offline_scans', JSON.stringify([scan])), { token: token(MEMBER, old), at: old.toISOString() });
+  await c.setOffline(true);
+  out.offlineBanner = (await p.locator('[data-offline-banner]').textContent({ timeout: 5000 }))?.trim();
+  await p.fill('#token', 'not-a-code');
+  await p.press('#token', 'Enter');
+  out.offlineBadCode = (await p.locator('[data-offline-note]').textContent())?.trim();
+  await p.fill('#token', token(GUARDIAN));
+  await p.press('#token', 'Enter');
+  out.offlineSaved = (await p.locator('[data-offline-note]').textContent())?.trim();
+  out.offlineWaiting = (await p.locator('[data-offline-waiting]').textContent())?.trim();
+  out.stayedOnKiosk = p.url().replace(B, '');
+  if (!/Saved/.test(out.offlineSaved ?? '') || !/^2 saved/.test(out.offlineWaiting ?? '') || out.stayedOnKiosk !== '/kiosk') fail('offline save: ' + JSON.stringify(out));
+  await c.setOffline(false);
+  out.offlineReport = (await p.locator('[data-offline-report]').textContent({ timeout: 15000 }))?.trim();
+  if (!/Checked in from saved scans: Priya Shah/.test(out.offlineReport ?? '')) fail('offline sync: ' + out.offlineReport);
+  if (!/more than 2 hours old[^.]*\.[^.]*Alex Morgan/.test(out.offlineReport ?? '')) fail('late scan not listed: ' + out.offlineReport);
+  out.queueAfter = await p.evaluate(() => localStorage.getItem('gp_kiosk_offline_scans'));
+  if (out.queueAfter !== '[]') fail('queue not cleared: ' + out.queueAfter);
   await b.close();
   console.log(JSON.stringify(out, null, 1));
 })().catch((e) => { console.error(e.message); process.exit(1); });
