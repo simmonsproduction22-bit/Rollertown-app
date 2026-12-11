@@ -33,6 +33,7 @@
   },
   "devDependencies": {
     "@eslint/eslintrc": "3.3.7",
+    "@netlify/plugin-nextjs": "^5.16.11",
     "@types/node": "22.18.6",
     "@types/papaparse": "5.3.16",
     "@types/qrcode": "1.5.5",

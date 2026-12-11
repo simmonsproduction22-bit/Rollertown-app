@@ -4,3 +4,9 @@
 [build]
   command = "npm run build"
   publish = ".next"
+
+# Turns the Next.js build into a running app on Netlify (pages are rendered by
+# a server function). Without it only loose files are uploaded and every page
+# is "not found".
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
