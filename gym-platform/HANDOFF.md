@@ -14,11 +14,11 @@ Screenshots are in `docs/screenshots/`.
 cd gym-platform
 npm install
 npm run dev          # http://localhost:3000, demo mode when Supabase keys are blank
-npm test             # 302 vitest tests
+npm test             # 307 vitest tests
 npm run typecheck
 npm run lint         # ESLint (Next.js rules), zero warnings allowed
 npm run check        # lint + typecheck + tests
-DATABASE_URL=postgres://... scripts/verify-schema.sh   # migrations 0001–0021 + 116 RLS checks on an empty Postgres
+DATABASE_URL=postgres://... scripts/verify-schema.sh   # migrations 0001–0022 + 125 RLS checks on an empty Postgres
 ```
 
 Go to `/login` and pick a role. Key routes: `/app` (staff), `/m` (member phone app), `/kiosk`, `/g/iron-mma` (public page with Buy), `/onboarding`.
@@ -29,7 +29,7 @@ CI: `.github/workflows/gym-platform.yml` runs lint, typecheck, unit tests, the s
 
 ## Done and verified
 
-Verified by: 302 vitest tests; 116 row-level-security checks on real Postgres 16 (76 tables, all with RLS forced); the full seed loading under every constraint; `next build` passing; and Playwright runs of trial booking, refunds, member booking, the Simple dashboard, the Alumni tab, Coach payouts, the plan editor, the card migration Start flow, public-page Buy, payment recovery, the Zen Planner preview/import, missed calls and lead follow-up, and the automation editor (demo).
+Verified by: 307 vitest tests; 125 row-level-security checks on real Postgres 16 (76 tables, all with RLS forced); the full seed loading under every constraint; `next build` passing; and Playwright runs of trial booking, refunds, member booking, the Simple dashboard, the Alumni tab, Coach payouts, the plan editor, the card migration Start flow, public-page Buy, payment recovery, the Zen Planner preview/import, missed calls and lead follow-up, and the automation editor (demo).
 
 - **Database:** migrations `0001`–`0017`, every table with RLS enabled and forced. Roles: owner, manager, front desk, head coach, staff coach, independent coach, member, guardian, anonymous storefront. Tests confirm gyms can't see each other's data.
 - **Security (round 2):** members can only change their own contact fields (`0010` trigger allowlist). They can no longer write bookings directly. Member self-service runs on the service store, but only after ownership and gym checks. Staff actions that took a bare ID now go through `mustGet`, which checks `gym_id`.
@@ -108,7 +108,7 @@ The product name is still `[ProductName]`. The sample gym is **Iron MMA** (slug 
 3. **Zen Planner:** run Preview on a real export from a pilot gym and adjust the column guesses in `ZP_FIELDS` if needed. For live sync, get Daxko Partners API access (see `docs/ZENPLANNER_SETUP.md`).
 4. **Mindbody sandbox validation:** follow `docs/MINDBODY_SETUP.md` §3, mark checks verified, then try live on one gym.
 5. **Enforce plan class caps** at booking. Add a second webhook secret for Connect account events.
-6. **Auth:** changing roles, removing people and assigning locations are done (Settings → Roles, `src/lib/services/team.ts`, migration 0019). Still open: a staff member's assigned locations are recorded but don't yet filter what they see, and there's no multi-gym switcher.
+6. **Auth:** changing roles, removing people and assigning locations are done (Settings → Roles, `src/lib/services/team.ts`, migration 0019). Staff limited to locations are blocked from other locations' classes, bookings, check-ins, rooms, stock and belt tests, in the database (migration 0022, restrictive policies) and in the app (`src/lib/data/location-store.ts`); owners are never limited, and a limited person can't change location limits. Still open: there's no multi-gym switcher.
 7. **Shared rate limiting** (Redis or Upstash) and a CAPTCHA on public forms.
 8. **Kiosk and phone app:** done: camera QR scanning on the kiosk (`src/components/qr-scanner.tsx`), a per-gym install manifest and icon for the member app (`/m/manifest.webmanifest`, `/m/icon`), and a service worker (`public/sw.js`) that keeps the member's check-in code available offline. Still open: kiosk check-ins while the kiosk itself is offline (needs a rule for how late a queued check-in may be recorded), and push notifications (needs VAPID keys).
 9. **Curriculum and testing:** video uploads; belt-testing payment in the app.
@@ -127,7 +127,7 @@ The product name is still `[ProductName]`. The sample gym is **Iron MMA** (slug 
 - **Business logic** lives in `src/lib/services/*` as functions taking a `Ctx`. Pure rules live in `src/lib/domain/*` with unit tests.
 - **Money paths:** `openTransaction` → charge → `settleTransaction` / `failTransaction` (`src/lib/services/checkout.ts`). Webhooks settle the same rows. `grantProduct` is idempotent.
 - **Server actions** use `runAction(capability, backUrl, fn)` (or `runMemberAction` for members). `redirect()` must be called outside try/catch.
-- **A new table** needs: a numbered migration (`0022+`) with RLS enabled and forced plus policies; a row type and entry in `Tables`; a place in `TABLE_ORDER`; demo defaults in `defaults.ts`; secret columns excluded from export in `data-io.ts`; and checks in `supabase/test/rls_test.sql`.
+- **A new table** needs: a numbered migration (`0023+`) with RLS enabled and forced plus policies; a row type and entry in `Tables`; a place in `TABLE_ORDER`; demo defaults in `defaults.ts`; secret columns excluded from export in `data-io.ts`; and checks in `supabase/test/rls_test.sql`.
 - **Tests** mock `server-only` at the top: `vi.mock("server-only", () => ({}))`.
 
 ## Env names (fill in yourself; never commit)

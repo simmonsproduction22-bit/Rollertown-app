@@ -406,6 +406,59 @@ set local role postgres;
 delete from gyms where id = '10000000-0000-0000-0000-00000000000c';
 update gyms set name = 'Gym A' where id = '10000000-0000-0000-0000-00000000000a';
 
+-- 0022: staff limited to a location are blocked from the other locations.
+set local role postgres;
+insert into locations(id, gym_id, name) values
+  ('60000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-00000000000a', 'North'),
+  ('60000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-00000000000a', 'South');
+insert into class_types(id, gym_id, name) values ('61000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-00000000000a', 'BJJ');
+insert into class_sessions(id, gym_id, class_type_id, location_id, starts_at, ends_at, capacity) values
+  ('62000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-00000000000a', '61000000-0000-0000-0000-000000000001', '60000000-0000-0000-0000-000000000001', now() + interval '1 day', now() + interval '25 hours', 10),
+  ('62000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-00000000000a', '61000000-0000-0000-0000-000000000001', '60000000-0000-0000-0000-000000000002', now() + interval '1 day', now() + interval '25 hours', 10),
+  ('62000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-00000000000a', '61000000-0000-0000-0000-000000000001', null, now() + interval '1 day', now() + interval '25 hours', 10);
+insert into class_bookings(gym_id, session_id, member_id) values
+  ('10000000-0000-0000-0000-00000000000a', '62000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000002'),
+  ('10000000-0000-0000-0000-00000000000a', '62000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000002');
+update gym_users set location_ids = array['60000000-0000-0000-0000-000000000001']::uuid[] where user_id in ('00000000-0000-0000-0000-0000000000a4', '00000000-0000-0000-0000-0000000000a5');
+set local role authenticated;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a4';
+select pg_temp.expect('limited desk sees its own location and location-free classes only', (select count(*) from class_sessions where gym_id = '10000000-0000-0000-0000-00000000000a'), 2);
+select pg_temp.expect('limited desk sees bookings at its own location only', (select count(*) from class_bookings where gym_id = '10000000-0000-0000-0000-00000000000a'), 1);
+do $$ begin
+  begin
+    insert into check_ins(gym_id, member_id, location_id, method) values ('10000000-0000-0000-0000-00000000000a', '20000000-0000-0000-0000-000000000002', '60000000-0000-0000-0000-000000000002', 'staff');
+    raise exception 'FAIL: limited desk checked someone in at another location';
+  exception when insufficient_privilege then raise notice 'ok  limited desk cannot check in at another location';
+  end;
+  begin
+    insert into class_bookings(gym_id, session_id, member_id) values ('10000000-0000-0000-0000-00000000000a', '62000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000001');
+    raise exception 'FAIL: limited desk booked a class at another location';
+  exception when insufficient_privilege then raise notice 'ok  limited desk cannot book a class at another location';
+  end;
+end $$;
+insert into check_ins(gym_id, member_id, location_id, method) values ('10000000-0000-0000-0000-00000000000a', '20000000-0000-0000-0000-000000000002', '60000000-0000-0000-0000-000000000001', 'staff');
+select pg_temp.expect('limited desk can check in at its own location', (select count(*) from check_ins where location_id = '60000000-0000-0000-0000-000000000001'), 1);
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a5';
+do $$ begin
+  begin
+    update gym_users set location_ids = null where user_id = '00000000-0000-0000-0000-0000000000a5';
+    raise exception 'FAIL: limited manager lifted their own location limit';
+  exception when insufficient_privilege then raise notice 'ok  limited manager cannot lift a location limit';
+  end;
+end $$;
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a1';
+select pg_temp.expect('owner sees every location', (select count(*) from class_sessions where gym_id = '10000000-0000-0000-0000-00000000000a'), 3);
+update gym_users set location_ids = null where user_id = '00000000-0000-0000-0000-0000000000a5';
+select pg_temp.expect('owner can lift a location limit', (select count(*) from gym_users where user_id = '00000000-0000-0000-0000-0000000000a5' and location_ids is null), 1);
+set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a2';
+select pg_temp.expect('members still see classes at every location', (select count(*) from class_sessions where gym_id = '10000000-0000-0000-0000-00000000000a'), 3);
+set local role postgres;
+set local request.jwt.claim.sub = '';
+update gym_users set location_ids = null where user_id = '00000000-0000-0000-0000-0000000000a4';
+delete from check_ins where location_id is not null;
+delete from class_bookings where session_id::text like '62000000%';
+delete from class_sessions where id::text like '62000000%';
+
 -- 0021: the app saves a history entry and reads it back in one step. That must work for front desk.
 set local role authenticated;
 set local request.jwt.claim.sub = '00000000-0000-0000-0000-0000000000a4';

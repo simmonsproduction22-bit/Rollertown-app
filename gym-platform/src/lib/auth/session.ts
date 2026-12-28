@@ -1,3 +1,4 @@
+import { limitToLocations } from "@/lib/data/location-store";
 import "server-only";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -36,7 +37,7 @@ export async function getSession(): Promise<Session | null> {
     const user = DEMO_USERS[role as keyof typeof DEMO_USERS];
     const rows = await store.list("gym_users", { where: { user_id: user.id, gym_id: DEMO_GYM_ID } });
     const row = rows.find((r) => r.role === role) ?? rows[0];
-    return { mode: "demo", userId: user.id, name: user.name, email: user.email, gymId: DEMO_GYM_ID, role, roles: rows.map((r) => r.role), coachId: row?.coach_id ?? null, memberId: rows.find((r) => r.member_id)?.member_id ?? null, store };
+    return { mode: "demo", userId: user.id, name: user.name, email: user.email, gymId: DEMO_GYM_ID, role, roles: rows.map((r) => r.role), coachId: row?.coach_id ?? null, memberId: rows.find((r) => r.member_id)?.member_id ?? null, store: limitToLocations(store, row ? [row] : []) };
   }
   const { supabaseForUser } = await import("@/lib/supabase/server");
   const sb = await supabaseForUser();
@@ -51,7 +52,7 @@ export async function getSession(): Promise<Session | null> {
   return {
     mode: "live", userId: data.user.id, name: (data.user.user_metadata?.full_name as string) ?? data.user.email ?? "User",
     email: data.user.email ?? "", gymId, role: top.role, roles: inGym.map((r) => r.role),
-    coachId: inGym.find((r) => r.coach_id)?.coach_id ?? null, memberId: inGym.find((r) => r.member_id)?.member_id ?? null, store,
+    coachId: inGym.find((r) => r.coach_id)?.coach_id ?? null, memberId: inGym.find((r) => r.member_id)?.member_id ?? null, store: limitToLocations(store, inGym),
   };
 }
 
